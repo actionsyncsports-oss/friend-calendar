@@ -1813,7 +1813,7 @@ document.getElementById('today-btn').addEventListener('click', function(){
 /* ---------------- DAY SHEET: who's free + edit MY availability ---------------- */
 function openSheet(){ document.getElementById('sheet-bg').classList.add('on'); }
 function closeSheet(){ document.getElementById('sheet-bg').classList.remove('on'); openDate = null; openThreadId = null; stopMsgPoll(); }
-document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e.target.id === 'sheet-bg') closeSheet(); });
+document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e.target.id === 'sheet-bg' && !_sheetLocked) closeSheet(); });
 
 function openDay(date){ openDate = date; searchArea = null; renderDaySheet(); openSheet(); }
 
@@ -3680,18 +3680,62 @@ function resolveNames(){
   PLANS.forEach(function(pl){ ids = ids.concat(Object.keys(pl.rsvps), [pl.creatorId]); });
   return ensureGroupPeople(ids);
 }
-// Nobody should appear without a name: ask once if this account has none.
-function askMyName(then){
-  var card = document.getElementById('sheet-card');
-  card.innerHTML = '<h4>What’s your name?</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Friends see this on their calendar.</div>'
-    + '<div class="field"><input type="text" id="nm-ask" maxlength="60" placeholder="First and last name"/></div>'
-    + '<div class="form-error" id="nm-err"></div><button class="btn" id="nm-save" style="width:100%">Save</button>';
+// First time in (and any older account still missing a name or town): set up your profile before the calendar.
+// Sign-up only asks for email and password, so this is the one place these are collected, and the save is
+// checked -- if it fails you see why and stay here, instead of finding out later that nothing was kept.
+var _sheetLocked = false;   // true while the setup screen is up: tapping outside doesn't dismiss it
+function needsProfileSetup(me){ return !!(me && me.profileLoaded && (me.needsName || !String(me.area || '').trim())); }
+function askProfileSetup(then){
+  var card = document.getElementById('sheet-card'), me = personById(viewerId);
+  var meta = (AS.auth.user() || {}).user_metadata || {};
+  var startArea = String(me.area || '').trim();
+  var draft = { name: me.needsName ? realName(meta.display_name || meta.name || meta.full_name) : me.name,
+                area: startArea, share: me.shareArea !== false };
+  function el(id){ return document.getElementById(id); }
+  function keep(){
+    if (!el('su-name')) return;
+    draft.name = el('su-name').value; draft.area = el('su-town').value; draft.share = el('su-share').checked;
+  }
+  function draw(){
+    card.innerHTML = '<h4>Set up your profile</h4>'
+      + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">This is how friends see you. The photo is optional.</div>'
+      + photoRowHtml(me)
+      + '<div class="field"><label>Your name</label><input type="text" id="su-name" maxlength="60" placeholder="First and last name" value="' + esc(draft.name || '') + '"/></div>'
+      + '<div class="field" style="position:relative"><label>Your town</label><input type="text" id="su-town" maxlength="80" autocomplete="off" placeholder="Start typing a town…" value="' + esc(draft.area || '') + '"/>'
+        + '<div id="su-town-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div></div>'
+      + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 8px">Pick it from the list. It sets your time zone. A town only, never an address.</div>'
+      + '<label class="check"><input type="checkbox" id="su-share"' + (draft.share ? ' checked' : '') + '/> Friends can see my town</label>'
+      + '<div class="form-error" id="su-err"></div>'
+      + '<button class="btn" id="su-save" style="width:100%">Save and continue</button>'
+      + '<button class="btn ghost" id="su-out" style="width:100%;margin-top:6px">Sign out</button>';
+    bindPhotoRow(card, function(){ if (!_sheetLocked) return; keep(); draw(); });   // a late photo upload must not redraw over whatever came next
+    bindTypeAhead('su-town', 'su-town-box', areaOptions, function(label){ el('su-town').value = label; });
+    el('su-save').addEventListener('click', save);
+    el('su-out').addEventListener('click', function(){ AS.auth.signOut().then(function(){ location.reload(); }); });
+  }
+  function save(){
+    keep();
+    var name = realName(draft.name), town = String(draft.area || '').trim(), err = el('su-err'), btn = el('su-save');
+    if (!name) { err.textContent = 'Type your name.'; return; }
+    if (!town) { err.textContent = 'Add your town.'; return; }
+    var sb = AS.auth.client(); if (!sb) return;
+    err.textContent = ''; btn.disabled = true; btn.textContent = 'Saving…';
+    function failed(why){
+      btn.disabled = false; btn.textContent = 'Save and continue';
+      err.textContent = 'Couldn’t save: ' + why + '. Try again.';
+    }
+    sb.from('profiles').update({ display_name:name, location:town }).eq('id', viewerId).select('id').then(function(r){
+      if (r.error) return failed(r.error.message);
+      if (!r.data || !r.data.length) return failed('your profile wasn’t found');
+      me.name = name; me.needsName = false; me.area = town; me.shareArea = draft.share;
+      syncMyProfile();
+      if (town !== startArea) resolvePlaceTz(town).then(function(z){ if (z) { me.timezone = z; syncMyProfile(); schedulePublish(); renderAll(); } });
+      _sheetLocked = false; closeSheet(); renderAll(); then();
+    }, function(e){ failed((e && e.message) || 'no connection'); });
+  }
+  _sheetLocked = true;
+  draw();
   openSheet();
-  document.getElementById('nm-save').addEventListener('click', function(){
-    var v = document.getElementById('nm-ask').value.trim(), me = personById(viewerId);
-    if (!v) { document.getElementById('nm-err').textContent = 'Type your name.'; return; }
-    me.name = v; me.needsName = false; syncMyCoreProfile(); closeSheet(); renderAll(); then();
-  });
 }
 function groupUndecided(g){
   var ch = (GROUP_CHOICES && GROUP_CHOICES[g.id]) || {};
@@ -6475,8 +6519,7 @@ function renderAuthGate(){
   if (_authMode === 'newpassword') return renderNewPassword(body);
   var isSignup = _authMode === 'signup';
   body.innerHTML =
-      (isSignup ? '<div class="field"><label>Your name</label><input type="text" id="auth-name" maxlength="60"/></div>' : '')
-    + '<div class="field"><label>Email</label><input type="text" id="auth-email"/></div>'
+      '<div class="field"><label>Email</label><input type="text" id="auth-email"/></div>'
     + '<div class="field"><label>Password</label><input type="text" id="auth-pass" style="-webkit-text-security:disc;"/></div>'
     + '<div class="form-error" id="auth-error"></div>'
     + '<button class="btn" id="auth-submit" style="width:100%">' + (isSignup ? 'Create account' : 'Sign in') + '</button>'
@@ -6490,18 +6533,15 @@ function renderAuthGate(){
   var forgot = document.getElementById('auth-forgot');
   if (forgot) forgot.addEventListener('click', function(){ _authMode = 'reset'; renderAuthGate(); });
   document.getElementById('auth-submit').addEventListener('click', function(){
-    var nameEl = document.getElementById('auth-name'), name = nameEl ? nameEl.value.trim() : '';
     var email = document.getElementById('auth-email').value.trim();
     var pass = document.getElementById('auth-pass').value;
     var err = document.getElementById('auth-error');
     var btn = document.getElementById('auth-submit');
-    if (isSignup && !name) { err.textContent = 'What should friends see your name as?'; return; }
     if (!email || !pass) { err.textContent = 'Email and password are both needed.'; return; }
     err.textContent = ''; btn.disabled = true; btn.textContent = isSignup ? 'Creating…' : 'Signing in…';
-    // A fresh signup has no ActionSync profile to inherit a name from --
-    // this is the only chance to collect one before the account exists
-    // with nothing but "Someone" to show for it everywhere.
-    var go = isSignup ? AS.auth.signUp(email, pass, { display_name:name }) : AS.auth.signIn(email, pass);
+    // Name, town and photo are asked on the first screen after this (askProfileSetup), once there's a real
+    // signed-in session to save them with.
+    var go = isSignup ? AS.auth.signUp(email, pass) : AS.auth.signIn(email, pass);
     go.then(function(res){
       btn.disabled = false; btn.textContent = isSignup ? 'Create account' : 'Sign in';
       if (!res.ok) { err.textContent = res.error || 'Something went wrong.'; return; }
@@ -6626,6 +6666,7 @@ function loadPeopleAndGroups(){
   return sb.from('profiles').select('name,display_name,first_name,last_name,username,photo_url,location')
     .eq('id', user.id).maybeSingle().then(function(r){
       if (r.data) {
+        myPerson.profileLoaded = true;   // only ask for missing details when we really read the profile
         myPerson.needsName = !hasProfileName(r.data);
         myPerson.name = nameOfProfile(r.data) || myPerson.name;
         myPerson.photo = r.data.photo_url || '';
@@ -7133,7 +7174,7 @@ function boot(){
       handleJoinFromLink();
       handleOpenFromUrl();
     }
-    if (me && me.needsName) askMyName(carryOn); else carryOn();
+    if (needsProfileSetup(me)) askProfileSetup(carryOn); else carryOn();
   });
   // A friend's message, invite, RSVP reply, or new event otherwise only
   // shows up once you happen to reopen the relevant sheet -- this keeps
