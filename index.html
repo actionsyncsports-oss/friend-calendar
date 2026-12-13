@@ -415,6 +415,9 @@
   .ta-opt:hover{background:var(--accent-bg)}
   .ta-opt:last-child{border-bottom:none !important}
   @media (max-width:520px){ .day{min-height:60px;padding:5px 3px 3px} #monthlabel{font-size:22px} .day .tag{right:3px;font-size:10px} }
+.tabox{display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)}
+.tznote{font-size:12px;color:var(--accent);margin-top:4px}
+.tznote:empty{display:none}
 </style>
 </head>
 <body>
@@ -591,7 +594,8 @@ var TODAY = dstrFromDate(new Date());
 // far off that landed, and correct (twice, to settle a DST edge).
 function tzOf(personId){
   var p = personById(personId);
-  return (p && p.timezone) || myTimezoneGuess();
+  // No saved zone (they haven't opened the app since zones started saving)? Their town tells us.
+  return (p && p.timezone) || (p && personId !== viewerId && p.area && areaTz(p.area)) || myTimezoneGuess();
 }
 // tzOf()'s fallback is YOUR OWN device zone, which is a reasonable
 // default for yourself but actively misleading for someone else --
@@ -603,7 +607,7 @@ function tzOf(personId){
 function hasKnownTz(personId){
   if (personId === viewerId) return true;
   var p = personById(personId);
-  return !!(p && p.timezone);
+  return !!(p && (p.timezone || (p.area && areaTz(p.area))));
 }
 var _tzGuess = null;
 function myTimezoneGuess(){
@@ -612,7 +616,14 @@ function myTimezoneGuess(){
   return _tzGuess;
 }
 var _dtfCache = {};
+// Western Canada stopped changing clocks in 2026 (most of BC stays on UTC-7; Alberta, the East Kootenay and the NWT
+// on UTC-6; Manitoba on UTC-5). Plenty of phones still carry the old rules, which show Calgary at the same time as
+// Rossland -- so from the first day the old rules differ, these win. Revisit if a province goes back.
+var TZ_FIXED_SINCE = Date.UTC(2026, 10, 1, 6);
+var TZ_FIXED = { 'America/Vancouver':-420, 'Canada/Pacific':-420, 'America/Edmonton':-360, 'Canada/Mountain':-360,
+  'America/Yellowknife':-360, 'America/Inuvik':-360, 'America/Winnipeg':-300, 'America/Rainy_River':-300, 'Canada/Central':-300 };
 function tzOffsetMinutesAt(tz, utcMs){
+  if (TZ_FIXED[tz] !== undefined && utcMs >= TZ_FIXED_SINCE) return TZ_FIXED[tz];
   try {
     var dtf = _dtfCache[tz] || (_dtfCache[tz] = new Intl.DateTimeFormat('en-US', { timeZone:tz, hourCycle:'h23',
       year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit' }));
@@ -671,8 +682,25 @@ function convertDateTimeToZone(dateStr, hour, fromTz, toTz){
 // gap -- rare), the end is clamped to midnight rather than spilling
 // into "25:00" or a second date, which fmtRange()/hourLabel() have no
 // notation for.
-function ownerWindowForViewer(dateStr, start, end, ownerId, viewer){
-  var fromTz = tzOf(ownerId), toTz = tzOf(viewer);
+function placeZone(area, ownerId){ return (area && areaTz(area)) || tzOf(ownerId); }
+function townTitle(a){ return String(a || '').split('·')[0].split(',')[0].trim(); }
+// Hours that `tz` is ahead of the viewer at that moment (negative = behind).
+function hoursAhead(tz, date, hour){
+  var mine = tzOf(viewerId), u = zonedWallClockToUtc(date, hour, mine);
+  return (tzOffsetMinutesAt(tz, u) - tzOffsetMinutesAt(mine, u)) / 60;
+}
+function aheadText(d){ return (Math.round(Math.abs(d) * 10) / 10) + 'h ' + (d > 0 ? 'ahead' : 'behind'); }
+// A plan/event time as the viewer should read it: their own clock, plus the local time when that differs.
+function zonedWhen(date, start, end, area, ownerId){
+  var w = ownerWindowForViewer(date, start, end, ownerId, viewerId, area), text = fmtRange(w.start, w.end);
+  if (w.start !== start) text += ' your time (' + fmtRange(start, end) + (townTitle(area) ? ' in ' + esc(townTitle(area)) : ' theirs') + ')';
+  return { date:w.date, start:w.start, end:w.end, text:text };
+}
+function planSpan(plan, personId){ return ownerWindowForViewer(plan.date, plan.start, plan.end, plan.creatorId, personId, plan.area); }
+function consumeForPlan(personId, plan){ var w = planSpan(plan, personId); consumeAvailability(personId, w.date, w.start, w.end); }
+function restoreForPlan(personId, plan){ var w = planSpan(plan, personId); restoreAvailability(personId, w.date, w.start, w.end); }
+function ownerWindowForViewer(dateStr, start, end, ownerId, viewer, area){
+  var fromTz = placeZone(area, ownerId), toTz = tzOf(viewer);
   if (fromTz === toTz) return { date:dateStr, start:start, end:end };
   var s = convertDateTimeToZone(dateStr, start, fromTz, toTz);
   var e = convertDateTimeToZone(dateStr, end, fromTz, toTz);
@@ -822,9 +850,170 @@ function areaTzFromNominatim(row){
 }
 var _areaSearchCache = {};
 var _areaTzByLabel = {};
+
+/* ---------------- THE TIME ZONE OF ANY TOWN ---------------- */
+// Looked up once from the town's position on the map (Open-Meteo, free) and remembered on this device.
+var TZ_CACHE_KEY = 'fc_area_tz';
+var _areaTz = (function(){ try { return JSON.parse(localStorage.getItem(TZ_CACHE_KEY) || '{}') || {}; } catch (e) { return {}; } })();
+var _placeCoords = {}, _tzAsked = {}, _tzQueue = [], _tzBusy = false, _dataReady = false;
+function areaKey(a){ return String(a || '').split('·')[0].trim().toLowerCase(); }
+function knownTz(label){ return _areaTz[areaKey(label)] || _areaTzByLabel[label] || null; }
+function rememberAreaTz(label, tz){
+  _areaTz[areaKey(label)] = tz;
+  try { localStorage.setItem(TZ_CACHE_KEY, JSON.stringify(_areaTz)); } catch (e) {}
+}
+function tzAtCoords(lat, lon){
+  return osmFetch('https://api.open-meteo.com/v1/forecast?latitude=' + Number(lat).toFixed(3) + '&longitude=' + Number(lon).toFixed(3) + '&timezone=auto', {}, 8000)
+    .then(function(j){ var z = j && j.timezone; return z && z !== 'GMT' && validTz(z) ? z : null; });
+}
+function placeCoords(label){
+  var k = areaKey(label);
+  if (_placeCoords[k]) return Promise.resolve(_placeCoords[k]);
+  if (k.indexOf(',') !== -1) return osmGeocode(String(label).split('·')[0].trim());
+  // A bare name ("Calgary", "downtown"): only accept a town actually called that, nearest first.
+  return photonSearch(k, true).then(function(list){
+    var f = list.filter(function(x){ return String(x.properties.name).toLowerCase() === k && /^(city|town|village)$/.test(x.properties.osm_value); })[0];
+    if (!f) throw new Error('nogeo');
+    return { lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0] };
+  });
+}
+function resolvePlaceTz(label){
+  if (!areaKey(label)) return Promise.resolve(null);
+  if (_areaTz[areaKey(label)]) return Promise.resolve(_areaTz[areaKey(label)]);
+  return placeCoords(label).then(function(g){ return tzAtCoords(g.lat, g.lon); }).then(function(z){
+    z = z || _areaTzByLabel[label] || null; if (z) rememberAreaTz(label, z); return z;
+  }).catch(function(){ return _areaTzByLabel[label] || null; });
+}
+// The answer if we have it; otherwise null for now, and the screen redraws when the lookup comes back.
+function areaTz(label){
+  var k = areaKey(label);
+  if (!k) return null;
+  if (_areaTz[k]) return _areaTz[k];
+  if (!_tzAsked[k]) { _tzAsked[k] = 1; _tzQueue.push(label); setTimeout(pumpAreaTz, 0); }
+  return null;
+}
+function pumpAreaTz(){   // one at a time, politely spaced
+  if (_tzBusy || !_tzQueue.length) return;
+  _tzBusy = true;
+  resolvePlaceTz(_tzQueue.shift()).then(function(){
+    setTimeout(function(){ _tzBusy = false; if (_tzQueue.length) pumpAreaTz(); else areaTzArrived(); }, _tzQueue.length ? 1100 : 0);
+  });
+}
+function areaTzArrived(){
+  if (!_dataReady) { setTimeout(areaTzArrived, 1500); return; }   // never publish before your own times have loaded
+  _orderCache.sig = '';
+  renderAll();
+  schedulePublish();
+}
+
+/* ---------------- PLACE SEARCH (dropdowns) ---------------- */
+// Photon (OpenStreetMap data) is built for search-as-you-type. Results lean towards your own town.
+var _ownCoords = null, _ownCoordsAsked = false;
+function ownCoords(){
+  if (_ownCoords || _ownCoordsAsked) return _ownCoords;
+  var me = personById(viewerId);
+  if (me && me.area) { _ownCoordsAsked = true; osmGeocode(me.area).then(function(g){ _ownCoords = g; }).catch(function(){}); }
+  return null;
+}
+function photonSearch(q, townsOnly){
+  var bias = ownCoords();
+  return osmFetch('https://photon.komoot.io/api/?limit=8&lang=en&q=' + encodeURIComponent(q) + (townsOnly ? '&osm_tag=place' : '')
+      + (bias ? '&lat=' + bias.lat.toFixed(2) + '&lon=' + bias.lon.toFixed(2) : ''), {}, 8000)
+    .then(function(j){ return ((j && j.features) || []).filter(function(f){ return f && f.properties && f.geometry; }); });
+}
+function townLabel(p, town){
+  var region = p.state || '', abbr = REGION_ABBR[region.toLowerCase()] || region;
+  var bits = [town];
+  if (abbr) bits.push(abbr); else if (p.country) bits.push(p.country);
+  return bits.join(', ');
+}
+function notePlace(label, f){
+  _placeCoords[areaKey(label)] = { lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0] };
+  var p = f.properties, tz = REGION_TZ[String(p.state || '').toLowerCase()] || COUNTRY_TZ[String(p.countrycode || '').toLowerCase()];
+  if (tz) _areaTzByLabel[label] = tz; else if (!(label in _areaTzByLabel)) _areaTzByLabel[label] = null;
+}
 function areaOptions(q){
   if (q.length < 2) return [];
   if (_areaSearchCache[q]) return Promise.resolve(_areaSearchCache[q]);
+  return photonSearch(q, true).then(function(list){
+    var seen = {}, out = [];
+    list.forEach(function(f){
+      var pr = f.properties;
+      if (!pr.name || !/^(city|town|village|hamlet|suburb|neighbourhood|borough|municipality|locality|island|quarter)$/.test(pr.osm_value)) return;
+      var label = townLabel(pr, pr.name);
+      if (seen[label]) return; seen[label] = 1; out.push(label); notePlace(label, f);
+    });
+    _areaSearchCache[q] = out;
+    return out;
+  }).catch(function(){ return nominatimAreaOptions(q); });
+}
+// Real places AND towns, saved as "Rossland, BC · Gyro Park" so the town still matches everyone's town.
+function whereOptions(q){
+  if (q.length < 2) return [];
+  return photonSearch(q, false).then(function(list){
+    var seen = {}, out = [];
+    list.forEach(function(f){
+      var pr = f.properties, label;
+      if (!pr.name) return;
+      if (pr.osm_key === 'place') label = townLabel(pr, pr.name);
+      else {
+        var town = pr.city || pr.district || pr.locality;
+        if (!town) return;
+        label = townLabel(pr, town) + ' · ' + pr.name;
+      }
+      if (seen[label]) return; seen[label] = 1; out.push(label); notePlace(label, f);
+    });
+    return out.length ? out : areaOptions(q);
+  }).catch(function(){ return areaOptions(q); });
+}
+// Venues for "Where exactly": shown as "Name · Town".
+function spotOptions(q){
+  if (q.length < 2) return [];
+  return photonSearch(q, false).then(function(list){
+    var seen = {}, out = [];
+    list.forEach(function(f){
+      var pr = f.properties;
+      if (!pr.name || pr.osm_key === 'place' || pr.osm_key === 'highway') return;
+      var label = pr.name + (pr.city || pr.district ? ' · ' + (pr.city || pr.district) : '');
+      if (!seen[label]) { seen[label] = 1; out.push(label); }
+    });
+    return out;
+  }).catch(function(){ return []; });
+}
+// Adds a real-places dropdown to any text field.
+function attachPlaceSearch(inputId, options, toValue){
+  var input = document.getElementById(inputId);
+  if (!input || document.getElementById(inputId + '-box')) return;
+  var box = document.createElement('div');
+  box.id = inputId + '-box'; box.className = 'tabox';
+  input.parentNode.style.position = 'relative'; input.parentNode.appendChild(box);
+  input.setAttribute('autocomplete', 'off');
+  input.addEventListener('focus', function(){ input.select(); });
+  bindTypeAhead(inputId, box.id, options, function(label){
+    input.value = toValue ? toValue(label) : label;
+    input.dispatchEvent(new Event('change'));
+  });
+}
+// Says, under a town field, when times there differ from yours. `when` returns {date, hour}.
+function watchZone(inputId, when){
+  var input = document.getElementById(inputId);
+  if (!input) return;
+  var note = document.createElement('div');
+  note.className = 'tznote'; input.parentNode.appendChild(note);
+  function run(){
+    var v = input.value.trim();
+    note.textContent = '';
+    resolvePlaceTz(v).then(function(z){
+      if (!z || input.value.trim() !== v) return;
+      var w = when(), d = hoursAhead(z, w.date || TODAY, w.hour);
+      note.textContent = d ? 'Enter the times as they are in ' + townTitle(v) + ' — ' + aheadText(d) + ' of you.' : '';
+    });
+  }
+  input.addEventListener('change', run);
+  run();
+}
+
+function nominatimAreaOptions(q){
   return osmFetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=' + encodeURIComponent(q))
     .then(function(rows){
       var seen = {}, out = [];
@@ -1071,7 +1260,7 @@ function friendOrder(viewer){
       for (var i = 0; i < 7; i++) { if (windowsFor(id, addDaysStr(TODAY, i), viewer).length) { avail[id] = 1; break; } }
     });
     function byTogether(a, b){
-      return (st[b].together - st[a].together) || (Math.round(st[b].sim * 1000) - Math.round(st[a].sim * 1000)) || (personById(a).name < personById(b).name ? -1 : 1);
+      return (st[b].together - st[a].together) || (Math.round(st[b].sim * 1000) - Math.round(st[a].sim * 1000)) || (memberInfo(a).name < memberInfo(b).name ? -1 : 1);
     }
     var top = ids.slice().sort(byTogether).filter(function(id){ return st[id].together > 0; }).slice(0, 10);   // the ten you've actually done things with most
     ids.sort(function(a, b){ return ((avail[b] || 0) - (avail[a] || 0)) || byTogether(a, b); });
@@ -1204,12 +1393,12 @@ function blocksOnViewerDate(personId, date, viewer){
   // person's own home zone happens to match the viewer's -- so widen
   // whenever EITHER that's not true OR any block might carry its own
   // zone, rather than deciding once from the person's home zone alone.
-  var hasBlockTz = p.blocks.some(function(b){ return !!b.tz; }) || tripsOf(personId).some(function(t){ return !!t.tz; });
+  var hasBlockTz = p.blocks.some(function(b){ return !!b.tz || (personId === viewerId && !!b.area); }) || tripsOf(personId).some(function(t){ return !!t.tz; });
   var ownerDates = (sameZone && !hasBlockTz) ? [date] : [addDaysStr(date, -1), date, addDaysStr(date, 1)];
   ownerDates.forEach(function(oDate){
     p.blocks.forEach(function(b){
       if (!blockApplies(b, oDate) || !canSee(b, personId, viewer)) return;
-      var bTz = b.tz || tripTzFor(personId, oDate, b) || ownerTz, bSameZone = bTz === viewerTz;
+      var bTz = (personId === viewerId && b.area && areaTz(b.area)) || b.tz || tripTzFor(personId, oDate, b) || ownerTz, bSameZone = bTz === viewerTz;
       // The three owner-dates are only scanned so a DIFFERENT-zone block can land on this day.
       // A block already in the viewer's zone has no day shift, so it only counts on its own date --
       // without this, a same-zone block on the day before/after leaked onto `date` whenever the
@@ -1648,7 +1837,7 @@ function renderDaySheet(){
   // --- the headline: when is the best overlap, and who's in it ---
   if (an.best.size >= 2) {
     var out = ids.filter(function(id){ return an.best.who.indexOf(id) === -1; });
-    var nmx = function(id){ return esc(personById(id).name); };
+    var nmx = function(id){ return esc(memberInfo(id).name); };
     html += '<div class="best"><b>' + (an.solid ? 'Everyone is free' : an.everyone ? 'Everyone is around' : an.best.size + ' of ' + an.total + ' around')
       + ', ' + fmtRange(an.best.start, an.best.end) + (an.best.area ? ' in ' + esc(an.best.area) : '') + '</b>'
       + '<div style="margin-top:3px;color:var(--soft)">'
@@ -1689,6 +1878,7 @@ function renderDaySheet(){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
       + '</div><div class="lanearea">' + esc(placeLabelFor(id, date))
+      + (id !== viewerId && hasKnownTz(id) && hoursAhead(tzOf(id), date, 12) ? ' · ' + aheadText(hoursAhead(tzOf(id), date, 12)) : '')
       + (hasKnownTz(id) ? '' : ' <span style="color:var(--busy)" title="They haven’t opened the app since time zones started saving, so this is showing as your own zone and may be off.">⚠ time zone unknown</span>') + '</div></div>';
   });
   if (quiet.length) html += '<div class="lane quiet" style="opacity:.7"><div class="nm" style="width:auto;flex:1;white-space:normal">Nothing shared this day: ' + quiet.map(function(id){ return esc((personById(id) || {}).name || ''); }).join(', ') + '</div></div>';
@@ -1816,7 +2006,7 @@ function renderFreeForm(date, editBlock){
       + '<option value="@other">Somewhere else…</option></select></div>'
     + '<div id="blk-other" style="' + (editBlock && editBlock.area ? '' : 'display:none') + ';position:relative" class="field"><input type="text" id="blk-area" maxlength="60" autocomplete="off" placeholder="Town, e.g. Nelson, BC" value="' + esc(editBlock ? editBlock.area || '' : '') + '"/>'
       + '<div id="blk-area-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div>'
-      + '<div id="blk-tz-hint" style="font-size:11px;color:var(--soft);margin-top:4px">' + (editBlock && editBlock.tz ? 'Time zone: ' + esc(editBlock.tz) : '') + '</div></div>'
+      + '<div id="blk-tz-hint" style="font-size:11px;color:var(--soft);margin-top:4px">' + '' + '</div></div>'
     + '<label class="check"><input type="checkbox" id="blk-travel"' + (editBlock && editBlock.travel ? ' checked' : '') + '/> I can travel to meet (nearby towns are fine)</label>'
     + '</div>'
     + '<div class="field"><label>Who can see this</label>' + visPickerHtml('blk-vis', editBlock ? editBlock.visibleTo : 'all') + '</div>'
@@ -1844,13 +2034,14 @@ function renderFreeForm(date, editBlock){
   var blkTzHint = document.getElementById('blk-tz-hint');
   bindTypeAhead('blk-area', 'blk-area-box', areaOptions, function(label){
     document.getElementById('blk-area').value = label;
-    var tz = _areaTzByLabel[label];
-    blkTzHint.textContent = tz ? 'Time zone: ' + tz : 'Couldn’t tell the time zone for this one — defaulting to your home zone.';
+    blkTzHint.textContent = 'Checking the time there…';
+    resolvePlaceTz(label).then(function(z){
+      if (document.getElementById('blk-area').value !== label) return;
+      var d = z ? hoursAhead(z, TODAY, 12) : 0;
+      blkTzHint.textContent = !z ? 'Couldn’t tell the time there — using your own.' : d ? 'Enter the times as they are there — ' + aheadText(d) + ' of you.' : 'Same time as you.';
+    });
   });
-  document.getElementById('blk-area').addEventListener('input', function(){
-    var tz = _areaTzByLabel[this.value.trim()];
-    blkTzHint.textContent = tz ? 'Time zone: ' + tz : '';
-  });
+  document.getElementById('blk-area').addEventListener('input', function(){ blkTzHint.textContent = ''; });
   document.getElementById('blk-meet').addEventListener('change', function(){
     document.getElementById('blk-location-fields').style.display = this.value === 'remote' ? 'none' : 'block';
   });
@@ -1873,7 +2064,7 @@ function renderFreeForm(date, editBlock){
     // (that's what populated _areaTzByLabel) -- free-typed text with no
     // match falls back to null, same as leaving the field blank, which
     // blocksOnViewerDate() then reads as "use my home zone."
-    var areaTz = (!remote && where === '@other' && areaTxt) ? (_areaTzByLabel[areaTxt] || null) : null;
+    var areaTz = (!remote && where === '@other' && areaTxt) ? knownTz(areaTxt) : null;
     var repeat = editBlock ? (editBlock.repeat === 'weekly') : document.getElementById('blk-repeat').checked;
     var repeatWeeks = (!editBlock && repeat) ? document.getElementById('blk-repeat-weeks').value : '';
     if (editBlock) {
@@ -2047,13 +2238,14 @@ function renderAvailForm(){
   var tzHint = document.getElementById('av-tz-hint');
   bindTypeAhead('av-area', 'av-area-box', areaOptions, function(label){
     document.getElementById('av-area').value = label;
-    var tz = _areaTzByLabel[label];
-    tzHint.textContent = tz ? 'Time zone: ' + tz : 'Couldn’t tell the time zone for this one — defaulting to your home zone.';
+    tzHint.textContent = 'Checking the time there…';
+    resolvePlaceTz(label).then(function(z){
+      if (document.getElementById('av-area').value !== label) return;
+      var d = z ? hoursAhead(z, TODAY, 12) : 0;
+      tzHint.textContent = !z ? 'Couldn’t tell the time there — using your own.' : d ? 'Enter the times as they are there — ' + aheadText(d) + ' of you.' : 'Same time as you.';
+    });
   });
-  document.getElementById('av-area').addEventListener('input', function(){
-    var tz = _areaTzByLabel[this.value.trim()];
-    tzHint.textContent = tz ? 'Time zone: ' + tz : '';
-  });
+  document.getElementById('av-area').addEventListener('input', function(){ tzHint.textContent = ''; });
   document.getElementById('av-repeat').addEventListener('change', function(){
     document.getElementById('av-repeat-until').style.display = this.checked ? 'block' : 'none';
   });
@@ -2074,7 +2266,7 @@ function renderAvailForm(){
     var meet = document.getElementById('av-meet').value, remote = meet === 'remote', remoteAlso = meet === 'both';
     var where = document.getElementById('av-where').value, areaTxt = document.getElementById('av-area').value.trim();
     if (!remote && where === '@other' && !areaTxt) { err.textContent = 'Type the town, or choose your usual place.'; return; }
-    var areaTz = (!remote && where === '@other' && areaTxt) ? (_areaTzByLabel[areaTxt] || null) : null;
+    var areaTz = (!remote && where === '@other' && areaTxt) ? knownTz(areaTxt) : null;
     var level = document.getElementById('av-level').value;
     var travel = !remote && document.getElementById('av-travel').checked;
     var repeat = document.getElementById('av-repeat').checked;
@@ -2168,6 +2360,28 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
     document.querySelectorAll('#plan-spots [data-spot]').forEach(function(b){ b.addEventListener('click', function(){ document.getElementById('plan-spot').value = b.dataset.spot; }); });
   }
   showSpots();
+  attachPlaceSearch('plan-where', areaOptions);
+  attachPlaceSearch('plan-spot', spotOptions, function(label){ return label.split(' · ')[0]; });
+  // The hours start out on YOUR clock. Meeting in a town on another clock: show that town's hours for the same moment.
+  var formTz = tzOf(viewerId), whereEl = document.getElementById('plan-where'), zoneNoteEl = document.createElement('div');
+  zoneNoteEl.className = 'tznote'; whereEl.parentNode.appendChild(zoneNoteEl);
+  function followZone(){
+    var v = whereEl.value.trim();
+    resolvePlaceTz(v).then(function(z){
+      if (whereEl.value.trim() !== v || !document.body.contains(whereEl)) return;
+      z = z || tzOf(viewerId);
+      var st = document.getElementById('plan-start'), en = document.getElementById('plan-end');
+      var a = convertDateTimeToZone(date, Number(st.value), formTz, z), b = convertDateTimeToZone(date, Number(en.value), formTz, z);
+      formTz = z;
+      var from = Math.max(HMIN, Math.min(HMAX - 1, Math.round(a.date < date ? HMIN : a.date > date ? HMAX - 1 : a.hour)));
+      var to = Math.max(from + 1, Math.min(HMAX, Math.round(b.date > date ? HMAX : b.hour)));
+      if (Number(st.value) !== from || Number(en.value) !== to) { st.value = from; en.value = to; st.dispatchEvent(new Event('change')); }
+      var d = hoursAhead(z, date, from);
+      zoneNoteEl.textContent = d ? 'Times are ' + townTitle(v) + ' time — ' + aheadText(d) + ' of you.' : '';
+    });
+  }
+  whereEl.addEventListener('change', followZone);
+  followZone();
   document.getElementById('plan-item').addEventListener('change', showSpots);
   document.getElementById('plan-where').addEventListener('change', showSpots);
   document.getElementById('plan-back').addEventListener('click', function(){ renderDaySheet(); });
@@ -2189,7 +2403,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
     PLANS.push(plan);
     // The creator is auto-"going" (rsvps set above) -- they're committed
     // to this slot now, so it stops showing as free for anything else.
-    consumeAvailability(viewerId, date, s, e);
+    consumeForPlan(viewerId, plan);
     renderCalendar(); renderPlans(); renderBadges();
     renderPlanSent(plan);
     // The plan's own chat is a thread whose plan_id FK points at this
@@ -2248,15 +2462,15 @@ function canSeePlan(plan, who){
 function joinPlan(plan, who){
   plan.rsvps[who] = 'going';
   plan.rsvpUpdatedAt = plan.rsvpUpdatedAt || {}; plan.rsvpUpdatedAt[who] = nowIso();
-  consumeAvailability(who, plan.date, plan.start, plan.end);
+  consumeForPlan(who, plan);
   if (who === viewerId) syncPlanRsvp(plan, who, 'going');
 }
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
 function openPlanChat(plan){ var t = threadForPlan(plan); if (!t) return; renderThread(t.id); openSheet(); renderBadges(); }
 function renderPlanSent(plan){
-  var names = Object.keys(plan.rsvps).filter(function(i){ return i !== viewerId; }).map(function(i){ return esc(personById(i).name); });
+  var names = Object.keys(plan.rsvps).filter(function(i){ return i !== viewerId; }).map(function(i){ return esc(memberInfo(i).name); });
   document.getElementById('sheet-card').innerHTML = '<h4>Invites sent</h4>'
-    + '<div class="sentmsg"><b>' + esc(plan.title) + '</b><br/>' + longDate(plan.date) + ', ' + fmtRange(plan.start, plan.end) + (plan.area ? ', ' + esc(plan.area) : '') + (plan.spot ? ' at ' + esc(plan.spot) : '') + '<br/>'
+    + '<div class="sentmsg"><b>' + esc(plan.title) + '</b><br/>' + longDate(plan.date) + ', ' + zonedWhen(plan.date, plan.start, plan.end, plan.area, plan.creatorId).text + (plan.area ? ', ' + esc(plan.area) : '') + (plan.spot ? ' at ' + esc(plan.spot) : '') + '<br/>'
     + '<span style="color:var(--soft)">Sent to ' + names.join(', ') + '. You’ll get an alert as people reply.</span></div>'
     + '<div class="actions"><button class="btn" id="sent-chat">Open the chat</button><button class="btn ghost" id="sent-day">Back to the day</button><button class="btn ghost" id="sent-done">Done</button></div>';
   document.getElementById('sent-chat').addEventListener('click', function(){ openPlanChat(plan); });
@@ -2265,14 +2479,14 @@ function renderPlanSent(plan){
 }
 function cancelPlan(plan){
   var t = threadForPlan(plan);
-  if (t) sendMessage(t, null, personById(plan.creatorId).name + ' cancelled this plan.', true);
+  if (t) sendMessage(t, null, memberInfo(plan.creatorId).name + ' cancelled this plan.', true);
   // Everyone who was committed ("going") gets that slot back -- the plan
   // that was holding it no longer exists. restoreAvailability() only
   // SYNCS for the viewer's own id (RLS wouldn't allow writing anyone
   // else's blocks anyway) -- calling it for everyone still keeps what
   // you see of their calendar locally consistent right away, rather
   // than looking consumed until their own session refreshes.
-  Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') restoreAvailability(i, plan.date, plan.start, plan.end); });
+  Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') restoreForPlan(i, plan); });
   PLANS = PLANS.filter(function(x){ return x.id !== plan.id; });
   syncPlanDelete(plan.id);
 }
@@ -2290,6 +2504,9 @@ function renderEditPlan(plan){
     + '<div class="field"><label>Notes (optional)</label><input type="text" id="ep-notes" value="' + esc(plan.notes || '') + '"/></div>'
     + '<div class="form-error" id="ep-error"></div>'
     + '<button class="btn" id="ep-save" style="width:100%">Save changes</button><button class="btn ghost" id="ep-back" style="width:100%;margin-top:6px">Cancel</button>';
+  attachPlaceSearch('ep-where', areaOptions);
+  attachPlaceSearch('ep-spot', spotOptions, function(label){ return label.split(' · ')[0]; });
+  watchZone('ep-where', function(){ return { date:plan.date, hour:Number(document.getElementById('ep-start').value) }; });
   document.getElementById('ep-back').addEventListener('click', function(){ closeSheet(); renderAll(); });
   document.getElementById('ep-save').addEventListener('click', function(){
     var title = document.getElementById('ep-title').value.trim();
@@ -2298,15 +2515,15 @@ function renderEditPlan(plan){
     if (!title) { err.textContent = 'Give it a name.'; return; }
     if (e <= s) { err.textContent = 'The end has to be after the start.'; return; }
     var oldStart = plan.start, oldEnd = plan.end, timeChanged = s !== oldStart || e !== oldEnd;
-    if (timeChanged) Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') restoreAvailability(i, plan.date, oldStart, oldEnd); });
+    if (timeChanged) Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') restoreForPlan(i, plan); });
     plan.title = title; plan.start = s; plan.end = e;
     plan.area = document.getElementById('ep-where').value.trim();
     plan.spot = document.getElementById('ep-spot').value.trim();
     plan.notes = document.getElementById('ep-notes').value.trim();
-    if (timeChanged) Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') consumeAvailability(i, plan.date, s, e); });
+    if (timeChanged) Object.keys(plan.rsvps).forEach(function(i){ if (plan.rsvps[i] === 'going') consumeForPlan(i, plan); });
     syncPlanUpdate(plan);
     var t = threadForPlan(plan);
-    if (t) sendMessage(t, null, personById(plan.creatorId).name + ' updated this plan.', true);
+    if (t) sendMessage(t, null, memberInfo(plan.creatorId).name + ' updated this plan.', true);
     closeSheet(); renderAll();
   });
 }
@@ -2334,13 +2551,13 @@ function icsFold(line){
   return out.join('\r\n');
 }
 function planToCalItem(p){
-  var going = Object.keys(p.rsvps).filter(function(id){ return p.rsvps[id] === 'going'; }).map(function(id){ return personById(id).name; });
-  return { uid:p.id, title:p.title, date:p.date, start:p.start, end:p.end, tz:tzOf(p.creatorId),
+  var going = Object.keys(p.rsvps).filter(function(id){ return p.rsvps[id] === 'going'; }).map(function(id){ return memberInfo(id).name; });
+  return { uid:p.id, title:p.title, date:p.date, start:p.start, end:p.end, tz:placeZone(p.area, p.creatorId),
     location:[p.spot, p.area].filter(Boolean).join(', '),
-    desc:[p.notes, 'Set up by ' + personById(p.creatorId).name + '.', going.length ? 'Going: ' + going.join(', ') + '.' : ''].filter(Boolean).join(' ') };
+    desc:[p.notes, 'Set up by ' + memberInfo(p.creatorId).name + '.', going.length ? 'Going: ' + going.join(', ') + '.' : ''].filter(Boolean).join(' ') };
 }
 function eventToCalItem(ev){
-  return { uid:ev.id, title:ev.title, date:ev.date, start:ev.start, end:ev.end, allDay:ev.allDay, tz:tzOf(ev.by),
+  return { uid:ev.id, title:ev.title, date:ev.date, start:ev.start, end:ev.end, allDay:ev.allDay, tz:placeZone(ev.area, ev.by),
     location:ev.area || '', desc:[ev.note, ev.url].filter(Boolean).join(' ') };
 }
 function buildIcs(items){
@@ -2388,16 +2605,16 @@ function renderPlans(){
   var seeing = PLANS.filter(function(p){ return !p.rsvps[viewerId] && canSeePlan(p, viewerId); })
     .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
   if (!mine.length && !seeing.length) { el.innerHTML = ''; return; }
-  var html = mine.length ? '<h3>Plans (' + esc(personById(viewerId).name) + ') <button class="btn small ghost" id="plans-ics-all" style="margin-left:8px;vertical-align:middle">Add all to my calendar</button></h3>' : '';
+  var html = mine.length ? '<h3>Plans (' + esc(memberInfo(viewerId).name) + ') <button class="btn small ghost" id="plans-ics-all" style="margin-left:8px;vertical-align:middle">Add all to my calendar</button></h3>' : '';
   mine.forEach(function(p){
-    var creator = personById(p.creatorId);
+    var creator = memberInfo(p.creatorId);
     var who = Object.keys(p.rsvps).map(function(id){
       var st = p.rsvps[id];
-      return esc(personById(id).name) + ' <span style="color:var(--soft)">(' + (st === 'invited' ? 'no reply' : RSVP_LABEL[st].toLowerCase()) + ')</span>';
+      return esc(memberInfo(id).name) + ' <span style="color:var(--soft)">(' + (st === 'invited' ? 'no reply' : RSVP_LABEL[st].toLowerCase()) + ')</span>';
     }).join(', ');
-    var pw = ownerWindowForViewer(p.date, p.start, p.end, p.creatorId, viewerId);
+    var pw = zonedWhen(p.date, p.start, p.end, p.area, p.creatorId);
     html += '<div class="plan-card" data-plan="' + p.id + '"><div class="t">' + esc(p.title) + '</div>'
-      + '<div class="m">' + longDate(pw.date) + ', ' + fmtRange(pw.start, pw.end) + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(creator.name) + '</div>'
+      + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(creator.name) + '</div>'
       + '<div class="m">' + who + '</div>'
       + (p.notes ? '<div class="m">' + esc(p.notes) + '</div>' : '');
     if (p.creatorId !== viewerId) {
@@ -2412,11 +2629,11 @@ function renderPlans(){
   if (seeing.length) {
     html += '<h3>Friends are up to something</h3>';
     seeing.forEach(function(p){
-      var creator = personById(p.creatorId);
-      var going = Object.keys(p.rsvps).filter(function(id){ return p.rsvps[id] === 'going'; }).map(function(id){ return esc(personById(id).name); });
-      var pw = ownerWindowForViewer(p.date, p.start, p.end, p.creatorId, viewerId);
+      var creator = memberInfo(p.creatorId);
+      var going = Object.keys(p.rsvps).filter(function(id){ return p.rsvps[id] === 'going'; }).map(function(id){ return esc(memberInfo(id).name); });
+      var pw = zonedWhen(p.date, p.start, p.end, p.area, p.creatorId);
       html += '<div class="plan-card" data-plan="' + p.id + '"><div class="t">' + esc(p.title) + '</div>'
-        + '<div class="m">' + longDate(pw.date) + ', ' + fmtRange(pw.start, pw.end) + (p.area ? ', ' + esc(p.area) : '') + '. Set up by ' + esc(creator.name) + '</div>'
+        + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + '. Set up by ' + esc(creator.name) + '</div>'
         + '<div class="m">' + going.join(', ') + '</div>'
         + '<div class="acts"><button class="btn small" data-plan-join="' + p.id + '">I’m in</button>'
         + '<button class="btn small ghost" data-plan-day="' + p.id + '">See the day</button></div></div>';
@@ -2452,8 +2669,8 @@ function renderPlans(){
       plan.rsvpUpdatedAt = plan.rsvpUpdatedAt || {}; plan.rsvpUpdatedAt[viewerId] = nowIso();
       // Going means committed -- that slot stops showing as free for
       // anything else. Backing off "going" gives it back.
-      if (b.dataset.rsvp === 'going' && was !== 'going') consumeAvailability(viewerId, plan.date, plan.start, plan.end);
-      else if (b.dataset.rsvp !== 'going' && was === 'going') restoreAvailability(viewerId, plan.date, plan.start, plan.end);
+      if (b.dataset.rsvp === 'going' && was !== 'going') consumeForPlan(viewerId, plan);
+      else if (b.dataset.rsvp !== 'going' && was === 'going') restoreForPlan(viewerId, plan);
       syncPlanRsvp(plan, viewerId, b.dataset.rsvp);
       announceRsvp(plan, viewerId, b.dataset.rsvp);
       renderCalendar(); renderPlans(); renderBadges();
@@ -3061,7 +3278,7 @@ function renderTrips(){
     if (!okd(st) || !okd(en)) { err.textContent = 'Pick the dates the trip starts and ends.'; return; }
     if (en < st) { err.textContent = 'The trip can’t end before it starts.'; return; }
     function save(){
-      tripsOf(me.id).push({ id:newId('trip'), area:ar, start:st, end:en, tz:_areaTzByLabel[ar] || null });
+      tripsOf(me.id).push({ id:newId('trip'), area:ar, start:st, end:en, tz:knownTz(ar) });
       saveTrips(); renderAll(); renderTrips(); showToast('Trip added');
     }
     // A town that wasn't picked from the list won't match what friends have for their own area, and has no
@@ -3180,7 +3397,7 @@ function publishRows(){
   me.blocks.forEach(function(b){
     for (var d = firstDay; d <= lastDay; d = addDaysStr(d, 1)) {
       if (!blockApplies(b, d)) continue;
-      var tz = b.tz || tripTzFor(viewerId, d, b) || homeTz;
+      var tz = (b.area && areaTz(b.area)) || b.tz || tripTzFor(viewerId, d, b) || homeTz;
       var s0 = zonedWallClockToUtc(d, b.start, tz), e0 = zonedWallClockToUtc(d, b.end, tz);
       if (e0 <= s0) continue;
       var L = blockLevel(b);
@@ -3428,17 +3645,53 @@ function loadGroupConsent(sb, myId){
 }
 function memberInfo(id){
   var p = personById(id) || GROUP_PEOPLE[id];
-  return p ? { id:id, name:p.name || 'Someone', photo:p.photo || '', color:p.color || '#68757a', area:p.area || '' } : { id:id, name:'Someone', photo:'', color:'#68757a', area:'' };
+  return { id:id, name:(p && p.name) || nickFor(id) || 'New friend', photo:(p && p.photo) || '', color:(p && p.color) || '#68757a', area:(p && p.area) || '' };
 }
-// Names + photos for group members I'm not friends with yet (allowed: you can see profiles of people who share a group with you).
+// Names + photos for anyone who shows up (group members, chat members, plan guests) who isn't a friend yet, and for
+// friends whose profile has no name. fc_people (database) can also read the name they typed when they signed up.
+var _namesTried = {};
 function ensureGroupPeople(ids){
-  var missing = ids.filter(function(id){ return !personById(id) && !GROUP_PEOPLE[id]; });
+  var missing = ids.filter(function(id, i){
+    if (!id || ids.indexOf(id) !== i || id === viewerId || _namesTried[id]) return false;
+    var p = personById(id);
+    return p ? !!p.unnamed : !GROUP_PEOPLE[id];
+  });
   if (!missing.length) return Promise.resolve(false);
   var sb = AS.auth.client(); if (!sb) return Promise.resolve(false);
+  function apply(id, name, photo, area){
+    var p = personById(id);
+    if (p) { if (name) { p.name = name; p.unnamed = false; } return; }
+    var g = GROUP_PEOPLE[id] || (GROUP_PEOPLE[id] = { id:id, name:'', photo:'', area:'', color:PERSON_COLORS[(Object.keys(GROUP_PEOPLE).length + 3) % PERSON_COLORS.length] });
+    if (name) g.name = name; if (photo) g.photo = photo; if (area) g.area = area;
+  }
   return sb.from('profiles').select('id,name,display_name,first_name,last_name,username,photo_url,location').in('id', missing).then(function(r){
-    (r.data || []).forEach(function(row, i){ GROUP_PEOPLE[row.id] = { id:row.id, name:nameOfProfile(row), photo:row.photo_url || '', area:row.location || '', color:PERSON_COLORS[(i + 3) % PERSON_COLORS.length] }; });
-    return true;
-  }, function(){ return false; });
+    (r.data || []).forEach(function(row){ apply(row.id, hasProfileName(row) ? nameOfProfile(row) : '', row.photo_url, row.location); });
+    var still = missing.filter(function(id){ var p = personById(id); return p ? p.unnamed : !(GROUP_PEOPLE[id] && GROUP_PEOPLE[id].name); });
+    if (!still.length) return null;
+    return sb.rpc('fc_people', { ids:still }).then(function(q){ (q.data || []).forEach(function(row){ apply(row.id, realName(row.name), row.photo_url, ''); }); });
+  }).then(function(){ missing.forEach(function(id){ _namesTried[id] = 1; }); return true; }, function(){ return false; });
+}
+// Everyone the loaded data mentions.
+function resolveNames(){
+  var ids = [];
+  PEOPLE.forEach(function(p){ if (p.unnamed) ids.push(p.id); });
+  GROUPS.forEach(function(g){ ids = ids.concat(g.memberIds); });
+  THREADS.forEach(function(t){ ids = ids.concat(t.memberIds || []); });
+  PLANS.forEach(function(pl){ ids = ids.concat(Object.keys(pl.rsvps), [pl.creatorId]); });
+  return ensureGroupPeople(ids);
+}
+// Nobody should appear without a name: ask once if this account has none.
+function askMyName(then){
+  var card = document.getElementById('sheet-card');
+  card.innerHTML = '<h4>What’s your name?</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Friends see this on their calendar.</div>'
+    + '<div class="field"><input type="text" id="nm-ask" maxlength="60" placeholder="First and last name"/></div>'
+    + '<div class="form-error" id="nm-err"></div><button class="btn" id="nm-save" style="width:100%">Save</button>';
+  openSheet();
+  document.getElementById('nm-save').addEventListener('click', function(){
+    var v = document.getElementById('nm-ask').value.trim(), me = personById(viewerId);
+    if (!v) { document.getElementById('nm-err').textContent = 'Type your name.'; return; }
+    me.name = v; me.needsName = false; syncMyCoreProfile(); closeSheet(); renderAll(); then();
+  });
 }
 function groupUndecided(g){
   var ch = (GROUP_CHOICES && GROUP_CHOICES[g.id]) || {};
@@ -3971,7 +4224,7 @@ function renderAddFriend(){
           .then(function(r){
             var rows = (r.data || []).filter(function(row){ return row.id !== viewerId; });
             results.innerHTML = rows.length ? rows.map(function(row){
-              var nm = nameOfProfile(row);
+              var nm = nameOfProfile(row) || 'New friend';
               return '<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--rule);"><span>' + esc(nm) + '</span>'
                 + '<button class="btn small" data-add-id="' + row.id + '">Add</button></div>';
             }).join('') : '<div style="font-size:13px;color:var(--soft);padding:8px 0">No public profiles match.</div>';
@@ -4304,7 +4557,7 @@ function findChat(memberIds){
 function threadTitle(t, viewer){
   if (t.title) return t.title;
   var others = t.memberIds.filter(function(i){ return i !== viewer; });
-  return others.map(function(i){ return personById(i).name; }).join(', ');
+  return others.map(function(i){ return memberInfo(i).name; }).join(', ');
 }
 // read[personId] is an ISO timestamp cursor, not a count -- a count only
 // made sense when messages only ever arrived in this one session's own
@@ -4389,7 +4642,7 @@ function liveAlerts(personId){
   var prefs = prefsOf(personId), out = [];
   if (prefs.invite) {
     PLANS.filter(function(p){ return p.rsvps[personId] === 'invited'; }).forEach(function(p){
-      out.push({ kind:'invite', ts:p.createdAt || '', text: personById(p.creatorId).name + ' invited you: ' + p.title + ', ' + longDate(p.date), ref:{ date:p.date } });
+      out.push({ kind:'invite', ts:p.createdAt || '', text: memberInfo(p.creatorId).name + ' invited you: ' + p.title + ', ' + longDate(p.date), ref:{ date:p.date } });
     });
   }
   if (prefs.rsvp) {
@@ -4400,13 +4653,13 @@ function liveAlerts(personId){
         if (st === 'invited' || !at || at <= alertsCursor) return;
         var verb = { going:'is going', maybe:'might come', no:'can’t make it' }[st] || st;
         var t = threadForPlan(p);
-        out.push({ kind:'rsvp', ts:at, text: personById(who).name + ' ' + verb + ': ' + p.title, ref:{ thread: t ? t.id : null, date:p.date } });
+        out.push({ kind:'rsvp', ts:at, text: memberInfo(who).name + ' ' + verb + ': ' + p.title, ref:{ thread: t ? t.id : null, date:p.date } });
       });
     });
   }
   if (prefs.event) {
     EVENTS.filter(function(e){ return e.by !== personId && eventVisible(e, personId) && e.createdAt && e.createdAt > alertsCursor; }).forEach(function(e){
-      out.push({ kind:'event', ts:e.createdAt, text: personById(e.by).name + ' added an event: ' + e.title + ', ' + longDate(e.date), ref:{ date:e.date } });
+      out.push({ kind:'event', ts:e.createdAt, text: memberInfo(e.by).name + ' added an event: ' + e.title + ', ' + longDate(e.date), ref:{ date:e.date } });
     });
   }
   if (prefs.message) {
@@ -4472,7 +4725,7 @@ function renderMessagesList(){
     var last = t.messages[t.messages.length-1], un = unreadIn(t, viewerId);
     return '<div class="thread-row' + (un ? ' unread' : '') + '" data-thread="' + t.id + '"><div style="min-width:0;flex:1"><div class="tt">' + esc(threadTitle(t, viewerId))
       + (t.kind === 'plan' ? ' <span style="color:var(--soft);font-weight:400;font-size:12px">plan</span>' : '') + (t.muted[viewerId] ? ' <span style="color:var(--soft);font-weight:400;font-size:12px">muted</span>' : '') + '</div>'
-      + '<div class="tp">' + (last ? (last.sys ? '' : esc(last.from === viewerId ? 'You' : personById(last.from).name) + ': ') + esc(last.text) : 'No messages yet') + '</div></div>'
+      + '<div class="tp">' + (last ? (last.sys ? '' : esc(last.from === viewerId ? 'You' : memberInfo(last.from).name) + ': ') + esc(last.text) : 'No messages yet') + '</div></div>'
       + '<div class="tm">' + (last ? fmtTs(last.ts) : '') + (un ? ' · ' + un + ' new' : '') + '</div></div>';
   }).join('') : '<div style="color:var(--soft)">No chats yet. Start one below.</div>';
   html += '<button class="btn" id="new-chat" style="margin-top:14px">New chat</button>'
@@ -4497,9 +4750,9 @@ function renderMessageLog(){
   var html = '<h4>Message log</h4>'
     + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">Every message you’ve sent or received, across every chat.</div>';
   html += rows.length ? rows.map(function(r){
-    var mineMsg = r.m.from === viewerId, who = personById(r.m.from);
+    var mineMsg = r.m.from === viewerId, who = memberInfo(r.m.from);
     return '<div class="thread-row" data-thread="' + r.t.id + '"><div style="min-width:0;flex:1"><div class="tt">' + esc(threadTitle(r.t, viewerId)) + '</div>'
-      + '<div class="tp">' + esc(mineMsg ? 'You' : (who ? who.name : 'Someone')) + ': ' + esc(r.m.text) + '</div></div>'
+      + '<div class="tp">' + esc(mineMsg ? 'You' : who.name) + ': ' + esc(r.m.text) + '</div></div>'
       + '<div class="tm">' + fmtTs(r.m.ts) + '</div></div>';
   }).join('') : '<div style="color:var(--soft)">No messages yet.</div>';
   html += '<button class="btn ghost" id="log-back" style="margin-top:14px">Back</button>';
@@ -4535,13 +4788,17 @@ function renderThread(id){
   openThreadId = id;
   markRead(t, viewerId);
   var card = document.getElementById('sheet-card');
+  ensureGroupPeople(t.memberIds).then(function(ch){
+    var inp = document.getElementById('msg-input');
+    if (ch && openThreadId === id && !(inp && inp.value)) renderThread(id);
+  });
   var plan = t.planId ? PLANS.filter(function(p){ return p.id === t.planId; })[0] : null;
   var html = '<h4>' + esc(threadTitle(t, viewerId)) + '</h4>'
-    + '<div style="font-size:13px;color:var(--soft);margin-bottom:6px">' + t.memberIds.map(function(i){ return esc(personById(i).name) + (i === viewerId ? ' (you)' : ''); }).join(', ') + '</div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:6px">' + t.memberIds.map(function(i){ return esc(memberInfo(i).name) + (i === viewerId ? ' (you)' : ''); }).join(', ') + '</div>'
     + '<div class="msgs" id="msgs">' + (t.messages.length ? t.messages.map(function(m){
         if (m.sys) return '<div class="msg sys">' + esc(m.text) + '</div>';
         var mineMsg = m.from === viewerId;
-        return '<div class="msg' + (mineMsg ? ' mine' : '') + '"><div class="who">' + (mineMsg ? '' : esc(personById(m.from).name) + ', ') + fmtTs(m.ts) + '</div><div class="bub"' + (mineMsg && !m._syncing ? ' data-mid="' + m.id + '" style="cursor:pointer"' : '') + '>' + esc(m.text) + '</div>'
+        return '<div class="msg' + (mineMsg ? ' mine' : '') + '"><div class="who">' + (mineMsg ? '' : esc(memberInfo(m.from).name) + ', ') + fmtTs(m.ts) + '</div><div class="bub"' + (mineMsg && !m._syncing ? ' data-mid="' + m.id + '" style="cursor:pointer"' : '') + '>' + esc(m.text) + '</div>'
           + (mineMsg && t._selMsg === m.id ? '<div class="who"><button class="btn small danger" data-del-msg="' + m.id + '">Delete this message</button></div>' : '') + '</div>';
       }).join('') : '<div style="color:var(--soft);font-size:14px">Nothing here yet. Say something.</div>') + '</div>'
     + (t._lastSendError ? '<div class="form-error" style="margin-top:6px">Last message failed to send: ' + esc(t._lastSendError) + '</div>' : '')
@@ -4645,15 +4902,15 @@ function renderNotifsList(){
 }
 // A plan gets its own chat with everyone invited.
 function announcePlan(plan){
-  var members = Object.keys(plan.rsvps), creator = personById(plan.creatorId);
+  var members = Object.keys(plan.rsvps), creator = memberInfo(plan.creatorId);
   var t = newThread('plan', plan.title, members, { planId:plan.id });
-  sendMessage(t, plan.creatorId, creator.name + ' set this up: ' + plan.title + ', ' + longDate(plan.date) + ', ' + fmtRange(plan.start, plan.end) + (plan.area ? ', ' + plan.area : '') + (plan.spot ? ', at ' + plan.spot : '') + '.', true);
+  sendMessage(t, plan.creatorId, creator.name + ' set this up: ' + plan.title + ', ' + longDate(plan.date) + ', ' + fmtRange(plan.start, plan.end) + (plan.area && placeZone(plan.area, plan.creatorId) !== tzOf(plan.creatorId) && hoursAhead(placeZone(plan.area, plan.creatorId), plan.date, plan.start) ? ' (' + townTitle(plan.area) + ' time)' : '') + (plan.area ? ', ' + plan.area : '') + (plan.spot ? ', at ' + plan.spot : '') + '.', true);
   markRead(t, plan.creatorId);
 }
 function announceRsvp(plan, who, st){
   var t = threadForPlan(plan);
   var verb = { going:'is going', maybe:'might come', no:'can’t make it' }[st];
-  if (t) sendMessage(t, null, personById(who).name + ' ' + verb + '.', true);
+  if (t) sendMessage(t, null, memberInfo(who).name + ' ' + verb + '.', true);
 }
 document.getElementById('msg-btn').addEventListener('click', function(){ renderMessages(); openSheet(); });
 document.getElementById('notif-btn').addEventListener('click', function(){ renderNotifs(); openSheet(); });
@@ -4684,12 +4941,12 @@ function tripAreaOn(id, date){ var t = tripsOf(id).filter(function(x){ return x.
 // (that's what supplies a zone) -- otherwise it falls back to their home zone as before.
 function tripTzFor(id, date, b){
   var t = tripsOf(id).filter(function(x){ return x.start <= date && date <= x.end; })[0];
-  if (!t || !t.tz) return '';
+  if (!t) return '';
   if (b && b.area && townOf(b.area) !== townOf(t.area)) return '';
-  return t.tz;
+  return (id === viewerId && areaTz(t.area)) || t.tz || '';
 }
 function canSeeArea(owner, viewer){ return owner === viewer || personById(owner).shareArea !== false; }
-function townOf(a){ return String(a || '').split(',')[0].trim().toLowerCase(); }
+function townOf(a){ return String(a || '').split('·')[0].split(',')[0].trim().toLowerCase(); }
 var searchArea = null;                                            // null = use my own area
 var meetArea = '';                                                // where the best window is, set by the day sheet
 function currentArea(){ return searchArea !== null ? searchArea : ((openDate && meetArea) || areaOf(viewerId)); }
@@ -4727,7 +4984,7 @@ function nearbyHtml(t, ids){
   spots.slice(0, 4).forEach(function(sp){
     var u = safeUrl(sp.url);
     h += '<div class="spot"><span class="sn">' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(sp.name) + '</a>' : esc(sp.name)) + '</span>'
-      + (spotItems(sp).length ? ' <span style="color:var(--soft)">for ' + esc(spotLabel(sp)) + '</span>' : '') + '<div style="color:var(--soft)">' + esc(sp.note) + ' Added by ' + esc(personById(sp.by).name) + '.</div></div>';
+      + (spotItems(sp).length ? ' <span style="color:var(--soft)">for ' + esc(spotLabel(sp)) + '</span>' : '') + '<div style="color:var(--soft)">' + esc(sp.note) + ' Added by ' + esc(memberInfo(sp.by).name) + '.</div></div>';
   });
   if (!spots.length && townOf(area)) h += '<div style="color:var(--soft);margin-top:4px">No saved spots in ' + esc(area) + ' for these yet.</div>';
   if (!townOf(area)) h += '<div style="color:var(--soft);margin-top:4px">Add your area in My profile, or type a town above.</div>';
@@ -4955,7 +5212,7 @@ function eventsDayHtml(date, ids){
     h += '<div class="evrow"><div class="et">' + esc(ev.title) + '</div><div class="em">' + evTime(ev) + ', ' + esc(ev.area) + '. ' + evFrom(ev) + '.</div>'
       + (ev.note ? '<div class="em">' + esc(ev.note) + '</div>' : '')
       + (ev.item && ids.length > 1 ? '<div class="em">' + into.length + ' of ' + ids.length + ' of you like ' + esc(catLabel(ev.item).toLowerCase()) + '.</div>' : '')
-      + (intr.length ? '<div class="em">Interested: ' + intr.map(function(i){ return esc(personById(i).name); }).join(', ') + '</div>' : '')
+      + (intr.length ? '<div class="em">Interested: ' + intr.map(function(i){ return esc(memberInfo(i).name); }).join(', ') + '</div>' : '')
       + '<div class="acts"><button class="btn small ghost" data-ev-int="' + ev.id + '">' + (ev.interested[viewerId] ? 'Not interested' : 'Interested') + '</button>'
       + '<button class="btn small" data-ev-plan="' + ev.id + '">Make it a plan</button>'
       + (ev.by === viewerId && !ev.src ? '<button class="btn small ghost" data-ev-edit="' + ev.id + '">Edit</button>' : '')
@@ -5277,12 +5534,11 @@ function refreshAllSources(){
 setInterval(refreshAllSources, 30 * 60 * 1000);      // while the page is open; checking while it's closed needs the backend
 function evTime(ev){
   if (ev.allDay) return 'All day';
-  var w = ownerWindowForViewer(ev.date, ev.start, ev.end, ev.by, viewerId);
-  return fmtRange(w.start, w.end);
+  return zonedWhen(ev.date, ev.start, ev.end, ev.area, ev.by).text;
 }
 function evFrom(ev){
   if (ev.src) { var s = SOURCES.filter(function(x){ return x.id === ev.src; })[0]; return 'From ' + esc(s ? s.name : 'a followed calendar'); }
-  return 'Added by ' + esc(personById(ev.by).name);
+  return 'Added by ' + esc(memberInfo(ev.by).name);
 }
 function sourcesTabHtml(){
   var vis = SOURCES.filter(function(s){ return srcVisible(s, viewerId); });
@@ -5290,7 +5546,7 @@ function sourcesTabHtml(){
     + 'Instagram and Facebook don’t allow it: save them as links. Checks again every 30 minutes while this page is open.</div>';
   h += '<div id="src-list">' + (vis.length ? vis.map(function(s){
     var mine = s.by === viewerId, st = s.status === 'checking' ? 'Checking…' : s.status === 'ok' ? s.count + ' events, ' + s.msg + (s.lastSync ? ', checked ' + fmtTs(s.lastSync) : '') : s.status === 'link' ? 'Link only' : 'Problem';
-    return '<div class="evrow" data-src="' + s.id + '"><div class="et">' + esc(s.name) + '</div><div class="em">' + esc(s.host) + ', ' + esc(s.area || 'no town') + (s.visibleTo === 'all' ? '' : ', for a few people') + '. Added by ' + esc(personById(s.by).name) + '.</div>'
+    return '<div class="evrow" data-src="' + s.id + '"><div class="et">' + esc(s.name) + '</div><div class="em">' + esc(s.host) + ', ' + esc(s.area || 'no town') + (s.visibleTo === 'all' ? '' : ', for a few people') + '. Added by ' + esc(memberInfo(s.by).name) + '.</div>'
       + '<div class="em">' + st + '</div>' + ((s.status === 'error' || s.status === 'link') && s.msg ? '<div class="' + (s.status === 'error' ? 'form-error' : 'em') + '" role="status">' + esc(s.msg) + '</div>' : '')
       + '<div class="acts"><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">Open page</a>'
       + (s.status === 'link' ? '<button class="btn small" data-src-add="' + s.id + '">Add an event from it</button>' : '')
@@ -5323,6 +5579,7 @@ function bindSources(){
     var s = srcOf(b, 'data-src-add'); renderLocal('events');
     document.getElementById('ev-url').value = s.url; document.getElementById('ev-area').value = s.area || ''; document.getElementById('ev-title').focus();
   }); });
+  attachPlaceSearch('src-area', areaOptions);
   var save = document.getElementById('src-save');
   if (!save) return;
   save.addEventListener('click', function(){
@@ -5348,7 +5605,7 @@ function eventFormHtml(date, area, vis){
   return (date ? '<input type="hidden" id="ev-date" value="' + esc(date) + '"/>' : '<div class="field"><label>Date</label><input type="date" id="ev-date" value="' + esc(TODAY) + '"/></div>')
     + '<div class="field"><label>What is it</label><input type="text" id="ev-title" maxlength="80"/></div>'
     + '<div class="row2"><div class="field"><label>From</label><select id="ev-start">' + timeOptions(18, HMIN, HMAX - 1) + '</select></div><div class="field"><label>To</label><select id="ev-end">' + timeOptions(21, HMIN + 1, HMAX) + '</select></div></div>'
-    + '<div class="field"><label>Where (town)</label><input type="text" id="ev-area" maxlength="60" value="' + esc(area || areaOf(viewerId)) + '"/></div>'
+    + '<div class="field"><label>Where (place or town)</label><input type="text" id="ev-area" maxlength="100" placeholder="Start typing a real place…" value="' + esc(area || areaOf(viewerId)) + '"/></div>'
     + '<div class="field"><label>Kind of thing (so it matches people’s tastes)</label><select id="ev-item"><option value="">Not sure</option>'
       + CATALOG.filter(function(c){ return c[2] !== 'vibe'; }).map(function(c){ return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></div>'
     + '<div class="field"><label>Note (optional)</label><input type="text" id="ev-note" maxlength="140"/></div>'
@@ -5359,6 +5616,8 @@ function eventFormHtml(date, area, vis){
 // editEvent, when given, saves changes to that existing (manually-
 // added) event in place instead of creating a new one.
 function bindEventSave(done, editEvent){
+  attachPlaceSearch('ev-area', whereOptions);
+  watchZone('ev-area', function(){ return { date:(document.getElementById('ev-date') || {}).value, hour:Number((document.getElementById('ev-start') || {}).value || 18) }; });
   var evSave = document.getElementById('ev-save');
   if (evSave) evSave.addEventListener('click', function(){
     var err = document.getElementById('ev-error'), title = document.getElementById('ev-title').value.trim(), date = document.getElementById('ev-date').value.trim();
@@ -5434,7 +5693,7 @@ function renderLocal(tab){
     html += spots.length ? spots.map(function(sp){
       var u = safeUrl(sp.url);
       return '<div class="evrow"><div class="et">' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(sp.name) + '</a>' : esc(sp.name)) + '</div>'
-        + '<div class="em">' + esc(sp.area) + (spotItems(sp).length ? ', for ' + esc(spotLabel(sp)) : '') + '. Added by ' + esc(personById(sp.by).name) + '.</div>'
+        + '<div class="em">' + esc(sp.area) + (spotItems(sp).length ? ', for ' + esc(spotLabel(sp)) : '') + '. Added by ' + esc(memberInfo(sp.by).name) + '.</div>'
         + (sp.note ? '<div class="em">' + esc(sp.note) + '</div>' : '')
         + (sp.by === viewerId ? '<div class="acts"><button class="btn small danger" data-sp-del="' + sp.id + '">Remove</button></div>' : '') + '</div>';
     }).join('') : '<div style="color:var(--soft)">Nothing saved for this area yet.</div>';
@@ -5466,6 +5725,7 @@ function renderLocal(tab){
   card.querySelectorAll('[data-sp-del]').forEach(function(b){ b.addEventListener('click', function(){ SPOTS = SPOTS.filter(function(x){ return x.id !== b.dataset.spDel; }); renderLocal('spots'); }); });
   var more = document.getElementById('ev-more'); if (more) more.addEventListener('click', function(){ evShowAll = true; renderLocal('events'); });
   bindEventSave(function(){ renderLocal('events'); renderCalendar(); renderBadges(); });
+  attachPlaceSearch('sp-area', areaOptions);
   if (tab === 'sources') bindSources();
   var spBox = document.getElementById('sp-items');
   if (spBox) {
@@ -5857,7 +6117,7 @@ function tasteIdeas(ids, hours){
   return out;
 }
 function headsHtml(ids, t){
-  var nm = function(i){ return esc(personById(i).name); }, h = '';
+  var nm = function(i){ return esc(memberInfo(i).name); }, h = '';
   var lines = ids.map(function(i){
     var a = avoidsOf(i), ks = Object.keys(a); if (!ks.length) return '';
     var al = ks.filter(function(k){ return a[k].sev === 'allergy'; }).map(function(k){ return esc(a[k].label); });
@@ -5879,7 +6139,7 @@ function headsHtml(ids, t){
     + '<div class="pairrow">Rough guide only. Always check ingredients with the restaurant.</div></div>';
 }
 function ideasHtml(ids, hours){
-  var t = tasteIdeas(ids, hours), nm = function(i){ return esc(personById(i).name); };
+  var t = tasteIdeas(ids, hours), nm = function(i){ return esc(memberInfo(i).name); };
   if (ids.length < 2) return '';
   var lab = function(k){ return esc(catLabel(k)); };
   var withT = ids.filter(hasTaste), h = '';
@@ -5910,7 +6170,7 @@ function ideasHtml(ids, hours){
 // The other side of the day: what's off the table and why. Kept at the bottom of the day sheet.
 function leftOutHtml(ids, hours){
   if (ids.length < 2) return '';
-  var t = tasteIdeas(ids, hours), nm = function(i){ return esc(personById(i).name); }, lab = function(k){ return esc(catLabel(k)); };
+  var t = tasteIdeas(ids, hours), nm = function(i){ return esc(memberInfo(i).name); }, lab = function(k){ return esc(catLabel(k)); };
   var hard = t.skip.filter(function(s){ return s.hard; }), h = '';
   if (hard.length) h += '<div class="pairrow"><b style="display:inline;font-size:inherit">Ruled out:</b> ' + hard.map(function(s){ return lab(s.key) + ' (' + s.who.map(nm).join(', ') + ' hard no)'; }).join('; ') + '</div>';
   if (hours && t.tooLong.length) h += '<div class="pairrow"><b style="display:inline;font-size:inherit">Needs more than ' + hrs(hours) + ':</b> ' + t.tooLong.slice(0, 8).map(function(x){ return lab(x.key) + ' (' + durLabel(x.key).replace('about ', 'usually ') + ')'; }).join('; ') + (t.tooLong.length > 8 ? ' and ' + (t.tooLong.length - 8) + ' more' : '') + '</div>';
@@ -6006,10 +6266,16 @@ function renderAreaTab(card, me, tabs){
     + '<div class="field" style="position:relative"><label>Your time zone</label><input type="text" id="area-tz" maxlength="60" autocomplete="off" value="' + esc(me.timezone || myTimezoneGuess()) + '"/>'
       + '<div id="area-tz-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div></div>'
     + '<div class="form-error" id="area-tz-error"></div>'
-    + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 8px">Set automatically from this device. Change it if you’re usually somewhere else, so friends in other zones see your free time at the right time for them. Pick one from the list -- typing a town name here won’t convert anyone’s times correctly.</div>'
+    + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 8px">Set from the town you pick above (or from this device). Change it if you’re usually somewhere else, so friends in other zones see your free time at the right time for them. Pick one from the list -- typing a town name here won’t convert anyone’s times correctly.</div>'
     + '<div style="font-size:13px;color:var(--soft);margin:6px 0">It sets where local suggestions search by default. A town name only, never an address. If you keep it private, friends can’t pick it as a search area.</div>'
     + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
-  bindTypeAhead('area-me', 'area-me-box', areaOptions, function(label){ document.getElementById('area-me').value = label; });
+  bindTypeAhead('area-me', 'area-me-box', areaOptions, function(label){
+    document.getElementById('area-me').value = label;
+    resolvePlaceTz(label).then(function(z){
+      var town = document.getElementById('area-me'), field = document.getElementById('area-tz');
+      if (z && town && field && town.value === label) field.value = z;
+    });
+  });
   bindTypeAhead('area-tz', 'area-tz-box', timezoneOptions, function(z){ document.getElementById('area-tz').value = z; });
   card.querySelectorAll('[data-pcat]').forEach(function(b){ b.addEventListener('click', function(){ commitArea(); profileCat = b.dataset.pcat; profileQuery = ''; renderProfile(); }); });
   function commitArea(){
@@ -6292,13 +6558,14 @@ function renderNewPassword(body){
   });
 }
 
-function hasProfileName(row){
-  return !!(row && (row.display_name || row.name || row.first_name || row.last_name || row.username));
-}
+// Placeholders that were once saved as if they were names don't count as names.
+function realName(v){ v = String(v || '').trim(); return /^(someone|me|new friend)$/i.test(v) ? '' : v; }
+function hasProfileName(row){ return !!nameOfProfile(row); }
+// '' = they have no name anywhere; callers show a nickname or "New friend".
 function nameOfProfile(row){
-  return (row && (row.display_name || row.name
-    || [row.first_name, row.last_name].filter(Boolean).join(' ')
-    || row.username)) || 'Someone';   // last resort before "Someone" -- still more identifying than nothing, for someone who's only ever set a handle
+  if (!row) return '';
+  return realName(row.display_name) || realName(row.name)
+    || realName([row.first_name, row.last_name].filter(Boolean).join(' ')) || realName(row.username);
 }
 
 // Real groups: owned crew_groups, plus ones you belong to but didn't
@@ -6359,6 +6626,7 @@ function loadPeopleAndGroups(){
   return sb.from('profiles').select('name,display_name,first_name,last_name,username,photo_url,location')
     .eq('id', user.id).maybeSingle().then(function(r){
       if (r.data) {
+        myPerson.needsName = !hasProfileName(r.data);
         myPerson.name = nameOfProfile(r.data) || myPerson.name;
         myPerson.photo = r.data.photo_url || '';
         myPerson.area = r.data.location || '';
@@ -6838,7 +7106,9 @@ function syncMyCoreProfile(){
     if (!(window.AS && AS.auth)) return;
     var sb = AS.auth.client(), me = personById(viewerId);
     if (!sb || !me) return;
-    sb.from('profiles').update({ display_name: me.name, location: me.area || null })
+    var patch = { location: me.area || null };
+    if (realName(me.name)) patch.display_name = me.name;   // never save a placeholder as someone's name
+    sb.from('profiles').update(patch)
       .eq('id', viewerId).then(function(r){
         if (r.error) console.warn('[friend-calendar] name/area save failed:', r.error.message);
       });
@@ -6854,11 +7124,16 @@ function boot(){
     // anyone whose device zone isn't where they actually live.
     var me = personById(viewerId);
     if (me && !me.timezone) { me.timezone = myTimezoneGuess(); syncMyProfile(); }
+    _dataReady = true;
     renderAll();
-    handleAddFromLink();
-    maybeWelcome();
-    handleJoinFromLink();
-    handleOpenFromUrl();
+    resolveNames().then(function(ch){ if (ch) renderAll(); });
+    function carryOn(){
+      handleAddFromLink();
+      maybeWelcome();
+      handleJoinFromLink();
+      handleOpenFromUrl();
+    }
+    if (me && me.needsName) askMyName(carryOn); else carryOn();
   });
   // A friend's message, invite, RSVP reply, or new event otherwise only
   // shows up once you happen to reopen the relevant sheet -- this keeps
