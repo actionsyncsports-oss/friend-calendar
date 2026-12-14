@@ -251,6 +251,11 @@
   .rsvp-btn.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 
   .field{margin-bottom:12px}
+  .field textarea{width:100%;box-sizing:border-box;padding:7px 8px;border:1.5px solid var(--rule);border-radius:8px;background:transparent;font:500 15px var(--sans);color:var(--ink);resize:vertical}
+  .sutog{display:flex;margin:0 0 12px}.sutog button{flex:1;padding:9px 12px;font-size:14px}
+  #biz-card .bz{margin:8px 18px;padding:12px 14px;border-radius:12px;background:var(--accent-bg);font-size:14px;line-height:1.45}
+  #biz-card .bz b{display:block;font-size:15px}
+  #biz-card .bz .btn{display:block}
   .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
   .field input[type=text], .field select{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
   .row2{display:flex;gap:14px}.row2 > div{flex:1}
@@ -484,6 +489,7 @@
   <button class="ibtn" id="more-btn" title="Your profile and settings" aria-label="Your profile and settings" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
   <div id="more-menu" hidden>
     <button class="btn" id="profile-btn">My profile</button>
+    <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
     <button class="btn ghost" id="install-btn" style="display:none">Install app</button>
@@ -495,6 +501,7 @@
 <div id="filters"></div>
 <div id="setup-card"></div>
 <div id="trip-card"></div>
+<div id="biz-card"></div>
 <div id="group-prompt"></div>
 
 <div id="calwrap">
@@ -3878,14 +3885,31 @@ function askProfileSetup(then){
   var meta = (AS.auth.user() || {}).user_metadata || {};
   var startArea = String(me.area || '').trim();
   var draft = { name: me.needsName ? realName(meta.display_name || meta.name || meta.full_name) : me.name,
-                area: startArea, share: me.shareArea !== false };
+                area: startArea, share: me.shareArea !== false, mode: 'me', biz: { town: startArea } };
   function el(id){ return document.getElementById(id); }
   function keep(){
+    if (draft.mode === 'biz') { if (el('bz-name')) draft.biz = bizRead(); return; }
     if (!el('su-name')) return;
     draft.name = el('su-name').value; draft.area = el('su-town').value; draft.share = el('su-share').checked;
   }
+  var tog = function(){ return '<div class="viewtog sutog"><button data-su-mode="me" class="' + (draft.mode === 'me' ? 'on' : '') + '">Just me</button><button data-su-mode="biz" class="' + (draft.mode === 'biz' ? 'on' : '') + '">A business</button></div>'; };
+  function bindTog(){ card.querySelectorAll('[data-su-mode]').forEach(function(b){ b.addEventListener('click', function(){ keep(); draft.mode = b.dataset.suMode; draw(); }); }); }
   function draw(){
-    card.innerHTML = '<h4>Set up your profile</h4>'
+    if (draft.mode === 'biz') {
+      card.innerHTML = '<h4>Set up your business</h4>' + tog()
+        + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">A bar, café, gym, shop or club that wants to post events. An admin checks it’s real before it can post — until then the account works like a regular one.</div>'
+        + photoRowHtml(me) + bizFieldsHtml(draft.biz)
+        + '<div class="form-error" id="su-err"></div>'
+        + '<button class="btn" id="su-save" style="width:100%">Send for review and continue</button>'
+        + '<button class="btn ghost" id="su-out" style="width:100%;margin-top:6px">Sign out</button>';
+      bindTog();
+      bindPhotoRow(card, function(){ if (!_sheetLocked) return; keep(); draw(); });
+      bindTypeAhead('bz-town', 'bz-town-box', areaOptions, function(label){ el('bz-town').value = label; });
+      el('su-save').addEventListener('click', saveBiz);
+      el('su-out').addEventListener('click', function(){ AS.auth.signOut().then(function(){ location.reload(); }); });
+      return;
+    }
+    card.innerHTML = '<h4>Set up your profile</h4>' + tog()
       + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">This is how friends see you. The photo is optional.</div>'
       + photoRowHtml(me)
       + '<div class="field"><label>Your name</label><input type="text" id="su-name" maxlength="60" placeholder="First and last name" value="' + esc(draft.name || '') + '"/></div>'
@@ -3896,6 +3920,7 @@ function askProfileSetup(then){
       + '<div class="form-error" id="su-err"></div>'
       + '<button class="btn" id="su-save" style="width:100%">Save and continue</button>'
       + '<button class="btn ghost" id="su-out" style="width:100%;margin-top:6px">Sign out</button>';
+    bindTog();
     bindPhotoRow(card, function(){ if (!_sheetLocked) return; keep(); draw(); });   // a late photo upload must not redraw over whatever came next
     bindTypeAhead('su-town', 'su-town-box', areaOptions, function(label){ el('su-town').value = label; });
     el('su-save').addEventListener('click', save);
@@ -3921,9 +3946,132 @@ function askProfileSetup(then){
       _sheetLocked = false; closeSheet(); renderAll(); then();
     }, function(e){ failed((e && e.message) || 'no connection'); });
   }
+  // A business: the profile gets the business name and town (so this screen is done), then the application goes
+  // to the admin review queue (the separate admin app).
+  function saveBiz(){
+    keep();
+    var b = draft.biz, err = el('su-err'), btn = el('su-save'), bad = bizInvalid(b);
+    if (bad) { err.textContent = bad; return; }
+    var sb = AS.auth.client(); if (!sb) return;
+    err.textContent = ''; btn.disabled = true; btn.textContent = 'Sending…';
+    function failed(why){ btn.disabled = false; btn.textContent = 'Send for review and continue'; err.textContent = 'Couldn’t send: ' + why + '. Try again.'; }
+    sb.from('profiles').update({ display_name:b.name.trim(), location:b.town.trim() }).eq('id', viewerId).select('id').then(function(r){
+      if (r.error) return failed(r.error.message);
+      if (!r.data || !r.data.length) return failed('your profile wasn’t found');
+      me.name = b.name.trim(); me.needsName = false; me.area = b.town.trim();
+      syncMyProfile();
+      resolvePlaceTz(me.area).then(function(z){ if (z) { me.timezone = z; syncMyProfile(); schedulePublish(); renderAll(); } });
+      return bizSubmit(b).then(function(res){
+        if (!res.ok) return failed(res.error);
+        _sheetLocked = false; closeSheet(); renderAll(); showToast('Sent — an admin will check ' + b.name.trim()); then();
+      });
+    }, function(e){ failed((e && e.message) || 'no connection'); });
+  }
   _sheetLocked = true;
   draw();
   openSheet();
+}
+/* ---------------- BUSINESS ACCOUNTS ----------------
+ * A business applies (as_apply_business); an admin approves it in the admin app (/admin), which turns the
+ * profile into a verified business. Posting events comes next; for now this collects and tracks applications. */
+var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Shop'],['guide','Guide or outfitter'],['club','Club or league'],['other','Something else']];
+var MYBIZ = null;   // { kind, verified, app:{ business_name, status, reviewer_note, submitted_at } } or null
+function bizFieldsHtml(b){
+  b = b || {};
+  function f(id, label, val, ph, max){ return '<div class="field"><label>' + label + '</label><input type="text" id="' + id + '" maxlength="' + max + '" placeholder="' + ph + '" value="' + esc(val || '') + '"/></div>'; }
+  return f('bz-name', 'Business name', b.name, 'e.g. The Copper Tap', 80)
+    + '<div class="field"><label>What kind of business</label><select id="bz-type"><option value="">Pick one…</option>' + BIZ_TYPES.map(function(t){ return '<option value="' + t[0] + '"' + (b.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select></div>'
+    + '<div class="field" style="position:relative"><label>Town</label><input type="text" id="bz-town" maxlength="80" autocomplete="off" placeholder="Start typing a town…" value="' + esc(b.town || '') + '"/>'
+      + '<div id="bz-town-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div></div>'
+    + f('bz-web', 'Website or social page', b.web, 'e.g. coppertap.ca', 200)
+    + f('bz-phone', 'Business phone', b.phone, 'So we can confirm it’s you', 30)
+    + '<div class="field"><label>About (optional)</label><textarea id="bz-about" rows="2" maxlength="400" placeholder="What you do, what kind of events">' + esc(b.about || '') + '</textarea></div>'
+    + '<div class="field"><label>Anything that helps us check it’s real (optional)</label><textarea id="bz-claims" rows="2" maxlength="400" placeholder="Business licence number, your role, etc.">' + esc(b.claims || '') + '</textarea></div>';
+}
+function bizRead(){
+  function v(id){ var e = document.getElementById(id); return e ? e.value : ''; }
+  return { name:v('bz-name'), type:v('bz-type'), town:v('bz-town'), web:v('bz-web'), phone:v('bz-phone'), about:v('bz-about'), claims:v('bz-claims') };
+}
+function bizInvalid(b){
+  if (String(b.name || '').trim().length < 2) return 'What is the business called?';
+  if (!b.type) return 'Pick what kind of business it is.';
+  if (!String(b.town || '').trim()) return 'Add the town it’s in.';
+  if (!String(b.web || '').trim() && !String(b.phone || '').trim()) return 'Add a website or a phone number so we can check it’s real.';
+  return '';
+}
+function bizSubmit(b){
+  var sb = AS.auth.client(), u = AS.auth.user() || {};
+  if (!sb) return Promise.resolve({ ok:false, error:'not signed in' });
+  function t(x){ x = String(x || '').trim(); return x || null; }
+  return sb.rpc('as_apply_business', { p_name:t(b.name), p_type:b.type, p_website:t(b.web), p_location:t(b.town), p_service_area:t(b.town),
+    p_description:t(b.about), p_claims:t(b.claims), p_email:u.email || null, p_phone:t(b.phone) }).then(function(r){
+    if (r.error) return { ok:false, error:r.error.message };
+    if (r.data && r.data.ok === false && !/already have an application/i.test(r.data.error || '')) return { ok:false, error:r.data.error || 'it wasn’t accepted' };
+    MYBIZ = { kind:(MYBIZ && MYBIZ.kind) || 'person', verified:!!(MYBIZ && MYBIZ.verified), app:{ business_name:t(b.name), status:'pending', submitted_at:new Date().toISOString() } };
+    renderBizCard();
+    return { ok:true };
+  }, function(e){ return { ok:false, error:(e && e.message) || 'no connection' }; });
+}
+function loadMyBusiness(){
+  var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve();
+  return Promise.all([
+    sb.from('profiles').select('kind,verified').eq('id', viewerId).maybeSingle(),
+    sb.from('business_applications').select('business_name,status,reviewer_note,submitted_at').eq('applicant_id', viewerId).order('submitted_at', { ascending:false }).limit(1)
+  ]).then(function(rs){
+    var p = rs[0].data || {}, a = (rs[1].data || [])[0] || null;
+    MYBIZ = (p.kind === 'business' || a) ? { kind:p.kind || 'person', verified:!!p.verified, app:a } : null;
+    renderBizCard();
+  }, function(){});
+}
+function bizState(){
+  if (!MYBIZ) return '';
+  if (MYBIZ.kind === 'business' && MYBIZ.verified) return 'verified';
+  return (MYBIZ.app && MYBIZ.app.status) || '';
+}
+function renderBizCard(){
+  var el = document.getElementById('biz-card'); if (!el) return;
+  var st = bizState(), a = (MYBIZ && MYBIZ.app) || {}, nm = esc(a.business_name || (personById(viewerId) || {}).name || 'Your business');
+  var note = a.reviewer_note ? '<div style="margin-top:4px"><i>“' + esc(a.reviewer_note) + '”</i></div>' : '';
+  var html = '';
+  if (st === 'pending') html = '<b>' + nm + ': waiting on review</b>An admin checks the business is real, usually within a few days. Until then your account works like a regular one.';
+  else if (st === 'more_info') html = '<b>' + nm + ': we need a bit more</b>' + note + '<button class="btn small" id="biz-again" style="margin-top:8px">Update and resend</button>';
+  else if (st === 'rejected') html = '<b>' + nm + ': not approved</b>' + note + '<button class="btn small ghost" id="biz-again" style="margin-top:8px">Apply again</button>';
+  else if (st === 'verified' && !localStorage.getItem('fc_biz_ok_seen_' + viewerId)) html = '<b>✓ ' + nm + ' is verified</b>Posting events for your followers is coming next.<button class="btn small ghost" id="biz-ok" style="margin-top:8px">Got it</button>';
+  el.innerHTML = html ? '<div class="bz">' + html + '</div>' : '';
+  var again = document.getElementById('biz-again'); if (again) again.addEventListener('click', function(){ openBizAccount(); });
+  var ok = document.getElementById('biz-ok'); if (ok) ok.addEventListener('click', function(){ try { localStorage.setItem('fc_biz_ok_seen_' + viewerId, '1'); } catch(e){} renderBizCard(); });
+}
+// From the menu: apply (any time, for people who skipped it at sign-up), or see where the application stands.
+function openBizAccount(){
+  var card = document.getElementById('sheet-card'), st = bizState(), a = (MYBIZ && MYBIZ.app) || {};
+  openSheet();
+  if (st === 'pending' || st === 'verified') {
+    card.innerHTML = '<h4>Business account</h4><div style="font-size:14px;line-height:1.5">'
+      + (st === 'verified' ? '<b>✓ ' + esc(a.business_name || (personById(viewerId) || {}).name) + '</b> is a verified business. Posting events for your followers is coming next.'
+                           : '<b>' + esc(a.business_name || 'Your business') + '</b> is waiting on review. An admin checks it’s real, usually within a few days.')
+      + '</div><button class="btn ghost" id="bz-done" style="width:100%;margin-top:12px">Done</button>';
+    document.getElementById('bz-done').addEventListener('click', closeSheet);
+    return;
+  }
+  var me = personById(viewerId) || {};
+  card.innerHTML = '<h4>' + (st ? 'Update your business application' : 'Set up a business account') + '</h4>'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">For a bar, café, gym, shop or club that wants to post events. An admin checks it’s real before it can post. Your name on Friend Calendar becomes the business name once it’s approved.</div>'
+    + (a.reviewer_note ? '<div style="font-size:13px;margin-bottom:10px">Admin’s note: <i>“' + esc(a.reviewer_note) + '”</i></div>' : '')
+    + bizFieldsHtml({ name:a.business_name || '', town:me.area || '' })
+    + '<div class="form-error" id="bz-err"></div>'
+    + '<button class="btn" id="bz-send" style="width:100%">Send for review</button>'
+    + '<button class="btn ghost" id="bz-cancel" style="width:100%;margin-top:6px">Cancel</button>';
+  bindTypeAhead('bz-town', 'bz-town-box', areaOptions, function(label){ document.getElementById('bz-town').value = label; });
+  document.getElementById('bz-cancel').addEventListener('click', closeSheet);
+  document.getElementById('bz-send').addEventListener('click', function(){
+    var b = bizRead(), err = document.getElementById('bz-err'), btn = this, bad = bizInvalid(b);
+    if (bad) { err.textContent = bad; return; }
+    btn.disabled = true; btn.textContent = 'Sending…';
+    bizSubmit(b).then(function(res){
+      if (!res.ok) { btn.disabled = false; btn.textContent = 'Send for review'; err.textContent = 'Couldn’t send: ' + res.error + '. Try again.'; return; }
+      closeSheet(); showToast('Sent — an admin will check ' + b.name.trim());
+    });
+  });
 }
 function groupUndecided(g){
   var ch = (GROUP_CHOICES && GROUP_CHOICES[g.id]) || {};
@@ -6803,6 +6951,7 @@ function renderAvoidTab(card, me, tabs){
   document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
 }
 document.getElementById('profile-btn').addEventListener('click', function(){ renderProfile(); openSheet(); });
+document.getElementById('biz-btn').addEventListener('click', openBizAccount);
 
 /* ---------------- PLAYDATE MATCHING ---------------- */
 // Crew who've also listed kids, with the next days you're both free --
@@ -6873,6 +7022,7 @@ function renderAll(){
   renderMeButton();
   renderSetupCard();
   renderTripCard();
+  renderBizCard();
   renderGroupPrompts();
 }
 
@@ -7546,6 +7696,7 @@ function boot(){
     e2eInit();
     renderAll();
     resolveNames().then(function(ch){ if (ch) renderAll(); });
+    loadMyBusiness();
     function carryOn(){
       handleAddFromLink();
       maybeWelcome();
