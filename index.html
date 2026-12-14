@@ -4047,6 +4047,7 @@ function loadMyBusiness(){
     var p = rs[0].data || {}, a = (rs[1].data || [])[0] || null;
     MYBIZ = (p.kind === 'business' || a) ? { kind:p.kind || 'person', verified:!!p.verified, app:a } : null;
     renderBizCard();
+    renderFollowing();
   }, function(){});
 }
 // A business account, or one that has applied to be one (not turned down): its profile lists what it offers.
@@ -4127,6 +4128,7 @@ function rowToPub(j){ return { id:j.id, title:j.title, date:j.date, start:j.star
 function renderFollowing(){
   var el = document.getElementById('following'); if (!el) return;
   if (!viewerId || !_dataReady) { el.innerHTML = ''; return; }
+  if (isBizAccount()) return renderFollowers(el);
   if (!FOLLOWING.length) {
     el.innerHTML = '<div class="fol"><div class="fh"><b>Following</b></div><div class="fe">Follow a bar, café, gym or club and its events show up here, apart from your friends’ calendar. Scan the QR code on one of its posters to start.</div></div>';
     return;
@@ -4185,6 +4187,38 @@ function invitePubEvent(ev, bizName){
   document.getElementById('plan-title').value = ev.title;
   var spot = document.getElementById('plan-spot'); if (spot && bizName) spot.value = bizName;
   var sel = document.getElementById('plan-item'); if (ev.item && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === ev.item; })) sel.value = ev.item;
+}
+
+// A business sees Followers instead: numbers only, never names.
+var BIZ_STATS = null, _bizStatsAt = 0;
+function loadBizStats(force){
+  var sb = AS.auth.client(); if (!sb || bizState() !== 'verified') return Promise.resolve();
+  if (!force && Date.now() - _bizStatsAt < 60000) return Promise.resolve();
+  _bizStatsAt = Date.now();
+  return sb.rpc('fc_business_stats').then(function(r){ if (!r.error && r.data) { BIZ_STATS = r.data; renderFollowing(); } }, function(){});
+}
+function renderFollowers(el){
+  if (bizState() !== 'verified') {
+    el.innerHTML = '<div class="fol"><div class="fh"><b>Followers</b></div><div class="fe">Once an admin approves your business, you’ll see how many people follow you here, and how many are going to each event you post.</div></div>';
+    return;
+  }
+  if (!BIZ_STATS) { el.innerHTML = '<div class="fol"><div class="fh"><b>Followers</b></div><div class="fe">Loading…</div></div>'; loadBizStats(true); return; }
+  loadBizStats();
+  var by = {}; (BIZ_STATS.events || []).forEach(function(e){ by[e.id] = e; });
+  var list = PUB_EVENTS.filter(function(e){ return e.by === viewerId && e.date >= TODAY; })
+    .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); });
+  var f = BIZ_STATS.followers || 0, last = '';
+  var html = '<div class="fol"><div class="fh"><b>Followers</b><span>numbers only, never names</span></div>'
+    + '<div style="font:400 44px/1.1 var(--serif);margin-top:8px">' + f + '</div><div class="fe" style="margin-top:0">' + (f === 1 ? 'person follows' : 'people follow') + ' your events</div>';
+  html += list.length ? list.map(function(ev){
+    var s = by[ev.id] || {}, head = ev.date !== last ? '<div class="fd">' + esc(longDate(ev.date)) + '</div>' : ''; last = ev.date;
+    return head + '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + esc(ev.title) + '</div>'
+      + '<div class="m">' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
+      + '<div class="m" style="color:#eef3ef;margin-top:6px"><b style="font-size:18px">' + (s.going || 0) + '</b> going · ' + (s.opens || 0) + ' scans/links · ' + (s.plans || 0) + ' plans with friends</div></div>';
+  }).join('') : '<div class="fe">No upcoming events. Post one from Business tools.</div>';
+  el.innerHTML = html + '<div class="acts" style="margin-top:6px"><button class="unf" id="fol-tools">Business tools</button></div></div>';
+  el.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(){ openPubEvent(c.dataset.fopen); }); });
+  document.getElementById('fol-tools').addEventListener('click', openBizHome);
 }
 
 // One business event (from the Following calendar, a QR code or a link).
@@ -4257,10 +4291,12 @@ function openBizHome(){
   if (!sb) return;
   Promise.all([sb.rpc('fc_business_stats'), sb.from('friend_calendar_events').select('*').eq('by_user_id', viewerId).eq('public', true)]).then(function(rs){
     var st = rs[0].data, rows = rs[1].data || [];
+    if (st) { BIZ_STATS = st; _bizStatsAt = Date.now(); }
     if (rs[0].error || !st) { card.innerHTML = '<h4>Business tools</h4><div class="form-error">' + esc((rs[0].error && rs[0].error.message) || 'This account isn’t a verified business yet.') + '</div><button class="btn ghost" id="bh-x" style="width:100%;margin-top:10px">Close</button>'; document.getElementById('bh-x').addEventListener('click', closeSheet); return; }
     var by = {}; (st.events || []).forEach(function(e){ by[e.id] = e; });
     var evs = rows.map(function(r){ var e = eventFromRow(r, {}); e.pub = true; return e; }).sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     PUB_EVENTS = PUB_EVENTS.filter(function(e){ return e.by !== viewerId; }).concat(evs);
+    renderFollowing();
     var up = evs.filter(function(e){ return e.date >= TODAY; }).reverse(), past = evs.filter(function(e){ return e.date < TODAY; });
     var sum = function(k){ return evs.reduce(function(a, e){ return a + ((by[e.id] || {})[k] || 0); }, 0); };
     var left = Math.max(0, 5 - (st.posted_this_week || 0));
