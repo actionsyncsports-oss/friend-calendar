@@ -119,6 +119,8 @@
   .composer input{flex:1;padding:9px 4px;border:none;border-bottom:1.5px solid var(--ink);background:transparent;font:500 15px var(--sans);color:var(--ink);border-radius:0}
   .nrow{padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px;cursor:pointer}
   .nrow.unread{font-weight:700}
+  .e2e{font-size:12px;color:var(--soft);background:var(--bubble);border-radius:8px;padding:6px 9px;margin:0 0 8px}
+  .e2e.on{color:var(--good)}
   .nrow .nt{font-size:12px;color:var(--soft);font-weight:400}
   .nudge{border-left:4px solid var(--larch);padding:2px 0 2px 12px;margin:8px 0}
   .nudge .acts{margin-top:4px}
@@ -4625,6 +4627,162 @@ function withTimeout(promise, ms){
     })
   ]);
 }
+/* ---------------- END-TO-END ENCRYPTED CHATS ---------------- */
+// Typed chat messages are locked on the sender's phone so only the devices of the people in the chat can open
+// them -- the database only ever holds scrambled text. Same audited library (libsodium: X25519 + XSalsa20-Poly1305)
+// and the same envelope idea as the ActionSync messenger, with one difference: a key per DEVICE (kept only on
+// that device, in IndexedDB), listed in friend_calendar_device_keys, so a phone and a computer both work.
+//   - Each message gets a random one-time key; that key is then locked separately for every device of every member.
+//   - A device added later can't open messages from before it existed (no backup yet, by choice).
+//   - A chat stays unlocked (and says so) until everyone in it has opened the updated app at least once.
+//   - System lines ("Jess is going.") aren't encrypted: they repeat plan details the database already holds.
+var E2E = { state:'off', kp:null, deviceId:null, keys:{}, allKeys:{}, tableOk:null, _p:null };
+var E2E_LIBS = [
+  ['https://cdn.jsdelivr.net/npm/libsodium@0.7.15/dist/modules/libsodium.js', 'sha384-ed/t8oyh8ueUd20kj71mN50JoqVOXOMat3pwINOWdDFPvG+rqqFC+/Z3enFJ02Pc'],
+  ['https://cdn.jsdelivr.net/npm/libsodium-wrappers@0.7.15/dist/modules/libsodium-wrappers.js', 'sha384-Ke/M093F2nkCtYtfjMexgZEIU3S3EqPl8ZLZC52CSafBgRHrvz5ToAuVGFrWCoGy']
+];
+var E2E_ACTIVE_DAYS = 90, E2E_MAX_DEVICES = 10;
+function e2eScript(src, sri){
+  return new Promise(function(resolve, reject){
+    var s = document.createElement('script');
+    s.src = src; s.integrity = sri; s.crossOrigin = 'anonymous';
+    s.onload = resolve; s.onerror = function(){ reject(new Error('could not load ' + src)); };
+    document.head.appendChild(s);
+  });
+}
+function e2eIdb(mode, fn){
+  return new Promise(function(resolve, reject){
+    var rq = indexedDB.open('fc_e2e', 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore('keys'); };
+    rq.onerror = function(){ reject(rq.error); };
+    rq.onsuccess = function(){
+      var tx = rq.result.transaction('keys', mode), st = tx.objectStore('keys'), out = fn(st);
+      tx.oncomplete = function(){ resolve(out && 'result' in out ? out.result : undefined); };
+      tx.onerror = function(){ reject(tx.error); };
+    };
+  });
+}
+function e2eB64(b){ return sodium.to_base64(b, sodium.base64_variants.ORIGINAL); }
+function e2eUnb64(t){ return sodium.from_base64(t, sodium.base64_variants.ORIGINAL); }
+// Loads the library and this device's keys (making them the first time), then lists this device's public key.
+function e2eInit(){
+  if (E2E._p) return E2E._p;
+  var me = viewerId;
+  E2E.state = 'loading';
+  E2E._p = (window.sodium && sodium.ready ? Promise.resolve() : e2eScript(E2E_LIBS[0][0], E2E_LIBS[0][1]).then(function(){ return e2eScript(E2E_LIBS[1][0], E2E_LIBS[1][1]); }))
+    .then(function(){ return sodium.ready; })
+    .then(function(){ return e2eIdb('readonly', function(st){ return st.get('id_' + me); }); })
+    .then(function(saved){
+      if (saved && saved.deviceId && saved.publicKey && saved.privateKey) return saved;
+      var kp = sodium.crypto_box_keypair();
+      var rec = { deviceId:(window.crypto && crypto.randomUUID ? crypto.randomUUID() : newId('dev')), publicKey:e2eB64(kp.publicKey), privateKey:e2eB64(kp.privateKey) };
+      return e2eIdb('readwrite', function(st){ st.put(rec, 'id_' + me); }).then(function(){ return rec; });
+    })
+    .then(function(rec){
+      E2E.kp = { publicKey:e2eUnb64(rec.publicKey), privateKey:e2eUnb64(rec.privateKey) };
+      E2E.deviceId = rec.deviceId; E2E.pub = rec.publicKey; E2E.state = 'ready';
+      var sb = AS.auth.client && AS.auth.client();
+      if (!sb) return;
+      return sb.from('friend_calendar_device_keys').upsert({ user_id:me, device_id:rec.deviceId, public_key:rec.publicKey, last_seen:new Date().toISOString() }, { onConflict:'user_id,device_id' })
+        .then(function(r){
+          if (r.error) { if (missingTableError(r.error, 'friend_calendar_device_keys')) E2E.tableOk = false; else console.warn('[friend-calendar] device key save failed:', r.error.message); }
+          else E2E.tableOk = true;
+        });
+    })
+    .then(function(){ e2eRetryPending(); }, function(e){ E2E.state = 'failed'; console.warn('[friend-calendar] encryption unavailable on this device:', e && e.message); e2eRetryPending(); });
+  return E2E._p;
+}
+// Waits for e2eInit, but never holds the chats up for long on a slow connection.
+function e2eSettled(ms){ return Promise.race([e2eInit(), new Promise(function(r){ setTimeout(r, ms); })]); }
+// Every device key of these people. Encrypting uses recently-used devices only; checking a sender uses all.
+function loadDeviceKeys(sb, ids){
+  ids = ids.filter(function(id, i){ return id && ids.indexOf(id) === i; });
+  if (!sb || !ids.length) return Promise.resolve();
+  return sb.from('friend_calendar_device_keys').select('user_id,device_id,public_key,last_seen').in('user_id', ids.slice(0, 300)).then(function(r){
+    if (r.error) { if (missingTableError(r.error, 'friend_calendar_device_keys')) E2E.tableOk = false; return; }
+    E2E.tableOk = true;
+    var cut = new Date(Date.now() - E2E_ACTIVE_DAYS * 86400000).toISOString(), by = {}, all = {};
+    (r.data || []).forEach(function(k){
+      (all[k.user_id] = all[k.user_id] || []).push(k.public_key);
+      if ((k.last_seen || '') >= cut) (by[k.user_id] = by[k.user_id] || []).push(k);
+    });
+    ids.forEach(function(id){
+      E2E.allKeys[id] = all[id] || [];
+      E2E.keys[id] = (by[id] || []).sort(function(a, b){ return a.last_seen < b.last_seen ? 1 : -1; }).slice(0, E2E_MAX_DEVICES);
+    });
+  });
+}
+function e2eWaitingOn(t){ return t.memberIds.filter(function(id){ return !(E2E.keys[id] || []).length; }); }
+function e2eCanLock(t){ return E2E.state === 'ready' && E2E.tableOk === true && !e2eWaitingOn(t).length; }
+function e2eEncrypt(text, t){
+  var msgKey = sodium.crypto_secretbox_keygen(), n = sodium.randombytes_buf(sodium.crypto_secretbox_NONCEBYTES);
+  var keys = {};
+  t.memberIds.forEach(function(uid){
+    (E2E.keys[uid] || []).forEach(function(d){
+      var kn = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES);
+      keys[uid + ':' + d.device_id] = { n:e2eB64(kn), k:e2eB64(sodium.crypto_box_easy(msgKey, kn, e2eUnb64(d.public_key), E2E.kp.privateKey)) };
+    });
+  });
+  var mine = viewerId + ':' + E2E.deviceId;   // always this device too, even if its listing hasn't come back yet
+  if (!keys[mine]) { var on = sodium.randombytes_buf(sodium.crypto_box_NONCEBYTES); keys[mine] = { n:e2eB64(on), k:e2eB64(sodium.crypto_box_easy(msgKey, on, E2E.kp.publicKey, E2E.kp.privateKey)) }; }
+  return { cipher:JSON.stringify({ n:e2eB64(n), c:e2eB64(sodium.crypto_secretbox_easy(sodium.from_string(text), n, msgKey)) }), keys:keys, sender_key:E2E.pub };
+}
+var E2E_NO_COPY = '🔒 Sent before this device could read this chat';
+var E2E_FAILED = '🔒 Couldn’t unlock this message';
+// The text, or null if it can't be worked out YET (library still loading, or the sender's new device not looked up yet).
+function e2eDecrypt(row){
+  if (E2E.state === 'failed') return '🔒 Can’t unlock messages on this device';
+  if (E2E.state !== 'ready') return null;
+  var env = row.keys && row.keys[viewerId + ':' + E2E.deviceId];
+  if (!env) return E2E_NO_COPY;
+  // The sending device has to be one of the sender's own listed devices, or anyone could pose as them.
+  var known = E2E.allKeys[row.from_user_id];
+  var selfSent = row.from_user_id === viewerId && row.sender_key === E2E.pub;
+  if (!selfSent && (!known || known.indexOf(row.sender_key) === -1)) return null;
+  try {
+    var msgKey = sodium.crypto_box_open_easy(e2eUnb64(env.k), e2eUnb64(env.n), e2eUnb64(row.sender_key), E2E.kp.privateKey);
+    var c = JSON.parse(row.cipher);
+    return sodium.to_string(sodium.crypto_secretbox_open_easy(e2eUnb64(c.c), e2eUnb64(c.n), msgKey));
+  } catch (e) { return E2E_FAILED; }
+}
+function e2eOpen(m){
+  var txt = e2eDecrypt(m._row);
+  if (txt === null) {
+    m._tries = (m._tries || 0) + 1;
+    m.text = m._tries > 3 ? E2E_FAILED : '🔒 Unlocking…'; m._pending = m._tries <= 3;
+    if (m._pending) e2eRefreshSoon();
+  } else { m.text = txt; m._pending = false; }
+}
+var _e2eRefreshTimer = null;
+function e2eRefreshSoon(){
+  if (_e2eRefreshTimer || E2E.state !== 'ready') return;
+  _e2eRefreshTimer = setTimeout(function(){
+    _e2eRefreshTimer = null;
+    var ids = []; THREADS.forEach(function(t){ if (t.messages.some(function(m){ return m._pending; })) ids = ids.concat(t.memberIds); });
+    loadDeviceKeys(AS.auth.client && AS.auth.client(), ids).then(e2eRetryPending);
+  }, 1500);
+}
+function e2eRetryPending(){
+  var changed = false;
+  THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m._pending) { e2eOpen(m); changed = true; } }); });
+  if (!changed) { if (openThreadId) e2eRedrawThread(); return; }
+  renderBadges();
+  if (openThreadId) e2eRedrawThread();
+}
+function e2eRedrawThread(){
+  if (!openThreadId || !document.getElementById('msg-input')) return;
+  var inp = document.getElementById('msg-input'), draft = inp.value;
+  renderThread(openThreadId);
+  var inp2 = document.getElementById('msg-input'); if (inp2 && draft) inp2.value = draft;
+}
+function e2eBanner(t){
+  if (E2E.tableOk !== true) return '';   // the database side isn't set up yet: say nothing
+  if (e2eCanLock(t)) return '<div class="e2e on">🔒 End-to-end encrypted. Only the people in this chat can read new messages.</div>';
+  if (E2E.state === 'failed') return '<div class="e2e">🔓 Not encrypted on this device — encryption couldn’t load here.</div>';
+  if (E2E.state !== 'ready') return '';
+  var w = e2eWaitingOn(t).map(function(id){ return esc(id === viewerId ? 'you' : memberInfo(id).name); });
+  return '<div class="e2e">🔓 Not encrypted yet — waiting for ' + w.join(', ') + ' to open the updated app.</div>';
+}
 function syncNewThread(t){
   if (!(window.AS && AS.auth)) return Promise.resolve(true);
   var sb = AS.auth.client();
@@ -4650,9 +4808,9 @@ function syncMessageInsert(t, m){
   if (!(window.AS && AS.auth)) return Promise.resolve(null);
   var sb = AS.auth.client();
   if (!sb) return Promise.resolve('Not signed in.');
-  return withTimeout(sb.from('friend_calendar_messages').insert({
-    id:m.id, thread_id:t.id, from_user_id:m.from, text:m.text, sys:!!m.sys, created_at:m.ts
-  }), 10000).then(function(r){
+  var row = { id:m.id, thread_id:t.id, from_user_id:m.from, text:m.text, sys:!!m.sys, created_at:m.ts };
+  if (m._env) { row.text = ''; row.cipher = m._env.cipher; row.keys = m._env.keys; row.sender_key = m._env.sender_key; }   // the words never leave this phone unlocked
+  return withTimeout(sb.from('friend_calendar_messages').insert(row), 10000).then(function(r){
     if (r.error) { console.warn('[friend-calendar] message send failed:', r.error.message); return r.error.message || 'Unknown error'; }
     return null;
   }, function(e){
@@ -4746,6 +4904,9 @@ function sendMessage(t, from, text, sys, ts){
   text = String(text || '').trim().slice(0, 600);
   if (!text) return null;
   var m = { id:newId('m'), from: sys ? null : from, text:text, ts: ts || nowIso(), sys:!!sys, _syncing:true };
+  if (!sys && from === viewerId && e2eCanLock(t)) {
+    try { m._env = e2eEncrypt(text, t); m.enc = true; } catch (e) { console.warn('[friend-calendar] encrypt failed:', e && e.message); showToast('Couldn’t encrypt that — not sent.'); return null; }
+  }
   t.messages.push(m);
   syncMessageInsert(t, m).then(function(errMsg){
     m._syncing = false;
@@ -4981,6 +5142,7 @@ function renderThread(id){
   var plan = t.planId ? PLANS.filter(function(p){ return p.id === t.planId; })[0] : null;
   var html = '<h4>' + esc(threadTitle(t, viewerId)) + '</h4>'
     + '<div style="font-size:13px;color:var(--soft);margin-bottom:6px">' + t.memberIds.map(function(i){ return esc(memberInfo(i).name) + (i === viewerId ? ' (you)' : ''); }).join(', ') + '</div>'
+    + e2eBanner(t)
     + '<div class="msgs" id="msgs">' + (t.messages.length ? t.messages.map(function(m){
         if (m.sys) return '<div class="msg sys">' + esc(m.text) + '</div>';
         var mineMsg = m.from === viewerId;
@@ -6959,9 +7121,11 @@ function loadThreads(sb, myId){
       var all = synced.concat(stillSavingThreads);
       var ids = all.map(function(t){ return t.id; });
       if (!ids.length) { THREADS = all; return; }
+      var people = [myId]; all.forEach(function(t){ people = people.concat(t.memberIds); });
       return Promise.all([
         sb.from('friend_calendar_messages').select('*').in('thread_id', ids).order('created_at', { ascending:true }),
-        sb.from('friend_calendar_thread_state').select('*').eq('user_id', myId).in('thread_id', ids)
+        sb.from('friend_calendar_thread_state').select('*').eq('user_id', myId).in('thread_id', ids),
+        e2eSettled(8000).then(function(){ return loadDeviceKeys(sb, people); })   // keys first, so messages open as they load
       ]).then(function(res){
         // Same rule as the threads query above: an error is not "no messages".
         if (res[0].error) { console.warn('[friend-calendar] messages load failed:', res[0].error.message); return; }
@@ -7030,7 +7194,9 @@ function threadFromRow(row){
     groupId:row.group_id || undefined, planId:row.plan_id || undefined, createdAt:row.created_at || '', messages:[], read:{}, muted:{} };
 }
 function messageFromRow(row){
-  return { id:row.id, from:row.from_user_id, text:row.text, ts:row.created_at, sys:!!row.sys };
+  var m = { id:row.id, from:row.from_user_id, text:row.text, ts:row.created_at, sys:!!row.sys };
+  if (row.cipher) { m.enc = true; m._row = row; e2eOpen(m); }
+  return m;
 }
 // Plans/events were purely in-memory too -- an invite, RSVP, or added
 // event never reached anyone else's device. invited_ids seeds a
@@ -7313,6 +7479,7 @@ function boot(){
     var me = personById(viewerId);
     if (me && !me.timezone) { me.timezone = myTimezoneGuess(); syncMyProfile(); }
     _dataReady = true;
+    e2eInit();
     renderAll();
     resolveNames().then(function(ch){ if (ch) renderAll(); });
     function carryOn(){
