@@ -4049,6 +4049,8 @@ function loadMyBusiness(){
     renderBizCard();
   }, function(){});
 }
+// A business account, or one that has applied to be one (not turned down): its profile lists what it offers.
+function isBizAccount(){ var st = bizState(); return st === 'verified' || st === 'pending' || st === 'more_info'; }
 function bizState(){
   if (!MYBIZ) return '';
   if (MYBIZ.kind === 'business' && MYBIZ.verified) return 'verified';
@@ -7094,7 +7096,9 @@ function renderProfileInner(){
   CATALOG.forEach(function(c){ if (t[c[0]]) counts[c[2]] = (counts[c[2]] || 0) + 1; });
   var nAv = Object.keys(avoidsOf(viewerId)).length;
   var nKids = (me.kids || []).length;
-  var tabs = CATS.concat([[ALLERGY_TAB, 'Allergies and avoids'], [AREA_TAB, 'My area'], [KIDS_TAB, 'My kids']]).map(function(c){
+  var biz = isBizAccount();
+  if (biz && profileCat === KIDS_TAB) profileCat = CATS[0][0];
+  var tabs = CATS.concat(biz ? [[ALLERGY_TAB, 'Allergies and avoids'], [AREA_TAB, 'My area']] : [[ALLERGY_TAB, 'Allergies and avoids'], [AREA_TAB, 'My area'], [KIDS_TAB, 'My kids']]).map(function(c){
     var n = c[0] === ALLERGY_TAB ? nAv : c[0] === KIDS_TAB ? nKids : counts[c[0]];
     return '<button class="chip' + (c[0] === profileCat ? ' on' : '') + '" data-pcat="' + c[0] + '">' + c[1] + (n ? ' (' + n + ')' : '') + '</button>';
   }).join(' ');
@@ -7105,12 +7109,13 @@ function renderProfileInner(){
   var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : c[2] === profileCat; }).map(function(c){
     var cur = t[c[0]] || 0;
     return '<div class="trow"><span class="tn">' + esc(c[1]) + (q ? ' <i style="color:var(--soft);font-style:normal;font-size:11px">' + esc(CATS.filter(function(x){ return x[0] === c[2]; })[0][1]) + '</i>' : '') + (c[0].indexOf('c:') === 0 ? ' <i style="color:var(--soft);font-style:normal;font-size:10px">(added)</i>' : '') + '</span><span class="lv">'
-      + LEVELS.map(function(l){
+      + (biz ? '<button class="lvbtn' + (cur > 0 ? ' on lp2' : '') + '" data-rate="' + c[0] + '" data-lvl="1">' + (cur > 0 ? 'We offer it ✓' : 'We offer it') + '</button>'
+      : LEVELS.map(function(l){
           return '<button class="lvbtn' + (cur === l[0] ? ' on l' + (l[0] < 0 ? 'n' : 'p') + Math.abs(l[0]) : '') + '" title="' + l[2] + '" data-rate="' + c[0] + '" data-lvl="' + l[0] + '">' + l[1] + '</button>';
-        }).join('') + '</span></div>';
+        }).join('')) + '</span></div>';
   }).join('');
-  card.innerHTML = '<h4>My likes and dislikes</h4>'
-    + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">Rate what you like. Tap a rating again to clear it. Anything unrated counts as no opinion.</div>'
+  card.innerHTML = (biz ? '<h4>What we offer</h4>' : '<h4>My likes and dislikes</h4>')
+    + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (biz ? 'Tap everything you offer. It’s the same list people use for their likes, so your events line up with the people who like them. Tap again to take one off.' : 'Rate what you like. Tap a rating again to clear it. Anything unrated counts as no opinion.') + '</div>'
     + '<div class="field"><input type="text" id="pf-search" placeholder="Search all ' + CATALOG.length + ' items" value="' + esc(profileQuery) + '"/></div>'
     + '<div style="margin-bottom:8px">' + tabs + '</div>' + (rows || '<div style="color:var(--soft);font-size:14px;padding:8px 0">Nothing matches. Add it below.</div>')
     + '<div class="sec">Add something</div>'
