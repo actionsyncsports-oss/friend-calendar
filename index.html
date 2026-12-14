@@ -1830,9 +1830,29 @@ document.getElementById('today-btn').addEventListener('click', function(){
 });
 
 /* ---------------- DAY SHEET: who's free + edit MY availability ---------------- */
-function openSheet(){ document.getElementById('sheet-bg').classList.add('on'); }
+function openSheet(){ document.getElementById('sheet-bg').classList.add('on'); if (window._fcBackGuard) _fcBackGuard(); }
 function closeSheet(){ document.getElementById('sheet-bg').classList.remove('on'); openDate = null; openThreadId = null; stopMsgPoll(); }
 document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e.target.id === 'sheet-bg' && !_sheetLocked) closeSheet(); });
+// Phone back button: closes whatever is open and lands on the calendar. On the calendar itself it takes two
+// presses to leave ("Press back again to exit"). One extra history entry sits above the page for this.
+(function(){
+  if (!(window.history && history.pushState)) return;
+  var armedAt = 0;
+  function onMain(){ return !!(history.state && history.state.fcMain); }
+  function guard(){ if (!onMain()) history.pushState({ fcMain:1 }, ''); }
+  window._fcBackGuard = guard;   // opening anything puts the guard back at once
+  try { history.replaceState({ fcRoot:1 }, ''); history.pushState({ fcMain:1 }, ''); } catch (e) { return; }
+  window.addEventListener('popstate', function(){
+    if (onMain()) return;
+    var bg = document.getElementById('sheet-bg'), menu = document.getElementById('more-menu');
+    if (bg.classList.contains('on')) { if (!_sheetLocked) { closeSheet(); renderAll(); } guard(); return; }
+    if (menu && !menu.hidden) { menu.hidden = true; guard(); return; }
+    // On the calendar: stay on the bottom entry for a moment, so a second press really leaves.
+    armedAt = Date.now();
+    showToast('Press back again to exit');
+    setTimeout(function(){ if (Date.now() - armedAt >= 2400) guard(); }, 2500);
+  });
+})();
 
 function openDay(date){ openDate = date; searchArea = null; renderDaySheet(); openSheet(); }
 
@@ -3925,7 +3945,7 @@ function handleJoinFromLink(){
   var pend = null;
   try { pend = JSON.parse(localStorage.getItem('fc_pending_join') || 'null'); } catch (e) {}
   if (!pend || !pend.v || Date.now() - (pend.t || 0) > 3 * 86400000) { try { localStorage.removeItem('fc_pending_join'); } catch (e) {} return; }
-  try { var q = new URLSearchParams(location.search); if (q.get('join')) history.replaceState(null, '', location.pathname); } catch (e) {}
+  try { var q = new URLSearchParams(location.search); if (q.get('join')) history.replaceState(history.state, '', location.pathname); } catch (e) {}
   var parts = pend.v.split('.'), gid = parts[0], tok = parts[1], sb = AS.auth.client();
   if (!sb || !gid || !tok) return;
   function forget(){ try { localStorage.removeItem('fc_pending_join'); } catch (e) {} }
@@ -4067,7 +4087,7 @@ function handleOpenFromUrl(){
   try {
     var q = new URLSearchParams(location.search), t = q.get('open');
     if (!t) return;
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(history.state, '', location.pathname);
     openTarget(t);
   } catch (e) {}
 }
@@ -4359,7 +4379,7 @@ function handleAddFromLink(){
   var q = new URLSearchParams(location.search);
   var id = q.get('add');
   if (!id) return;
-  history.replaceState(null, '', location.pathname);
+  history.replaceState(history.state, '', location.pathname);
   if (id === viewerId) return;
   addCrewById(id, false).then(function(res){
     showToast(res.ok ? (res.name + ' added to your crew') : (res.error || 'Could not add that code'));
@@ -4728,7 +4748,7 @@ function nudgesFor(personId){
     if (g.memberIds.indexOf(personId) === -1 || g.memberIds.length < 2) return;
     for (var i = 0; i < 28 && out.length < 4; i++) {
       var date = addDaysStr(TODAY, i);
-      if (DISMISSED[personId + '|' + g.id + '|' + date]) continue;
+      if (DISMISSED[personId + '|' + g.id + '|' + date] || (personId === viewerId && seenAlerts()['dismiss|' + g.id + '|' + date])) continue;
       if (PLANS.some(function(pl){ return pl.date === date && pl.rsvps[personId]; })) continue;     // already got something that day
       var an = dayAnalysis(date, g.memberIds, personId);
       if (an.everyone && an.best.end - an.best.start >= 2) {
@@ -4747,11 +4767,29 @@ function nudgesFor(personId){
 // only for rsvp/event (an unanswered invite just shows until you
 // answer it; unread messages already have their own per-thread cursor).
 var alertsCursor = '1970-01-01T00:00:00.000Z';
+// Alerts you've tapped or cleared with "Mark all read" (kept on this device). An alert older than the synced
+// cursor also counts as read, so "Mark all read" on one phone clears replies/events/invites on the others.
+var _seenAlerts = null, _seenFor = null, ALERT_DAYS = 30;
+function seenAlerts(){
+  if (_seenFor !== viewerId) {
+    _seenFor = viewerId;
+    try { _seenAlerts = JSON.parse(localStorage.getItem('fc_seen_alerts_' + viewerId) || '{}') || {}; } catch (e) { _seenAlerts = {}; }
+  }
+  return _seenAlerts;
+}
+function markAlertsSeen(keys){
+  var s = seenAlerts(), now = Date.now();
+  keys.forEach(function(k){ s[k] = now; });
+  var ks = Object.keys(s);
+  if (ks.length > 500) ks.sort(function(a, b){ return s[a] - s[b]; }).slice(0, ks.length - 500).forEach(function(k){ delete s[k]; });
+  try { localStorage.setItem('fc_seen_alerts_' + viewerId, JSON.stringify(s)); } catch (e) {}
+}
+function alertIsRead(n){ return !!seenAlerts()[n.key] || (n.kind !== 'message' && !!n.ts && n.ts <= alertsCursor); }
 function liveAlerts(personId){
-  var prefs = prefsOf(personId), out = [];
+  var prefs = prefsOf(personId), out = [], cutoff = new Date(Date.now() - ALERT_DAYS * 86400000).toISOString();
   if (prefs.invite) {
     PLANS.filter(function(p){ return p.rsvps[personId] === 'invited'; }).forEach(function(p){
-      out.push({ kind:'invite', ts:p.createdAt || '', text: memberInfo(p.creatorId).name + ' invited you: ' + p.title + ', ' + longDate(p.date), ref:{ date:p.date } });
+      out.push({ kind:'invite', key:'invite|' + p.id, ts:p.createdAt || '', text: memberInfo(p.creatorId).name + ' invited you: ' + p.title + ', ' + longDate(p.date), ref:{ date:p.date } });
     });
   }
   if (prefs.rsvp) {
@@ -4759,22 +4797,22 @@ function liveAlerts(personId){
       Object.keys(p.rsvps).forEach(function(who){
         if (who === personId) return;
         var st = p.rsvps[who], at = (p.rsvpUpdatedAt && p.rsvpUpdatedAt[who]) || '';
-        if (st === 'invited' || !at || at <= alertsCursor) return;
+        if (st === 'invited' || !at || at < cutoff) return;
         var verb = { going:'is going', maybe:'might come', no:'can’t make it' }[st] || st;
         var t = threadForPlan(p);
-        out.push({ kind:'rsvp', ts:at, text: memberInfo(who).name + ' ' + verb + ': ' + p.title, ref:{ thread: t ? t.id : null, date:p.date } });
+        out.push({ kind:'rsvp', key:'rsvp|' + p.id + '|' + who + '|' + at, ts:at, text: memberInfo(who).name + ' ' + verb + ': ' + p.title, ref:{ thread: t ? t.id : null, date:p.date } });
       });
     });
   }
   if (prefs.event) {
-    EVENTS.filter(function(e){ return e.by !== personId && eventVisible(e, personId) && e.createdAt && e.createdAt > alertsCursor; }).forEach(function(e){
-      out.push({ kind:'event', ts:e.createdAt, text: memberInfo(e.by).name + ' added an event: ' + e.title + ', ' + longDate(e.date), ref:{ date:e.date } });
+    EVENTS.filter(function(e){ return e.by !== personId && eventVisible(e, personId) && e.createdAt && e.createdAt >= cutoff; }).forEach(function(e){
+      out.push({ kind:'event', key:'event|' + e.id, ts:e.createdAt, text: memberInfo(e.by).name + ' added an event: ' + e.title + ', ' + longDate(e.date), ref:{ date:e.date } });
     });
   }
   if (prefs.message) {
     THREADS.filter(function(t){ return t.memberIds.indexOf(personId) !== -1 && !t.muted[personId]; }).forEach(function(t){
       var n = unreadIn(t, personId);
-      if (n) out.push({ kind:'message', ts: t.messages[t.messages.length - 1].ts, text: n + ' new message' + (n > 1 ? 's' : '') + ' in ' + threadTitle(t, personId), ref:{ thread:t.id } });
+      if (n) out.push({ kind:'message', key:'msg|' + t.id + '|' + t.messages[t.messages.length - 1].ts, ts: t.messages[t.messages.length - 1].ts, text: n + ' new message' + (n > 1 ? 's' : '') + ' in ' + threadTitle(t, personId), ref:{ thread:t.id } });
     });
   }
   out.sort(function(a, b){ return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
@@ -4789,7 +4827,8 @@ function syncAlertSeen(){
     .then(function(r){ if (r.error) console.warn('[friend-calendar] alert state save failed:', r.error.message); });
 }
 function unreadAlerts(personId){
-  return liveAlerts(personId).length + nudgesFor(personId).length;
+  return liveAlerts(personId).filter(function(n){ return !alertIsRead(n); }).length
+    + nudgesFor(personId).filter(function(n){ return !seenAlerts()['nudge|' + n.key]; }).length;
 }
 var ICON_CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>', ICON_BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>';
 function renderBadges(){
@@ -4982,11 +5021,11 @@ function renderNotifsList(){
   var prefs = prefsOf(viewerId), nudges = nudgesFor(viewerId), mine = liveAlerts(viewerId);
   var html = '<h4>Alerts</h4>';
   nudges.forEach(function(n){
-    html += '<div class="nudge"><b>' + (n.solid ? 'Everyone' : 'Everyone, at least open,') + ' in ' + esc(n.groupName) + (n.solid ? ' is free ' : ' is around ') + esc(longDate(n.date)) + ', ' + fmtRange(n.start, n.end) + (n.area ? ' in ' + esc(n.area) : '') + '</b>'
+    html += '<div class="nudge" data-nk="' + esc(n.key) + '"><b>' + (n.solid ? 'Everyone' : 'Everyone, at least open,') + ' in ' + esc(n.groupName) + (n.solid ? ' is free ' : ' is around ') + esc(longDate(n.date)) + ', ' + fmtRange(n.start, n.end) + (n.area ? ' in ' + esc(n.area) : '') + '</b>'
       + '<div class="acts"><button class="btn small" data-nudge-open="' + n.date + '">Set something up</button> <button class="btn small danger" data-nudge-dismiss="' + n.key + '">Dismiss</button></div></div>';
   });
   html += mine.length ? mine.map(function(n){
-    return '<div class="nrow" data-nkind="' + n.kind + '"' + (n.ref && n.ref.thread ? ' data-nthread="' + n.ref.thread + '"' : '') + (n.ref && n.ref.date ? ' data-ndate="' + n.ref.date + '"' : '') + '>' + esc(n.text) + (n.ts ? '<div class="nt">' + fmtTs(n.ts) + '</div>' : '') + '</div>';
+    return '<div class="nrow' + (alertIsRead(n) ? '' : ' unread') + '" data-nkey="' + esc(n.key) + '" data-nkind="' + n.kind + '"' + (n.ref && n.ref.thread ? ' data-nthread="' + n.ref.thread + '"' : '') + (n.ref && n.ref.date ? ' data-ndate="' + n.ref.date + '"' : '') + '>' + esc(n.text) + (n.ts ? '<div class="nt">' + fmtTs(n.ts) + '</div>' : '') + '</div>';
   }).join('') : (nudges.length ? '' : '<div style="color:var(--soft)">Nothing new.</div>');
   html += '<div class="sec">Tell me about</div>' + NOTIF_TYPES.map(function(t){
     return '<label class="check"><input type="checkbox" class="np" value="' + t[0] + '"' + (prefs[t[0]] ? ' checked' : '') + '/> ' + t[1] + '</label>';
@@ -4996,17 +5035,21 @@ function renderNotifsList(){
   var card = document.getElementById('sheet-card'); card.innerHTML = html;
   card.querySelectorAll('[data-nkind]').forEach(function(r){
     r.addEventListener('click', function(){
+      markAlertsSeen([r.dataset.nkey]); renderBadges();
       if (r.dataset.nthread) renderThread(r.dataset.nthread);
       else if (r.dataset.ndate) { var d = parseDate(r.dataset.ndate); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(r.dataset.ndate); }
     });
   });
-  card.querySelectorAll('[data-nudge-open]').forEach(function(b){ b.addEventListener('click', function(){ var d = parseDate(b.dataset.nudgeOpen); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(b.dataset.nudgeOpen); }); });
-  card.querySelectorAll('[data-nudge-dismiss]').forEach(function(b){ b.addEventListener('click', function(){ DISMISSED[viewerId + '|' + b.dataset.nudgeDismiss] = true; renderNotifsList(); renderBadges(); }); });
+  card.querySelectorAll('[data-nudge-open]').forEach(function(b){ b.addEventListener('click', function(){ markAlertsSeen(['nudge|' + b.closest('.nudge').dataset.nk]); renderBadges(); var d = parseDate(b.dataset.nudgeOpen); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(b.dataset.nudgeOpen); }); });
+  card.querySelectorAll('[data-nudge-dismiss]').forEach(function(b){ b.addEventListener('click', function(){ DISMISSED[viewerId + '|' + b.dataset.nudgeDismiss] = true; markAlertsSeen(['dismiss|' + b.dataset.nudgeDismiss, 'nudge|' + b.dataset.nudgeDismiss]); renderNotifsList(); renderBadges(); }); });
   card.querySelectorAll('.np').forEach(function(c){ c.addEventListener('change', function(){ prefs[c.value] = c.checked; renderNotifsList(); renderBadges(); }); });
-  // Invites disappear once you answer them, and unread messages clear
-  // once you open that thread -- "mark all read" only needs to move
-  // the rsvp/event cursor forward.
-  document.getElementById('n-readall').addEventListener('click', function(){ syncAlertSeen(); renderNotifsList(); renderBadges(); });
+  // Everything counts as read: replies, events, invites (still listed until you answer), free-day nudges, and the
+  // chats behind any "new messages" line.
+  document.getElementById('n-readall').addEventListener('click', function(){
+    markAlertsSeen(mine.map(function(n){ return n.key; }).concat(nudges.map(function(n){ return 'nudge|' + n.key; })));
+    THREADS.forEach(function(t){ if (unreadIn(t, viewerId)) markRead(t, viewerId); });
+    syncAlertSeen(); renderNotifsList(); renderBadges();
+  });
   document.getElementById('n-close').addEventListener('click', function(){ closeSheet(); renderAll(); });
 }
 // A plan gets its own chat with everyone invited.
