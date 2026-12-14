@@ -309,6 +309,15 @@
   .vp .vp-sum{font-size:12px;color:var(--soft);margin:4px 0 4px}
   #more-btn .av{--s:30px;border-width:2px;font-size:13px}
   #setup-card{margin:2px 18px 6px}
+  #trip-card{margin:2px 18px 6px}
+  #trip-card .tc{border:1.5px solid var(--accent);background:var(--accent-bg);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px}
+  #trip-card .tc b{display:block;font:700 14px var(--sans)}
+  #trip-card .tc .d{font-size:12px;color:var(--soft)}
+  #trip-card .tc .x{border:none;background:none;color:var(--soft);font-size:18px;cursor:pointer;padding:4px 6px}
+  .day.trip{box-shadow:inset 0 -4px 0 var(--accent)}
+  .day .trp{font-size:10px;font-weight:700;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  #weekwrap .wh.trip{box-shadow:inset 0 -4px 0 var(--accent)}
+  .tripnote{font-size:13px;background:var(--accent-bg);border-radius:10px;padding:8px 10px;margin:0 0 10px}
   #setup-card .sc{border:1.5px solid var(--accent);background:var(--accent-bg);border-radius:14px;padding:11px 14px;display:flex;align-items:center;gap:12px}
   #setup-card .sc b{display:block;font:700 14px var(--sans)}
   #setup-card .sc .d{font-size:12px;color:var(--soft)}
@@ -478,6 +487,7 @@
 
 <div id="filters"></div>
 <div id="setup-card"></div>
+<div id="trip-card"></div>
 <div id="group-prompt"></div>
 
 <div id="calwrap">
@@ -682,11 +692,16 @@ function convertDateTimeToZone(dateStr, hour, fromTz, toTz){
 // gap -- rare), the end is clamped to midnight rather than spilling
 // into "25:00" or a second date, which fmtRange()/hourLabel() have no
 // notation for.
+// Your clock on a given day: the trip's town while you're away, otherwise home. Your FREE TIME is still published
+// in your home zone (publishRows), because that's the zone friends' apps convert it from.
+function viewTzOn(date){ return tripTzFor(viewerId, date) || tzOf(viewerId); }
+function myAreaOn(date){ return tripAreaOn(viewerId, date) || areaOf(viewerId); }
+function tripOn(date){ return tripsOf(viewerId).filter(function(x){ return x.start <= date && date <= x.end; })[0] || null; }
 function placeZone(area, ownerId){ return (area && areaTz(area)) || tzOf(ownerId); }
 function townTitle(a){ return String(a || '').split('·')[0].split(',')[0].trim(); }
 // Hours that `tz` is ahead of the viewer at that moment (negative = behind).
 function hoursAhead(tz, date, hour){
-  var mine = tzOf(viewerId), u = zonedWallClockToUtc(date, hour, mine);
+  var mine = viewTzOn(date), u = zonedWallClockToUtc(date, hour, mine);
   return (tzOffsetMinutesAt(tz, u) - tzOffsetMinutesAt(mine, u)) / 60;
 }
 function aheadText(d){ return (Math.round(Math.abs(d) * 10) / 10) + 'h ' + (d > 0 ? 'ahead' : 'behind'); }
@@ -700,7 +715,7 @@ function planSpan(plan, personId){ return ownerWindowForViewer(plan.date, plan.s
 function consumeForPlan(personId, plan){ var w = planSpan(plan, personId); consumeAvailability(personId, w.date, w.start, w.end); }
 function restoreForPlan(personId, plan){ var w = planSpan(plan, personId); restoreAvailability(personId, w.date, w.start, w.end); }
 function ownerWindowForViewer(dateStr, start, end, ownerId, viewer, area){
-  var fromTz = placeZone(area, ownerId), toTz = tzOf(viewer);
+  var fromTz = placeZone(area, ownerId), toTz = viewer === viewerId ? viewTzOn(dateStr) : tzOf(viewer);
   if (fromTz === toTz) return { date:dateStr, start:start, end:end };
   var s = convertDateTimeToZone(dateStr, start, fromTz, toTz);
   var e = convertDateTimeToZone(dateStr, end, fromTz, toTz);
@@ -1387,7 +1402,7 @@ function blockPlace(b, ownerId, date, viewer){
 function blocksOnViewerDate(personId, date, viewer){
   var p = personById(personId), out = [];
   if (!p) return out;
-  var viewerTz = tzOf(viewer), ownerTz = tzOf(personId), sameZone = viewerTz === ownerTz;
+  var viewerTz = viewer === viewerId ? viewTzOn(date) : tzOf(viewer), ownerTz = tzOf(personId), sameZone = viewerTz === ownerTz;
   // A block offered somewhere other than home (tz set from the picked
   // location in "Add free time") can need widening even when the
   // person's own home zone happens to match the viewer's -- so widen
@@ -1486,7 +1501,7 @@ function windowsFor(personId, date, viewer){
 function dayAnalysis(date, ids, viewer){
   viewer = viewer || viewerId;
   var det = ids.map(function(id){ return hourDetail(id, date, viewer); });
-  var mine = townOf(areaOf(viewer)), MIX = '*';
+  var mine = townOf(viewer === viewerId ? myAreaOn(date) : areaOf(viewer)), MIX = '*';
   var best = { size:0, freeSize:0, start:null, end:null, who:[], freeWho:[], openWho:[], area:'', areaKey:null, elsewhere:[] }, bestHome = false;
   for (var s = HMIN; s < HMAX; s++) {
     var mins = det.map(function(d){ return d.lv[s - HMIN]; }), cur = det.map(function(){ return null; });
@@ -1666,6 +1681,8 @@ function renderCalendar(){
     if (date === TODAY) cls += ' today';
     if (availIsPicked(date)) cls += ' picked';
     if (an.everyone) cls += ' everyone' + (an.solid ? '' : ' maybe');
+    var trp = tripOn(date);
+    if (trp) cls += ' trip' + (trp.start === date || wdMon0(date) === 0 ? ' tripstart' : '');
 
     var bg = '';
     if (an.total >= 2 && an.best.size >= 2) {
@@ -1680,6 +1697,7 @@ function renderCalendar(){
 
     html += '<div class="' + cls + '" data-date="' + date + '" data-everyone="' + (an.everyone ? 1 : 0) + '" data-solid="' + (an.solid ? 1 : 0) + '" data-best="' + an.best.size + '"' + bg + '>'
       + '<div class="dn">' + d.getDate() + '</div>'
+      + (trp && (trp.start === date || wdMon0(date) === 0) ? '<div class="trp" title="Trip: ' + esc(trp.area) + '">✈ ' + esc(townTitle(trp.area)) + '</div>' : '')
       + (hasPlan ? '<div class="plan">◆</div>' : '') + (eventsOn(date).length ? '<div class="evm" title="Event"></div>' : '')
       + dots
       + (tag ? '<div class="tag">' + tag + '</div>' : '')
@@ -1708,7 +1726,8 @@ function renderWeek(){
   for (var i = 0; i < 7; i++) {
     var date = addDaysStr(weekStart, i), d = parseDate(date), an = dayAnalysis(date, ids);
     var tag = an.everyone ? (an.solid ? 'all free' : 'all around') : (an.total >= 2 && an.best.size >= 2 ? an.best.size + ' of ' + an.total : '');
-    head += '<button class="wh' + (date === TODAY ? ' today' : '') + (availIsPicked(date) ? ' picked' : '') + (an.everyone ? ' everyone' : '') + '" data-date="' + date + '"><div class="wd">' + DN[i] + '</div><div class="wn">' + d.getDate() + '</div>'
+    var wtrip = tripOn(date);
+    head += '<button class="wh' + (date === TODAY ? ' today' : '') + (availIsPicked(date) ? ' picked' : '') + (an.everyone ? ' everyone' : '') + (wtrip ? ' trip' : '') + '" data-date="' + date + '"><div class="wd">' + DN[i] + (wtrip ? ' ✈' : '') + '</div><div class="wn">' + d.getDate() + '</div>'
       + avatarStack(freeList(ids, date)) + (tag ? '<div class="tag">' + tag + '</div>' : '') + '</button>';
     var col = '<div class="wcol' + (date === TODAY ? ' today' : '') + (availIsPicked(date) ? ' picked' : '') + '" data-date="' + date + '" style="--rows:' + rows + '">';
     if (an.total >= 2 && an.best.size >= 2) col += '<div class="wbest" style="top:' + ((an.best.start - HMIN) * 24) + 'px;height:' + ((an.best.end - an.best.start) * 24) + 'px"></div>';
@@ -1833,6 +1852,12 @@ function renderDaySheet(){
   var an = dayAnalysis(date, ids);
   var viewer = personById(viewerId);
   var html = '<div class="daynav"><button id="day-prev" aria-label="Previous day">‹</button><h4>' + longDate(date) + '</h4><button id="day-next" aria-label="Next day">›</button></div>';
+  var dtrip = tripOn(date);
+  if (dtrip) {
+    var dAhead = hoursAhead(tzOf(viewerId), date, 12);
+    html += '<div class="tripnote">✈ You’re in <b>' + esc(dtrip.area) + '</b> this day'
+      + (dAhead ? ' — times are ' + esc(townTitle(dtrip.area)) + ' time (home is ' + aheadText(dAhead) + ')' : '') + '.</div>';
+  }
 
   // --- the headline: when is the best overlap, and who's in it ---
   if (an.best.size >= 2) {
@@ -2363,13 +2388,13 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
   attachPlaceSearch('plan-where', areaOptions);
   attachPlaceSearch('plan-spot', spotOptions, function(label){ return label.split(' · ')[0]; });
   // The hours start out on YOUR clock. Meeting in a town on another clock: show that town's hours for the same moment.
-  var formTz = tzOf(viewerId), whereEl = document.getElementById('plan-where'), zoneNoteEl = document.createElement('div');
+  var formTz = viewTzOn(date), whereEl = document.getElementById('plan-where'), zoneNoteEl = document.createElement('div');
   zoneNoteEl.className = 'tznote'; whereEl.parentNode.appendChild(zoneNoteEl);
   function followZone(){
     var v = whereEl.value.trim();
     resolvePlaceTz(v).then(function(z){
       if (whereEl.value.trim() !== v || !document.body.contains(whereEl)) return;
-      z = z || tzOf(viewerId);
+      z = z || viewTzOn(date);
       var st = document.getElementById('plan-start'), en = document.getElementById('plan-end');
       var a = convertDateTimeToZone(date, Number(st.value), formTz, z), b = convertDateTimeToZone(date, Number(en.value), formTz, z);
       formTz = z;
@@ -3246,8 +3271,47 @@ function openAddMenu(){
   document.getElementById('add-close').addEventListener('click', closeSheet);
 }
 
+// The banner over the calendar: on a trip now, a trip coming up this week, or the phone is on another zone with no trip.
+function deviceTzNow(){ try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } }
+function zoneCity(z){ return String(z || '').split('/').pop().replace(/_/g, ' '); }
+function renderTripCard(){
+  var el = document.getElementById('trip-card'); if (!el) return;
+  var me = personById(viewerId);
+  if (!me || !_dataReady) { el.innerHTML = ''; return; }
+  var now = tripOn(TODAY), html = '', next = null;
+  if (now) {
+    var ahead = hoursAhead(tzOf(viewerId), TODAY, 12);
+    html = '<div class="tc"><div style="flex:1;min-width:0"><b>✈ On a trip: ' + esc(now.area) + '</b><span class="d">Until ' + esc(longDate(now.end))
+      + (ahead ? ' · times show ' + esc(townTitle(now.area)) + ' time (home is ' + aheadText(ahead) + ')' : '')
+      + ' · local ideas are for ' + esc(townTitle(now.area)) + '</span></div><button class="btn small ghost" id="trip-manage">Trips</button></div>';
+  } else {
+    next = tripsOf(viewerId).filter(function(t){ return t.start > TODAY && t.start <= addDaysStr(TODAY, 7); })
+      .sort(function(a, b){ return a.start < b.start ? -1 : 1; })[0];
+    var dev = deviceTzNow(), home = tzOf(viewerId), u = Date.now(), dismissKey = 'fc_tzask_' + dev + '_' + TODAY;
+    var off = dev && home && dev !== home ? (tzOffsetMinutesAt(dev, u) - tzOffsetMinutesAt(home, u)) / 60 : 0;
+    var dismissed = false; try { dismissed = !!localStorage.getItem(dismissKey); } catch (e) {}
+    if (off && !dismissed) {
+      html = '<div class="tc"><div style="flex:1;min-width:0"><b>Your phone is on ' + esc(zoneCity(dev)) + ' time</b><span class="d">' + aheadText(off) + (off > 0 ? ' of home' : ' home') + '. Away? Add a trip so friends see you there, and times show local time.</span></div>'
+        + '<button class="btn small" id="trip-add-now">Add trip</button><button class="btn small ghost" id="trip-moved">I moved</button><button class="x" id="trip-tz-hide" aria-label="Not now">✕</button></div>';
+    } else if (next) {
+      html = '<div class="tc"><div style="flex:1;min-width:0"><b>✈ Trip to ' + esc(next.area) + '</b><span class="d">' + esc(longDate(next.start)) + ' to ' + esc(longDate(next.end))
+        + ' · free time you add for those days is in ' + esc(townTitle(next.area)) + '</span></div><button class="btn small ghost" id="trip-manage">Trips</button></div>';
+    }
+    el.innerHTML = html;
+    var add = document.getElementById('trip-add-now');
+    if (add) add.addEventListener('click', function(){ renderTrips({ start:TODAY, end:addDaysStr(TODAY, 3) }); });
+    var mv = document.getElementById('trip-moved');
+    if (mv) mv.addEventListener('click', function(){ profileCat = AREA_TAB; renderProfile(); openSheet(); });
+    var hide = document.getElementById('trip-tz-hide');
+    if (hide) hide.addEventListener('click', function(){ try { localStorage.setItem(dismissKey, '1'); } catch (e) {} renderTripCard(); });
+  }
+  if (now) el.innerHTML = html;
+  var man = document.getElementById('trip-manage');
+  if (man) man.addEventListener('click', function(){ renderTrips(); });
+}
+
 // ---- Trips: where you'll be on which dates ----
-function renderTrips(){
+function renderTrips(pre){
   var me = personById(viewerId), card = document.getElementById('sheet-card');
   var list = tripsOf(me.id).slice().sort(function(a, b){ return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
   card.innerHTML = '<h4>Trips</h4>'
@@ -3261,12 +3325,13 @@ function renderTrips(){
     + '<div class="field" style="position:relative"><label>Where to (town or city)</label><input type="text" id="trip-area" maxlength="80" autocomplete="off" placeholder="Start typing a town…"/>'
       + '<div id="trip-area-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div></div>'
     + '<div style="font-size:11px;color:var(--soft);margin:-4px 0 8px">Pick a real place from the list as you type. That also sets the right time zone for your free time there, and lets friends in that town find you.</div>'
-    + '<div class="row2"><div class="field"><label>From</label><input type="date" id="trip-start" value="' + esc(TODAY) + '"/></div>'
-    + '<div class="field"><label>To</label><input type="date" id="trip-end" value="' + esc(addDaysStr(TODAY, 3)) + '"/></div></div>'
+    + '<div class="row2"><div class="field"><label>From</label><input type="date" id="trip-start" value="' + esc((pre && pre.start) || TODAY) + '"/></div>'
+    + '<div class="field"><label>To</label><input type="date" id="trip-end" value="' + esc((pre && pre.end) || addDaysStr(TODAY, 3)) + '"/></div></div>'
     + '<div class="form-error" id="trip-error"></div><button class="btn" id="trip-add" style="width:100%">Add trip</button>'
     + '<button class="btn ghost" id="trip-done" style="width:100%;margin-top:6px">Done</button>';
   openSheet();
   document.getElementById('trip-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
+  if (pre) setTimeout(function(){ var f = document.getElementById('trip-area'); if (f) f.focus(); }, 50);
   bindTypeAhead('trip-area', 'trip-area-box', areaOptions, function(label){ document.getElementById('trip-area').value = label; });
   card.querySelectorAll('[data-trip-del]').forEach(function(b){
     b.addEventListener('click', function(){ me.trips = tripsOf(me.id).filter(function(t){ return t.id !== b.dataset.tripDel; }); saveTrips(); renderAll(); renderTrips(); });
@@ -4993,7 +5058,7 @@ function canSeeArea(owner, viewer){ return owner === viewer || personById(owner)
 function townOf(a){ return String(a || '').split('·')[0].split(',')[0].trim().toLowerCase(); }
 var searchArea = null;                                            // null = use my own area
 var meetArea = '';                                                // where the best window is, set by the day sheet
-function currentArea(){ return searchArea !== null ? searchArea : ((openDate && meetArea) || areaOf(viewerId)); }
+function currentArea(){ return searchArea !== null ? searchArea : ((openDate && meetArea) || myAreaOn(openDate || TODAY)); }
 function mapsLink(query){ return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query); }
 function safeUrl(u){ u = String(u || '').trim(); return /^https?:\/\/[^\s]+$/i.test(u) ? u : ''; }
 
@@ -5013,7 +5078,7 @@ function eventVisible(ev, viewer){ return ev.by === viewer || ev.visibleTo === '
 function eventsOn(date, viewer){ return EVENTS.filter(function(ev){ return ev.date === date && eventVisible(ev, viewer || viewerId); }); }
 function areaChips(ids){
   var seen = {}, out = [];
-  ids.forEach(function(i){ var a = areaOf(i); if (a && canSeeArea(i, viewerId) && !seen[townOf(a)]) { seen[townOf(a)] = 1; out.push(a); } });
+  ids.forEach(function(i){ var a = i === viewerId ? myAreaOn(openDate || TODAY) : areaOf(i); if (a && canSeeArea(i, viewerId) && !seen[townOf(a)]) { seen[townOf(a)] = 1; out.push(a); } });
   return out;
 }
 // The "Nearby" block shown under the best matches on a day sheet.
@@ -5649,7 +5714,7 @@ function eventFormHtml(date, area, vis){
   return (date ? '<input type="hidden" id="ev-date" value="' + esc(date) + '"/>' : '<div class="field"><label>Date</label><input type="date" id="ev-date" value="' + esc(TODAY) + '"/></div>')
     + '<div class="field"><label>What is it</label><input type="text" id="ev-title" maxlength="80"/></div>'
     + '<div class="row2"><div class="field"><label>From</label><select id="ev-start">' + timeOptions(18, HMIN, HMAX - 1) + '</select></div><div class="field"><label>To</label><select id="ev-end">' + timeOptions(21, HMIN + 1, HMAX) + '</select></div></div>'
-    + '<div class="field"><label>Where (place or town)</label><input type="text" id="ev-area" maxlength="100" placeholder="Start typing a real place…" value="' + esc(area || areaOf(viewerId)) + '"/></div>'
+    + '<div class="field"><label>Where (place or town)</label><input type="text" id="ev-area" maxlength="100" placeholder="Start typing a real place…" value="' + esc(area || myAreaOn(date || TODAY)) + '"/></div>'
     + '<div class="field"><label>Kind of thing (so it matches people’s tastes)</label><select id="ev-item"><option value="">Not sure</option>'
       + CATALOG.filter(function(c){ return c[2] !== 'vibe'; }).map(function(c){ return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></div>'
     + '<div class="field"><label>Note (optional)</label><input type="text" id="ev-note" maxlength="140"/></div>'
@@ -5703,7 +5768,7 @@ function renderEditEvent(ev){
 function renderEventForm(date){
   var an = dayAnalysis(date, activeIds());
   document.getElementById('sheet-card').innerHTML = '<h4>Add an event</h4><div style="font-size:12px;color:var(--soft);margin-bottom:10px">' + longDate(date) + '</div>'
-    + eventFormHtml(date, an.best.area || tripAreaOn(viewerId, date) || areaOf(viewerId))
+    + eventFormHtml(date, an.best.area || myAreaOn(date))
     + '<button class="btn" id="ev-save" style="width:100%">Add event</button><button class="btn ghost" id="ev-back" style="width:100%;margin-top:6px">Back</button>';
   document.getElementById('ev-back').addEventListener('click', function(){ renderDaySheet(); });
   bindEventSave(function(){ renderDaySheet(); renderCalendar(); renderBadges(); });
@@ -6500,6 +6565,7 @@ function renderAll(){
   renderBadges();
   renderMeButton();
   renderSetupCard();
+  renderTripCard();
   renderGroupPrompts();
 }
 
@@ -7264,6 +7330,7 @@ function seedDemoData(){
   ];
 
   document.getElementById('auth-gate').style.display = 'none';
+  _dataReady = true;
   renderAll();
   showToast('Demo mode — nothing here is real or saved');
 }
