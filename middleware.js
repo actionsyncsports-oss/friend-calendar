@@ -13,6 +13,10 @@ function esc(s) {
 
 export default async function middleware(request) {
   const url = new URL(request.url);
+  // The admin app has its own web address (e.g. friend-calendar-admin.vercel.app) so a phone can install it as a
+  // second app: on the main address, Chrome treats /admin as part of the already-installed Friend Calendar.
+  // On an admin address, the bare address goes straight to the admin page.
+  if (url.hostname.indexOf('admin') !== -1) return Response.redirect(new URL('/admin/', url), 302);
   const from = (url.searchParams.get('from') || '').trim().slice(0, 40);
   if (!from) return;
 
