@@ -5293,7 +5293,7 @@ function renderNotifsList(){
   html += '<div class="sec">Tell me about</div>' + NOTIF_TYPES.map(function(t){
     return '<label class="check"><input type="checkbox" class="np" value="' + t[0] + '"' + (prefs[t[0]] ? ' checked' : '') + '/> ' + t[1] + '</label>';
   }).join('')
-    + '<div style="font-size:12px;color:var(--soft);margin:6px 0">Alerts show up in the app. Pushing them to a phone, text or email needs the backend.</div>'
+    + '<div style="font-size:12px;color:var(--soft);margin:6px 0">These show in the app. To get messages, invites and replies on your phone even when the app is closed: <button class="btn small ghost" id="n-phone" style="padding:2px 8px">Phone notifications</button></div>'
     + '<button class="btn ghost" id="n-readall">Mark all read</button><button class="btn" id="n-close">Done</button>';
   var card = document.getElementById('sheet-card'); card.innerHTML = html;
   card.querySelectorAll('[data-nkind]').forEach(function(r){
@@ -5314,6 +5314,7 @@ function renderNotifsList(){
     syncAlertSeen(); renderNotifsList(); renderBadges();
   });
   document.getElementById('n-close').addEventListener('click', function(){ closeSheet(); renderAll(); });
+  document.getElementById('n-phone').addEventListener('click', openNotifySettings);
 }
 // A plan gets its own chat with everyone invited.
 function announcePlan(plan){
