@@ -42,12 +42,25 @@
   .empty{color:var(--soft);padding:10px 0}
   button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #4fb8e8;outline-offset:2px}
   a{color:var(--accent)}
+  .flagpill{background:var(--busy);color:#fff}
+  .back{background:none;border:none;color:var(--accent);font:700 15px var(--sans);padding:10px 0;cursor:pointer;min-height:44px}
+  .ph{display:flex;gap:12px;align-items:center}.ph .lg{width:56px;height:56px;border-radius:14px;background:#a25a24;color:#fff;display:grid;place-items:center;font:400 22px var(--serif);overflow:hidden;flex:none}.ph .lg img{width:100%;height:100%;object-fit:cover}
+  .warn{background:#fbe7e3;color:#6b2a20;border-radius:12px;padding:8px 12px;font-size:14px;margin:6px 0}
+  @media(prefers-color-scheme:dark){.warn{background:#3a1d18;color:#f3c2b8}}
+  .info{background:var(--accent-bg);border-radius:12px;padding:8px 12px;font-size:14px;margin:6px 0}
+  .cat{font-size:13px;font-weight:700;color:var(--soft);margin:12px 0 4px}
+  .offers{display:flex;flex-wrap:wrap;gap:6px}
+  .offers button{border:1.5px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 11px;font:500 14px var(--sans);cursor:pointer;min-height:36px}
+  .offers button.odd{border-color:var(--busy);color:var(--busy);font-weight:700}
+  .offers button.fl{background:var(--busy);border-color:var(--busy);color:#fff;font-weight:700}
+  .ev{border-top:1px solid var(--rule);padding:8px 0;font-size:14px}.ev:first-child{border-top:none}
 </style>
 </head>
 <body>
 <header><b>Friend Calendar <span>Admin</span><small id="who">Not signed in</small></b><button class="btn" id="refresh" hidden>Refresh</button><button class="btn" id="out" hidden>Sign out</button></header>
 <main id="main"><div class="empty">Loading…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
+<script src="/catalog.js"></script>
 <script>
 // The admin app keeps its OWN sign-in (a separate storage key), so it can stay signed in as the admin
 // account while the main Friend Calendar app, on the same site and phone, stays signed in as you.
@@ -56,7 +69,7 @@
   var sb = supabase.createClient('https://wtbgmzxnkraghdghdhjd.supabase.co', 'sb_publishable_a02VCZ_JkJnfBwULZvfziA_aGQPXUR_', {
     auth: { storageKey: 'fc-admin-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   });
-  var main = document.getElementById('main'), tab = 'apps', me = null;
+  var main = document.getElementById('main'), tab = 'apps', me = null, view = null, FLAGS = {};
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function safeUrl(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch(e){ return ''; } }
   function when(t){ return t ? new Date(t).toLocaleDateString('en-CA', { month:'short', day:'numeric', year:'numeric' }) : ''; }
@@ -96,14 +109,19 @@
     });
   }
 
+  function loadFlags(){
+    return sb.from('business_flags').select('user_id,flagged,note').then(function(r){ FLAGS = {}; (r.data || []).forEach(function(f){ if (f.flagged) FLAGS[f.user_id] = f; }); }, function(){});
+  }
+  function flagPill(uid){ return FLAGS[uid] ? '<span class="pill flagpill">🚩 Flagged</span>' : ''; }
   function draw(){
+    if (view) return drawProfile();
     main.innerHTML = '<div class="tabs"><button data-tab="apps" class="' + (tab === 'apps' ? 'on' : '') + '">Applications</button><button data-tab="biz" class="' + (tab === 'biz' ? 'on' : '') + '">Businesses</button></div><div id="list"><div class="empty">Loading…</div></div>';
     (tab === 'apps' ? loadApps : loadBiz)();
   }
 
   var ST = { pending:'Waiting', more_info:'Asked for more info', approved:'Approved', rejected:'Turned down' };
   function loadApps(){
-    sb.from('business_applications').select('*').order('submitted_at', { ascending:false }).limit(200).then(function(r){
+    Promise.all([sb.from('business_applications').select('*').order('submitted_at', { ascending:false }).limit(200), loadFlags()]).then(function(rr){ var r = rr[0];
       var el = document.getElementById('list');
       if (r.error) { el.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
       var rows = r.data || [], open = rows.filter(function(a){ return a.status === 'pending' || a.status === 'more_info'; }), done = rows.filter(function(a){ return open.indexOf(a) < 0; });
@@ -114,7 +132,7 @@
   }
   function appCard(a){
     var site = safeUrl(a.website), open = a.status === 'pending' || a.status === 'more_info';
-    return '<div class="card"><div class="t">' + esc(a.business_name) + '<span class="pill ' + esc(a.status) + '">' + esc(ST[a.status] || a.status) + '</span></div>'
+    return '<div class="card"><div class="t">' + esc(a.business_name) + '<span class="pill ' + esc(a.status) + '">' + esc(ST[a.status] || a.status) + '</span>' + flagPill(a.applicant_id) + '</div>'
       + '<div class="m">' + esc([a.business_type, a.location].filter(Boolean).join(' · ')) + ' · sent ' + esc(when(a.submitted_at)) + '</div>'
       + '<dl class="kv">'
       + (a.website ? '<dt>Website</dt><dd>' + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">' + esc(a.website) + '</a>' : esc(a.website)) + '</dd>' : '')
@@ -125,6 +143,7 @@
       + (a.claims ? '<dt>Claims</dt><dd>' + esc(a.claims) + '</dd>' : '')
       + (a.reviewer_note ? '<dt>Note</dt><dd>' + esc(a.reviewer_note) + '</dd>' : '')
       + '</dl>'
+      + '<div class="acts"><button class="btn g" data-prof="' + esc(a.applicant_id) + '">Check full profile</button></div>'
       + (open ? '<label for="n-' + esc(a.id) + '">Note to the business (optional)</label><textarea id="n-' + esc(a.id) + '" rows="2" maxlength="400"></textarea>'
         + '<div class="acts"><button class="btn ok" data-dec="approved" data-id="' + esc(a.id) + '">Approve</button><button class="btn g" data-dec="more_info" data-id="' + esc(a.id) + '">Ask for more info</button><button class="btn g x" data-dec="rejected" data-id="' + esc(a.id) + '">Turn down</button></div><div class="err" id="e-' + esc(a.id) + '"></div>' : '')
       + '</div>';
@@ -136,18 +155,19 @@
     sb.rpc('as_review_business', { p_app:id, p_decision:dec, p_note:note && note.trim() || null, p_certs_verified:false }).then(function(r){
       var ok = !r.error && r.data && r.data.ok;
       if (!ok) { b.disabled = false; document.getElementById('e-' + id).textContent = (r.error && r.error.message) || (r.data && r.data.error) || 'Didn’t save.'; return; }
-      loadApps();
+      if (view) { view.reload = true; view.ask = null; drawProfile(); } else loadApps();
     });
   }
 
   function loadBiz(){
-    sb.rpc('as_admin_businesses', { p_limit:200 }).then(function(r){
+    Promise.all([sb.rpc('as_admin_businesses', { p_limit:200 }), loadFlags()]).then(function(rr){ var r = rr[0];
       var el = document.getElementById('list');
       if (r.error) { el.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
       var rows = r.data || [];
       el.innerHTML = '<h2>Business accounts (' + rows.length + ')</h2>' + (rows.length ? rows.map(function(b){
-        return '<div class="card"><div class="t">' + esc(b.name) + (b.verified ? '<span class="pill approved">✓ Verified</span>' : '<span class="pill rejected">Not verified</span>') + '</div>'
+        return '<div class="card"><div class="t">' + esc(b.name) + (b.verified ? '<span class="pill approved">✓ Verified</span>' : '<span class="pill rejected">Not verified</span>') + flagPill(b.id) + '</div>'
           + '<div class="m">' + esc([b.business_type, b.service_area].filter(Boolean).join(' · ')) + ' · joined ' + esc(when(b.joined)) + '</div>'
+          + '<div class="acts"><button class="btn g" data-prof="' + esc(b.id) + '">Check full profile</button></div>'
           + '<label for="r-' + esc(b.id) + '">Reason (kept in the admin log)</label><input id="r-' + esc(b.id) + '" maxlength="200">'
           + '<div class="acts">' + (b.verified ? '<button class="btn g x" data-ver="0" data-id="' + esc(b.id) + '">Remove ✓ (stops posting)</button>' : '<button class="btn ok" data-ver="1" data-id="' + esc(b.id) + '">Give back ✓</button>') + '</div><div class="err" id="e-' + esc(b.id) + '"></div></div>';
       }).join('') : '<div class="empty">No business accounts yet.</div>');
@@ -164,8 +184,123 @@
     });
   }
 
+  // ---------- Full profile check ----------
+  var TYPE_LABEL = { bar:'bar or pub', restaurant:'restaurant', cafe:'café', venue:'venue', gym:'gym or studio', shop:'shop', guide:'guide or outfitter', club:'club or league', other:'business' };
+  // What's normal for each kind of business. Anything else gets a "check this" mark -- a prompt to look, not a verdict.
+  var RULES = {
+    bar:        { cats:['food','drink','out','indoor','sport','vibe'], odd:{ 'd:nonalc':'an alcohol-free night at a bar', 'v:kid':'kid-friendly at a bar', 'v:quiet':'a quiet bar', 'v:early':'early starts at a bar' }, text:/(booze|alcohol)[\s-]*free|\bdry bar\b|\bsober\b|no alcohol/i, textWhy:'says alcohol-free, but it’s a bar' },
+    restaurant: { cats:['food','drink','out','indoor','vibe'], odd:{} },
+    cafe:       { cats:['food','drink','indoor','out','vibe'], odd:{ 'd:whisky':'spirits at a café', 'd:cocktails':'cocktails at a café', 'o:barhop':'a bar hop from a café', 'o:dj':'a DJ night at a café', 'v:late':'late nights at a café', 'o:pub':'pub night at a café' } },
+    gym:        { cats:['sport','outdoor','indoor','vibe'], ok:['d:smoothie','d:kombucha','d:coffee','d:tea','d:nonalc','d:mocktail','f:salad','f:vegan','f:veg'], odd:{ 'd:beer':'beer at a gym', 'd:cocktails':'cocktails at a gym', 'd:whisky':'spirits at a gym', 'o:barhop':'a bar hop from a gym', 'o:pub':'pub night at a gym' }, text:/\b(shots|booze|keg|happy hour)\b/i, textWhy:'talks about drinking, but it’s a gym' },
+    guide:      { cats:['outdoor','sport','vibe'], odd:{} },
+    venue: null, shop: null, club: null, other: null
+  };
+  function itemsMap(customs){
+    var m = {}; (window.CATALOG || []).forEach(function(c){ m[c[0]] = { label:c[1], cat:c[2] }; });
+    (customs || []).forEach(function(c){ if (Array.isArray(c) && c[0]) m[c[0]] = { label:c[1] || c[0], cat:c[2] || 'indoor', custom:true }; });
+    return m;
+  }
+  function checkOffer(type, key, it){
+    var r = RULES[type]; if (!r) return '';
+    if (r.odd && r.odd[key]) return 'Check: ' + r.odd[key];
+    if (r.ok && r.ok.indexOf(key) !== -1) return '';
+    if (r.cats && it && r.cats.indexOf(it.cat) === -1) return 'Unusual for a ' + (TYPE_LABEL[type] || 'business');
+    return '';
+  }
+  function drawProfile(){
+    main.innerHTML = '<button class="back" id="bk">‹ Back to ' + (tab === 'apps' ? 'applications' : 'businesses') + '</button><div id="pv"><div class="empty">Loading the profile…</div></div>';
+    document.getElementById('bk').addEventListener('click', function(){ view = null; draw(); });
+    (view.P && !view.reload ? Promise.resolve({ data:view.P }) : sb.rpc('as_admin_business_profile', { p_user:view.user })).then(function(r){
+      view.reload = false; if (r.data) view.P = r.data;
+      var el = document.getElementById('pv'); if (!el) return;
+      var P = r.data;
+      if (r.error || !P) { el.innerHTML = '<div class="err">' + esc((r.error && r.error.message) || 'Couldn’t load this profile.') + '</div>'; return; }
+      var apps = P.applications || [], app = apps[0] || {}, type = P.business_type || app.business_type || 'other';
+      var M = itemsMap(P.custom_items), offers = Object.keys(P.offers || {}).filter(function(k){ return P.offers[k] > 0; });
+      var flag = P.flag && P.flag.flagged ? P.flag : null;
+      if (!view.picked) view.picked = (flag && flag.items) ? flag.items.slice() : [];
+      var openApp = apps.filter(function(a){ return a.status === 'pending' || a.status === 'more_info'; })[0];
+
+      // Automatic checks -- things worth a second look.
+      var warns = [];
+      offers.forEach(function(k){ var w = checkOffer(type, k, M[k]); if (w) warns.push('<b>' + esc((M[k] || {}).label || k) + '</b>: ' + esc(w.replace(/^Check: /, '')) + '.'); });
+      var rule = RULES[type], texts = [P.name, app.business_name, app.description, app.claims].concat((P.events || []).map(function(e){ return e.title + ' ' + (e.note || ''); })).join(' \n ');
+      if (rule && rule.text && rule.text.test(texts)) warns.push('Their name, description or an event ' + esc(rule.textWhy) + '.');
+      if (offers.length > 45) warns.push('Ticks ' + offers.length + ' things — might just be ticking everything.');
+      if (app.website && !safeUrl(app.website)) warns.push('The website doesn’t look like a real link.');
+      if (!app.website && !app.contact_phone) warns.push('No website or phone to check against.');
+
+      var name = P.name || app.business_name || 'Business', ph = P.photo && /^https:\/\//.test(P.photo) ? P.photo : '';
+      var html = '<div class="card"><div class="ph"><div class="lg">' + (ph ? '<img src="' + esc(ph) + '" alt="">' : esc(String(name).replace(/^the\s+/i, '').charAt(0).toUpperCase())) + '</div><div><div class="t">' + esc(name)
+        + (P.verified ? '<span class="pill approved">✓ Verified</span>' : '') + (flag ? '<span class="pill flagpill">🚩 Flagged</span>' : '') + '</div>'
+        + '<div class="m">' + esc([TYPE_LABEL[type] || type, P.location || app.location].filter(Boolean).join(' · ')) + '</div>'
+        + '<div class="m">' + P.followers + ' follower' + (P.followers === 1 ? '' : 's') + ' · ' + (P.events || []).length + ' event' + ((P.events || []).length === 1 ? '' : 's') + ' posted · joined ' + esc(when(P.joined)) + '</div></div></div>'
+        + '<dl class="kv">'
+        + (app.website ? '<dt>Website</dt><dd>' + (safeUrl(app.website) ? '<a href="' + esc(safeUrl(app.website)) + '" target="_blank" rel="noopener noreferrer">' + esc(app.website) + '</a>' : esc(app.website)) + '</dd>' : '')
+        + (app.contact_email ? '<dt>Email</dt><dd>' + esc(app.contact_email) + '</dd>' : '')
+        + (app.contact_phone ? '<dt>Phone</dt><dd>' + esc(app.contact_phone) + '</dd>' : '')
+        + (app.description ? '<dt>About</dt><dd>' + esc(app.description) + '</dd>' : '')
+        + (app.claims ? '<dt>Claims</dt><dd>' + esc(app.claims) + '</dd>' : '')
+        + '</dl></div>';
+
+      html += '<h2>Things to check</h2>' + (warns.length ? warns.map(function(w){ return '<div class="warn">⚠ ' + w + '</div>'; }).join('') : '<div class="info">Nothing stood out automatically. Still look over what they offer below.</div>');
+
+      html += '<h2>What they offer (' + offers.length + ')</h2><p class="hint">Tap anything that doesn’t add up to flag it. Red outline = worth a look for a ' + esc(TYPE_LABEL[type] || 'business') + '.</p>';
+      if (!offers.length) html += '<div class="empty">They haven’t ticked anything they offer yet.</div>';
+      (window.CATS || []).concat([['_other', 'Other']]).forEach(function(c){
+        var ks = offers.filter(function(k){ var it = M[k]; return it ? it.cat === c[0] : c[0] === '_other'; });
+        if (!ks.length) return;
+        html += '<div class="cat">' + esc(c[1]) + '</div><div class="offers">' + ks.map(function(k){
+          var it = M[k] || { label:k }, w = checkOffer(type, k, M[k]), on = view.picked.indexOf(k) !== -1;
+          return '<button data-pick="' + esc(k) + '" class="' + (on ? 'fl' : w ? 'odd' : '') + '" title="' + esc(w) + '">' + (on ? '🚩 ' : w ? '⚠ ' : '') + esc(it.label) + (it.custom ? ' (their own)' : '') + '</button>';
+        }).join('') + '</div>';
+      });
+
+      html += '<h2>Their events</h2>' + ((P.events || []).length ? '<div class="card">' + P.events.map(function(e){ return '<div class="ev"><b>' + esc(e.title) + '</b> · ' + esc(e.date) + (e.area ? ' · ' + esc(e.area) : '') + (e.note ? '<div class="m">' + esc(e.note) + '</div>' : '') + '</div>'; }).join('') + '</div>' : '<div class="empty">No events posted.</div>');
+
+      html += '<h2>Applications (' + apps.length + ')</h2>' + apps.map(function(a){ return '<div class="card"><div class="t">' + esc(a.business_name) + '<span class="pill ' + esc(a.status) + '">' + esc(ST[a.status] || a.status) + '</span></div><div class="m">sent ' + esc(when(a.submitted_at)) + (a.reviewer_note ? ' · note: “' + esc(a.reviewer_note) + '”' : '') + '</div></div>'; }).join('');
+
+      var picks = view.picked.map(function(k){ return (M[k] || {}).label || k; });
+      html += '<h2>Flag</h2><div class="card"><p class="hint" style="margin-top:0">Only admins see flags. The business is never told. Use it when you’re unsure and want to keep an eye on them.</p>'
+        + '<div class="m">' + (picks.length ? 'Flagged items: <b>' + esc(picks.join(', ')) + '</b>' : 'No items picked. Tap items above to add them.') + '</div>'
+        + '<label for="fl-note">Why (for other admins)</label><textarea id="fl-note" rows="2" maxlength="400" placeholder="e.g. Says it’s a bar but ticked alcohol-free night">' + esc(view.note != null ? view.note : flag ? flag.note || '' : '') + '</textarea>'
+        + '<div class="acts"><button class="btn x" id="fl-save" style="background:var(--busy);color:#fff">' + (flag ? 'Update flag' : '🚩 Flag this business') + '</button>' + (flag ? '<button class="btn g" id="fl-clear">Clear flag</button>' : '') + '</div><div class="err" id="fl-err"></div></div>';
+
+      if (openApp) {
+        var auto = picks.length ? 'Can you tell us more about: ' + picks.join(', ') + '?' : '';
+        var ask = view.ask != null && !/^Can you tell us more about: /.test(view.ask) && view.ask !== '' ? view.ask : auto;
+        html += '<h2>Decide</h2><div class="card"><div class="m">Open application: ' + esc(openApp.business_name) + ' (' + esc(ST[openApp.status]) + ')</div>'
+          + '<label for="n-' + esc(openApp.id) + '">Note to the business</label><textarea id="n-' + esc(openApp.id) + '" rows="3" maxlength="400">' + esc(ask) + '</textarea>'
+          + '<div class="acts"><button class="btn ok" data-dec="approved" data-id="' + esc(openApp.id) + '">Approve</button><button class="btn g" data-dec="more_info" data-id="' + esc(openApp.id) + '">Ask for more info</button><button class="btn g x" data-dec="rejected" data-id="' + esc(openApp.id) + '">Turn down</button></div><div class="err" id="e-' + esc(openApp.id) + '"></div></div>';
+      }
+      el.innerHTML = html;
+
+      el.querySelectorAll('[data-pick]').forEach(function(b){ b.addEventListener('click', function(){
+        var k = b.dataset.pick, i = view.picked.indexOf(k);
+        if (i === -1) view.picked.push(k); else view.picked.splice(i, 1);
+        view.note = document.getElementById('fl-note').value;
+        var ta = openApp && document.getElementById('n-' + openApp.id); if (ta) view.ask = ta.value;
+        drawProfileKeep(window.scrollY);
+      }); });
+      function save(on){
+        var btn = document.getElementById(on ? 'fl-save' : 'fl-clear'); btn.disabled = true;
+        sb.rpc('as_flag_business', { p_user:view.user, p_flagged:on, p_note:(document.getElementById('fl-note').value || '').trim() || null, p_items:on ? view.picked : [] }).then(function(x){
+          if (x.error || !x.data || !x.data.ok) { btn.disabled = false; document.getElementById('fl-err').textContent = (x.error && x.error.message) || (x.data && x.data.error) || 'Didn’t save.'; return; }
+          if (!on) view.picked = [];
+          view.note = null; view.reload = true; drawProfileKeep(window.scrollY);
+        });
+      }
+      document.getElementById('fl-save').addEventListener('click', function(){ save(true); });
+      var clr = document.getElementById('fl-clear'); if (clr) clr.addEventListener('click', function(){ save(false); });
+      el.querySelectorAll('[data-dec]').forEach(function(b){ b.addEventListener('click', function(){ decide(b.dataset.id, b.dataset.dec, b); }); });
+      if (view.keepY != null) { window.scrollTo(0, view.keepY); view.keepY = null; }
+    });
+  }
+  function drawProfileKeep(y){ view.keepY = y; drawProfile(); }
+
   document.addEventListener('click', function(e){
-    var t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; draw(); }
+    var t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; view = null; draw(); }
+    var pf = e.target.closest('[data-prof]'); if (pf) { view = { user:pf.dataset.prof, picked:null }; window.scrollTo(0, 0); draw(); }
   });
   document.getElementById('refresh').addEventListener('click', function(){ if (me) draw(); });
   document.getElementById('out').addEventListener('click', function(){ sb.auth.signOut().then(function(){ signInScreen(); }); });
