@@ -2669,14 +2669,17 @@ function renderPlans(){
   var el = document.getElementById('plans');
   // Each person only sees plans THEY are part of -- the same rule real
   // friends would have: you see your own invites, not everyone's.
-  var mine = PLANS.filter(function(p){ return p.rsvps[viewerId]; }).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
+  // Once its day has passed (on YOUR calendar) a plan moves to the archive instead of sitting here.
+  var mineAll = PLANS.filter(function(p){ return p.rsvps[viewerId]; }).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
+  var mine = mineAll.filter(function(p){ return !planIsPast(p); }), pastCount = mineAll.length - mine.length;
   // Made visible to you but you're not actually invited -- "Jerry and
   // Alex are doing X," shown so you can see it looks fun and join in,
   // without it showing up as an invite you're expected to answer.
-  var seeing = PLANS.filter(function(p){ return !p.rsvps[viewerId] && canSeePlan(p, viewerId); })
+  var seeing = PLANS.filter(function(p){ return !p.rsvps[viewerId] && canSeePlan(p, viewerId) && !planIsPast(p); })
     .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
-  if (!mine.length && !seeing.length) { el.innerHTML = ''; return; }
-  var html = mine.length ? '<h3>Plans (' + esc(memberInfo(viewerId).name) + ') <button class="btn small ghost" id="plans-ics-all" style="margin-left:8px;vertical-align:middle">Add all to my calendar</button></h3>' : '';
+  if (!mine.length && !seeing.length && !pastCount) { el.innerHTML = ''; return; }
+  var html = !mine.length && pastCount ? '<h3>Plans</h3><div class="m" style="color:var(--soft);font-size:13px">Nothing coming up.</div>' : '';
+  html += mine.length ? '<h3>Plans (' + esc(memberInfo(viewerId).name) + ') <button class="btn small ghost" id="plans-ics-all" style="margin-left:8px;vertical-align:middle">Add all to my calendar</button></h3>' : '';
   mine.forEach(function(p){
     var creator = memberInfo(p.creatorId);
     var who = Object.keys(p.rsvps).map(function(id){
@@ -2710,7 +2713,10 @@ function renderPlans(){
         + '<button class="btn small ghost" data-plan-day="' + p.id + '">See the day</button></div></div>';
     });
   }
+  if (pastCount) html += '<button class="btn ghost" id="plans-archive" style="margin-top:10px">Past plans (' + pastCount + ')</button>';
   el.innerHTML = html;
+  var arc = document.getElementById('plans-archive');
+  if (arc) arc.addEventListener('click', function(){ renderPlanArchive(); openSheet(); });
   function planOf(b, attr){ return PLANS.filter(function(x){ return x.id === b.getAttribute(attr); })[0]; }
   el.querySelectorAll('[data-plan-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(planOf(b, 'data-plan-chat')); }); });
   el.querySelectorAll('[data-plan-ics]').forEach(function(b){ b.addEventListener('click', function(){ var pl = planOf(b, 'data-plan-ics'); downloadIcs('plan.ics', [planToCalItem(pl)]); }); });
@@ -2735,6 +2741,25 @@ function renderPlans(){
   el.querySelectorAll('[data-rsvp]').forEach(function(b){
     b.addEventListener('click', function(){ answerPlan(PLANS.filter(function(x){ return x.id === b.dataset.plan; })[0], b.dataset.rsvp); });
   });
+}
+function planIsPast(p){ return zonedWhen(p.date, p.start, p.end, p.area, p.creatorId).date < TODAY; }
+// The archive: plans you were part of whose day has gone, newest first.
+function renderPlanArchive(){
+  var past = PLANS.filter(function(p){ return p.rsvps[viewerId] && planIsPast(p); })
+    .sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : b.start - a.start; });
+  var card = document.getElementById('sheet-card');
+  card.innerHTML = '<h4>Past plans</h4>'
+    + (past.length ? past.map(function(p){
+        var pw = zonedWhen(p.date, p.start, p.end, p.area, p.creatorId);
+        var went = Object.keys(p.rsvps).filter(function(id){ return p.rsvps[id] === 'going'; }).map(function(id){ return esc(id === viewerId ? 'you' : memberInfo(id).name); });
+        return '<div class="plan-card"' + (p.rsvps[viewerId] === 'no' ? ' style="opacity:.6"' : '') + '><div class="t">' + esc(p.title) + '</div>'
+          + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '</div>'
+          + '<div class="m">' + (went.length ? 'Went: ' + went.join(', ') : 'Nobody marked going') + (p.rsvps[viewerId] === 'no' ? ' · you couldn’t make it' : '') + '</div>'
+          + '<div class="acts"><button class="btn small ghost" data-arc-chat="' + p.id + '">Open chat</button></div></div>';
+      }).join('') : '<div style="color:var(--soft)">No past plans.</div>')
+    + '<button class="btn ghost" id="arc-close" style="width:100%;margin-top:12px">Done</button>';
+  card.querySelectorAll('[data-arc-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(PLANS.filter(function(x){ return x.id === b.dataset.arcChat; })[0]); }); });
+  document.getElementById('arc-close').addEventListener('click', closeSheet);
 }
 function answerPlan(plan, st){
   var was = plan.rsvps[viewerId];
