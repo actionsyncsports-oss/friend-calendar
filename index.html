@@ -3917,7 +3917,8 @@ function askProfileSetup(then){
     if (!el('su-name')) return;
     draft.name = el('su-name').value; draft.area = el('su-town').value; draft.share = el('su-share').checked;
   }
-  var tog = function(){ return '<div class="viewtog sutog"><button data-su-mode="me" class="' + (draft.mode === 'me' ? 'on' : '') + '">Just me</button><button data-su-mode="biz" class="' + (draft.mode === 'biz' ? 'on' : '') + '">A business</button></div>'; };
+  var tog = function(){ return '<div style="font-size:13px;font-weight:700;margin:0 0 6px">What kind of account is this?</div><div class="viewtog sutog"><button data-su-mode="me" class="' + (draft.mode === 'me' ? 'on' : '') + '">Just me</button><button data-su-mode="biz" class="' + (draft.mode === 'biz' ? 'on' : '') + '">A business</button></div>'
+    + (draft.mode === 'me' ? '<div style="font-size:12px;color:var(--soft);margin:-6px 0 12px">A bar, café, gym or club? Tap “A business”. An admin approves it before it can post events.</div>' : ''); };
   function bindTog(){ card.querySelectorAll('[data-su-mode]').forEach(function(b){ b.addEventListener('click', function(){ keep(); draft.mode = b.dataset.suMode; draw(); }); }); }
   function draw(){
     if (draft.mode === 'biz') {
@@ -7053,9 +7054,21 @@ function renderProfile(){
   renderProfileInner();
   var card = document.getElementById('sheet-card'), h = card.querySelector('h4'), me = personById(viewerId);
   if (!h || !me) return;
-  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me));
+  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me) + bizRowHtml());
   bindPhotoRow(card, renderProfile);
   bindNameRow(card, me);
+  var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
+}
+// Account type, in My profile: switch to a business (needs an admin's approval), or see where that stands.
+function bizRowHtml(){
+  var st = bizState(), line, btn;
+  if (st === 'verified') { line = '<b>Business account ✓ Verified</b>'; btn = 'Business tools'; }
+  else if (st === 'pending') { line = '<b>Business account: waiting for approval</b><br>An admin is checking it. You’ll see it here once it’s approved.'; btn = 'See the application'; }
+  else if (st === 'more_info') { line = '<b>Business account: the admin needs more info</b>'; btn = 'Update and resend'; }
+  else if (st === 'rejected') { line = '<b>Business account: not approved</b>'; btn = 'Apply again'; }
+  else { line = '<b>Account type: Personal</b><br>Run a bar, café, gym, shop or club? Change this to a business account to post events, get QR posters and have followers. <b>An admin has to approve it first</b> &mdash; until then everything works as it does now.'; btn = 'Change to a business account'; }
+  return '<div style="border:1.5px solid var(--rule);border-radius:12px;padding:10px 12px;margin:4px 0 12px;font-size:13px;line-height:1.45">' + line
+    + '<button class="btn small" id="pf-biz" style="display:block;margin-top:8px">' + btn + '</button></div>';
 }
 // Shown above every profile sub-tab (not just "My area"), so there's
 // always a place to set your name -- the only one visible before this
