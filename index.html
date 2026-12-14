@@ -3660,9 +3660,25 @@ function setupSteps(){
       go:function(){ openAddFriend(); } },
     { key:'free',  title:'Share when you’re free',   desc:'Tap the days you’re free and who can see it',    done:n > 0, need:true,
       go:function(){ closeSheet(); startAvail(); } },
-    { key:'likes', title:'Pick a few things you like', desc:'Optional — it powers the “what should we do?” ideas', done:liked >= 3, need:false,
+    { key:'likes', title:'Pick a few things you like', desc:'Optional — it powers the “what should we do?” ideas', done:liked >= LIKES_GOAL, need:false,
       go:function(){ profileCat = 'food'; renderProfile(); openSheet(); } }
   ];
+}
+// Likes and dislikes: a reminder that keeps coming back (a week after "Later") until a few things are rated.
+var LIKES_GOAL = 5;
+function likesRated(){ var t = taste(viewerId); return Object.keys(t).filter(function(k){ return t[k]; }).length; }
+function likesSnoozed(){ try { return Number(localStorage.getItem('fc_likes_snooze_' + viewerId) || 0) > Date.now(); } catch (e) { return false; } }
+function renderLikesReminder(el){
+  var me = personById(viewerId), n = likesRated();
+  if (!me || !_dataReady || n >= LIKES_GOAL || likesSnoozed() || needsProfileSetup(me)) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="sc"><div style="flex:1;min-width:0"><b>What do you like doing?</b><span class="d">Rate a few things so plan ideas fit you and your friends — '
+    + n + ' of ' + LIKES_GOAL + ' done</span><div class="bar"><i style="width:' + Math.round(n / LIKES_GOAL * 100) + '%"></i></div></div>'
+    + '<button class="btn small" id="likes-go">Pick</button><button class="x" id="likes-later" aria-label="Remind me later" title="Remind me in a week">✕</button></div>';
+  document.getElementById('likes-go').addEventListener('click', function(){ profileCat = 'food'; profileQuery = ''; renderProfile(); openSheet(); });
+  document.getElementById('likes-later').addEventListener('click', function(){
+    try { localStorage.setItem('fc_likes_snooze_' + viewerId, String(Date.now() + 7 * 86400000)); } catch (e) {}
+    renderLikesReminder(el); showToast('Okay — I’ll remind you in a week. Likes are under your photo, top right.');
+  });
 }
 function setupDismissed(){ try { return !!localStorage.getItem('fc_setup_hide_' + viewerId); } catch (e) { return false; } }
 // Only accounts that are recent get the nudging card; long-standing accounts aren't nagged.
@@ -3672,7 +3688,7 @@ function isNewAccount(days){
 function renderSetupCard(){
   var el = document.getElementById('setup-card'); if (!el) return;
   var steps = setupSteps(), need = steps.filter(function(x){ return x.need; }), done = need.filter(function(x){ return x.done; }).length;
-  if (!personById(viewerId) || done === need.length || setupDismissed() || !isNewAccount(30)) { el.innerHTML = ''; return; }
+  if (!personById(viewerId) || done === need.length || setupDismissed() || !isNewAccount(30)) { renderLikesReminder(el); return; }
   el.innerHTML = '<div class="sc"><div style="flex:1;min-width:0"><b>Finish setting up</b><span class="d">' + done + ' of ' + need.length + ' done — it takes a minute</span>'
     + '<div class="bar"><i style="width:' + Math.round(done / need.length * 100) + '%"></i></div></div>'
     + '<button class="btn small" id="setup-go">Continue</button><button class="x" id="setup-hide" aria-label="Hide this">✕</button></div>';
