@@ -28,7 +28,8 @@ self.addEventListener('notificationclick', function(e){
   e.waitUntil(self.clients.matchAll({ type:'window', includeUncontrolled:true }).then(function(list){
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c.url.indexOf(self.location.origin) === 0 && 'focus' in c) {
+      // Skip the separate admin app (/admin/): a Friend Calendar alert belongs in the main app.
+      if (c.url.indexOf(self.location.origin) === 0 && new URL(c.url).pathname.indexOf('/admin') !== 0 && 'focus' in c) {
         return c.focus().then(function(cl){ if (cl && cl.postMessage) cl.postMessage({ type:'open', open:open }); return cl; });   // already running: just tell it where to go
       }
     }
