@@ -1713,7 +1713,7 @@ function renderCalendar(){
     }
     var dots = avatarStack(freeList(ids, date));
     var tag = an.everyone ? (an.solid ? 'all free' : 'all around') : (an.total >= 2 && an.best.size >= 2 ? an.best.size + ' of ' + an.total : '');
-    var hasPlan = PLANS.some(function(p){ return p.date === date && p.rsvps[viewerId]; });
+    var hasPlan = plansOnDay(date).some(function(x){ return x.mine && x.p.rsvps[viewerId] !== 'no'; });
 
     html += '<div class="' + cls + '" data-date="' + date + '" data-everyone="' + (an.everyone ? 1 : 0) + '" data-solid="' + (an.solid ? 1 : 0) + '" data-best="' + an.best.size + '"' + bg + '>'
       + '<div class="dn">' + d.getDate() + '</div>'
@@ -1917,6 +1917,7 @@ function renderDaySheet(){
     html += '<div class="best none">Nobody lines up on this day yet.</div>';
   }
 
+  html += dayPlansHtml(date);
   html += '<div class="actions"><button class="btn" id="setup-btn">Set something up</button>'
     + '<button class="btn ghost" id="ft-btn">Add free time</button><button class="btn ghost" id="evday-btn">Add an event</button></div>';
 
@@ -1997,6 +1998,7 @@ function renderDaySheet(){
   document.getElementById('day-next').addEventListener('click', function(){ goDay(1); });
 
   document.getElementById('sheet-close').addEventListener('click', closeSheet);
+  bindDayPlans(card);
   document.getElementById('work-open').addEventListener('click', function(){ renderWork('weekly'); });
   card.querySelectorAll('[data-busy-toggle]').forEach(function(b){
     b.addEventListener('click', function(){
@@ -2731,20 +2733,56 @@ function renderPlans(){
     });
   });
   el.querySelectorAll('[data-rsvp]').forEach(function(b){
-    b.addEventListener('click', function(){
-      var plan = PLANS.filter(function(x){ return x.id === b.dataset.plan; })[0];
-      var was = plan.rsvps[viewerId];
-      plan.rsvps[viewerId] = b.dataset.rsvp;
-      plan.rsvpUpdatedAt = plan.rsvpUpdatedAt || {}; plan.rsvpUpdatedAt[viewerId] = nowIso();
-      // Going means committed -- that slot stops showing as free for
-      // anything else. Backing off "going" gives it back.
-      if (b.dataset.rsvp === 'going' && was !== 'going') consumeForPlan(viewerId, plan);
-      else if (b.dataset.rsvp !== 'going' && was === 'going') restoreForPlan(viewerId, plan);
-      syncPlanRsvp(plan, viewerId, b.dataset.rsvp);
-      announceRsvp(plan, viewerId, b.dataset.rsvp);
-      renderCalendar(); renderPlans(); renderBadges();
-    });
+    b.addEventListener('click', function(){ answerPlan(PLANS.filter(function(x){ return x.id === b.dataset.plan; })[0], b.dataset.rsvp); });
   });
+}
+function answerPlan(plan, st){
+  var was = plan.rsvps[viewerId];
+  plan.rsvps[viewerId] = st;
+  plan.rsvpUpdatedAt = plan.rsvpUpdatedAt || {}; plan.rsvpUpdatedAt[viewerId] = nowIso();
+  // Going means committed -- that slot stops showing as free for
+  // anything else. Backing off "going" gives it back.
+  if (st === 'going' && was !== 'going') consumeForPlan(viewerId, plan);
+  else if (st !== 'going' && was === 'going') restoreForPlan(viewerId, plan);
+  syncPlanRsvp(plan, viewerId, st);
+  announceRsvp(plan, viewerId, st);
+  renderCalendar(); renderPlans(); renderBadges(); renderDaySheetIfOpen();
+}
+// Plans on one of YOUR days (a plan in another zone can land on a different date for you):
+// ones you're in, then ones friends have let you see.
+function plansOnDay(date){
+  return PLANS.map(function(p){ return { p:p, w:zonedWhen(p.date, p.start, p.end, p.area, p.creatorId), mine:!!p.rsvps[viewerId] }; })
+    .filter(function(x){ return x.w.date === date && (x.mine || canSeePlan(x.p, viewerId)); })
+    .sort(function(a, b){ return (b.mine - a.mine) || (a.w.start - b.w.start); });
+}
+function dayPlansHtml(date){
+  var list = plansOnDay(date);
+  if (!list.length) return '';
+  return '<div class="sec" style="margin-top:6px">Plans</div>' + list.map(function(x){
+    var p = x.p, st = p.rsvps[viewerId], mineMade = p.creatorId === viewerId;
+    var groups = { going:[], maybe:[], invited:[], no:[] };
+    Object.keys(p.rsvps).forEach(function(id){ (groups[p.rsvps[id]] || groups.invited).push(id === viewerId ? 'you' : memberInfo(id).name); });
+    var who = [['going','Going'], ['maybe','Maybe'], ['invited','No reply yet'], ['no','Can’t make it']].filter(function(g){ return groups[g[0]].length; })
+      .map(function(g){ return '<b>' + g[1] + ':</b> ' + groups[g[0]].map(esc).join(', '); }).join(' · ');
+    var onlyMe = Object.keys(p.rsvps).filter(function(id){ return id !== viewerId && p.rsvps[id] !== 'no'; }).length === 0;
+    return '<div class="plan-card"><div class="t">' + esc(p.title) + '</div>'
+      + '<div class="m">' + x.w.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(mineMade ? 'you' : memberInfo(p.creatorId).name) + '</div>'
+      + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>'
+      + (x.mine && !mineMade ? '<div class="rsvp-row">' + ['going','maybe','no'].map(function(k){
+          return '<button class="rsvp-btn' + (st === k ? ' on' : '') + '" data-dp-rsvp="' + k + '" data-dp="' + p.id + '">' + RSVP_LABEL[k] + '</button>'; }).join('') + '</div>' : '')
+      + '<div class="acts">' + (x.mine ? '<button class="btn small ghost" data-dp-chat="' + p.id + '">Open chat</button>' : '<button class="btn small" data-dp-join="' + p.id + '">I’m in</button>')
+      + (mineMade ? '<button class="btn small ghost" data-dp-edit="' + p.id + '">Edit</button>' : '') + '</div></div>';
+  }).join('');
+}
+function bindDayPlans(card){
+  function planOf(id){ return PLANS.filter(function(x){ return x.id === id; })[0]; }
+  card.querySelectorAll('[data-dp-rsvp]').forEach(function(b){ b.addEventListener('click', function(){ answerPlan(planOf(b.dataset.dp), b.dataset.dpRsvp); }); });
+  card.querySelectorAll('[data-dp-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(planOf(b.dataset.dpChat)); }); });
+  card.querySelectorAll('[data-dp-edit]').forEach(function(b){ b.addEventListener('click', function(){ renderEditPlan(planOf(b.dataset.dpEdit)); }); });
+  card.querySelectorAll('[data-dp-join]').forEach(function(b){ b.addEventListener('click', function(){
+    var plan = planOf(b.dataset.dpJoin); joinPlan(plan, viewerId); showToast('You’re in — ' + plan.title);
+    renderCalendar(); renderPlans(); renderBadges(); renderDaySheet();
+  }); });
 }
 
 /* ---------------- WORK & BUSY TIMES ---------------- */
