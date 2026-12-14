@@ -291,6 +291,9 @@
   .fol .fc{background:#263236;border:1px solid #3d4b50;border-radius:14px;padding:10px 12px;margin-bottom:8px;cursor:pointer}
   .fol .fc .t{font-weight:700;font-size:15px}.fol .fc .m{font-size:13px;color:#b9c6c1;margin-top:2px}
   .fol .fc .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .spb{display:inline-block;background:#e2862a;color:#1f2a2e;border-radius:999px;padding:1px 8px;font:700 11px var(--sans);vertical-align:2px;margin-right:4px;white-space:nowrap}
+  .ohrow{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:14px}.ohrow .ohday{width:110px;display:flex;align-items:center;gap:6px}.ohrow select{padding:6px;border-radius:10px;border:1px solid var(--line);font:14px var(--sans);background:var(--card);color:var(--ink)}
+  .ohrow.off select{opacity:.35}
   .fol .fc .acts button{border:1.5px solid #4a585d;background:none;color:#eef3ef;border-radius:999px;padding:6px 12px;font:700 12px var(--sans);cursor:pointer}
   .fol .fc .acts button.on{background:#4f7a5b;border-color:#4f7a5b;color:#fff}
   .fol .unf{background:none;border:none;color:#b9c6c1;font:13px var(--sans);text-decoration:underline;cursor:pointer;padding:6px 0}
@@ -3425,6 +3428,8 @@ var ADD_ICONS = {
   free:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
   work:'<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M4 13h16"/>',
   event:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  special:'<path d="M20 12.5 12.5 20a1.5 1.5 0 0 1-2.1 0L4 13.6V4h9.6l6.4 6.4a1.5 1.5 0 0 1 0 2.1z"/><circle cx="8.5" cy="8.5" r="1.5"/>',
+  hours:'<path d="M4 10l2-5h12l2 5M5 10v10h14V10M10 20v-5h4v5"/>',
   play:'<circle cx="12" cy="12" r="8"/><path d="M9 10h.01M15 10h.01M8.5 14c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2"/>',
   trip:'<path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="12" cy="11" r="2.2"/>',
   qr:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18h2M18 18h2v2"/>',
@@ -3439,7 +3444,7 @@ function openAddMenu(){
     ['trip',  'Trip',          'Away somewhere? Friends there can see you’re around',         function(){ renderTrips(); }]
   ];
   var card = document.getElementById('sheet-card');
-  card.innerHTML = '<h4>Add to your calendar</h4>' + rows.map(function(r, i){
+  card.innerHTML = '<h4>' + (isBizAccount() ? 'For your business' : 'Add to your calendar') + '</h4>' + rows.map(function(r, i){
     return '<button class="addrow" data-add="' + i + '"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">' + ADD_ICONS[r[0]] + '</svg></span>'
       + '<span><b>' + r[1] + '</b><span class="d">' + r[2] + '</span></span></button>';
   }).join('') + '<button class="btn ghost" id="add-close" style="width:100%;margin-top:4px">Cancel</button>';
@@ -3452,11 +3457,66 @@ function bizAddRows(){
   var ok = bizState() === 'verified', wait = function(){ showToast('An admin has to approve the business first.'); };
   return [
     ['event', 'Post an event',          ok ? 'Your followers see it, and you get a QR poster for it' : 'Once an admin approves the business', function(){ if (ok) { openBizHome(); renderBizEventForm(); } else wait(); }],
+    ['special', 'Post a quiet-time special', ok ? 'An app-only deal to fill a slow time'               : 'Once an admin approves the business', function(){ if (ok) { openBizHome(); renderSpecialForm(); } else wait(); }],
+    ['hours', 'Opening hours',           'When you’re open. Shown on your page, and you’re only suggested while open',                function(){ renderOpenHours(); }],
     ['qr',    'Follow QR code and link', ok ? 'A poster and link so people can follow you'           : 'Once an admin approves the business', function(){ if (ok) openFollowPoster(); else wait(); }],
-    ['stats', 'Business tools',          'Followers, scans and your events, as totals',                                                function(){ if (ok) openBizHome(); else openBizAccount(); }],
-    ['free',  'Free time',               'Pick days on the calendar and say when you’re free',                                         function(){ closeSheet(); startAvail(); }],
-    ['work',  'Work hours',              'Weekly hours, split shifts, sleep and travel time',                                          function(){ _workImport = null; renderWork('weekly'); }]
+    ['stats', 'Business tools',          'Followers, scans, your events and specials, as totals',                                     function(){ if (ok) openBizHome(); else openBizAccount(); }]
   ];
+}
+
+// Opening hours, Monday = 0. { "0": [[11, 22]], ... }; a missing day is closed. A close past 24 runs after midnight.
+var DAY3 = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function lateLabel(h){ return h === 24 ? 'midnight' : h > 24 ? hourLabel(h - 24) + ' (next day)' : hourLabel(h); }
+function openRange(oh, wd){ var r = oh && oh[wd] && oh[wd][0]; return r && r.length === 2 ? r : null; }
+function openHoursLines(oh){
+  if (!oh) return [];
+  var out = [], i = 0, key = function(d){ var r = openRange(oh, d); return r ? r.join('-') : 'x'; };
+  while (i < 7) {
+    var j = i; while (j + 1 < 7 && key(j + 1) === key(i)) j++;
+    var r = openRange(oh, i);
+    out.push((i === j ? DAY3[i] : DAY3[i] + '–' + DAY3[j]) + ' ' + (r ? lateLabel(r[0]) + '–' + lateLabel(r[1]) : 'closed'));
+    i = j + 1;
+  }
+  return out;
+}
+function renderOpenHours(){
+  var card = document.getElementById('sheet-card'), me = personById(viewerId) || {}, oh = me.openHours, fresh = !oh;
+  var opts = function(sel, from, to){ var o = ''; for (var h = from; h <= to; h++) o += '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + lateLabel(h) + '</option>'; return o; };
+  var h = '<h4>Opening hours</h4><div style="font-size:13px;color:var(--soft);margin-bottom:8px">Shown on your page. Friends are only pointed your way at times you’re open, unless you’ve posted an event or special then.</div>';
+  for (var i = 0; i < 7; i++) {
+    var r = openRange(oh, i), on = fresh || !!r;
+    h += '<div class="ohrow' + (on ? '' : ' off') + '" data-d="' + i + '"><label class="ohday"><input type="checkbox" class="oh-on"' + (on ? ' checked' : '') + '/> ' + WEEKDAYS[i] + '</label>'
+      + '<select class="oh-s">' + opts(r ? r[0] : 11, 5, 23) + '</select> to <select class="oh-e">' + opts(r ? r[1] : 22, 6, 28) + '</select></div>';
+  }
+  h += '<button class="btn ghost small" id="oh-copy" style="margin-top:4px">Same hours as Monday every open day</button>'
+    + '<div class="form-error" id="oh-err"></div>'
+    + '<button class="btn" id="oh-save" style="width:100%;margin-top:8px">Save opening hours</button>'
+    + '<button class="btn ghost" id="oh-back" style="width:100%;margin-top:6px">Back</button>';
+  card.innerHTML = h; openSheet();
+  var back = function(){ if (bizState() === 'verified') openBizHome(); else closeSheet(); };
+  card.querySelectorAll('.oh-on').forEach(function(c){ c.addEventListener('change', function(){ c.closest('.ohrow').classList.toggle('off', !c.checked); }); });
+  document.getElementById('oh-copy').addEventListener('click', function(){
+    var rows = card.querySelectorAll('.ohrow'), s0 = rows[0].querySelector('.oh-s').value, e0 = rows[0].querySelector('.oh-e').value;
+    rows.forEach(function(r){ if (r.querySelector('.oh-on').checked) { r.querySelector('.oh-s').value = s0; r.querySelector('.oh-e').value = e0; } });
+  });
+  document.getElementById('oh-back').addEventListener('click', back);
+  document.getElementById('oh-save').addEventListener('click', function(){
+    var out = {}, err = document.getElementById('oh-err'), bad = '', btn = this;
+    card.querySelectorAll('.ohrow').forEach(function(r){
+      if (!r.querySelector('.oh-on').checked) return;
+      var a = Number(r.querySelector('.oh-s').value), b = Number(r.querySelector('.oh-e').value);
+      if (b <= a) bad = bad || WEEKDAYS[Number(r.dataset.d)];
+      out[r.dataset.d] = [[a, b]];
+    });
+    if (bad) { err.textContent = bad + ': closing has to be after opening.'; return; }
+    var sb = AS.auth.client(); if (!sb) return;
+    btn.disabled = true; btn.textContent = 'Saving…';
+    sb.from('friend_calendar_profiles').upsert({ user_id:viewerId, open_hours:out }, { onConflict:'user_id' }).then(function(r){
+      btn.disabled = false; btn.textContent = 'Save opening hours';
+      if (r.error) { err.textContent = /open_hours/i.test(r.error.message || '') ? 'Opening hours need a quick database update first (section 79).' : r.error.message; return; }
+      me.openHours = out; showToast('Opening hours saved'); back();
+    });
+  });
 }
 
 // The banner over the calendar: on a trip now, a trip coming up this week, or the phone is on another zone with no trip.
@@ -4203,7 +4263,7 @@ function renderFollowCalendar(){
     var date = addDaysStr(start, i), d = parseDate(date), evs = byDate[date] || [];
     var cls = 'day' + (d.getMonth() !== viewMonth ? ' other' : '') + (date === TODAY ? ' today' : '');
     html += '<div class="' + cls + '" data-date="' + date + '"><div class="dn">' + d.getDate() + '</div>'
-      + evs.slice(0, 2).map(function(e){ return '<div class="fev' + (e.interested[viewerId] ? ' go' : '') + '">' + esc(e.title) + '</div>'; }).join('')
+      + evs.slice(0, 2).map(function(e){ return '<div class="fev' + (e.interested[viewerId] ? ' go' : '') + '">' + (e.special ? '★ ' : '') + esc(e.title) + '</div>'; }).join('')
       + (evs.length > 2 ? '<div class="fmore">+' + (evs.length - 2) + ' more</div>' : '') + '</div>';
   }
   var grid = document.getElementById('calgrid');
@@ -4213,7 +4273,7 @@ function renderFollowCalendar(){
 }
 function followCardHtml(ev, withDate){
   var going = !!ev.interested[viewerId];
-  return '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + esc(ev.title) + '</div>'
+  return '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + (ev.special ? '<span class="spb">App special</span>' : '') + esc(ev.title) + '</div>'
     + '<div class="m">' + esc(placeName(ev.by)) + ' · ' + (withDate ? esc(longDate(ev.date)) + ', ' : '') + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
     + '<div class="acts"><button data-fgo="' + esc(ev.id) + '" class="' + (going ? 'on' : '') + '">' + (going ? 'Going ✓' : 'I’m going') + '</button><button data-finv="' + esc(ev.id) + '">Invite friends</button></div></div>';
 }
@@ -4258,10 +4318,17 @@ function followedSuggestions(t, ids){
     var evs = PUB_EVENTS.filter(function(ev){
       return ev.by === f.id && ev.date === openDate && (ev.allDay || ev.start == null || (ev.start < e && ev.end > s))
         && (match.length || (ev.item && liked.indexOf(ev.item) !== -1));
-    });
+    }).sort(function(a, b){ return (b.special ? 1 : 0) - (a.special ? 1 : 0); });
     if (!match.length && !evs.length) return null;
-    var tops = match.filter(function(k){ return top.indexOf(k) !== -1; }).length;
-    return { f:f, match:match, evs:evs, start:s, end:e, score:evs.length * 10 + tops * 3 + match.length * 2 };
+    // Opening hours: with nothing posted then, only suggest it while it's open (and only for those hours).
+    var s2 = s, e2 = e, open = f.hours ? openRange(f.hours, wdMon0(openDate)) : null;
+    if (f.hours && !evs.length) {
+      if (!open) return null;
+      s2 = Math.max(s, open[0]); e2 = Math.min(e, open[1]);
+      if (e2 <= s2) return null;
+    }
+    var tops = match.filter(function(k){ return top.indexOf(k) !== -1; }).length, nsp = evs.filter(function(x){ return x.special; }).length;
+    return { f:f, match:match, evs:evs, open:open, start:s2, end:e2, score:nsp * 15 + evs.length * 10 + tops * 3 + match.length * 2 };
   }).filter(Boolean).sort(function(a, b){ return b.score - a.score; }).slice(0, 3);
 }
 function followedSuggestHtml(t, ids){
@@ -4270,9 +4337,10 @@ function followedSuggestHtml(t, ids){
   return '<div class="fsug"><b>From places you follow</b>' + list.map(function(x, i){
     var ev = x.evs[0];
     return '<div class="spot"><span class="sn">' + esc(x.f.name) + '</span>' + (x.f.town ? ' <span class="soft">· ' + esc(townTitle(x.f.town)) + '</span>' : '')
-      + (ev ? '<div>On this day: <span style="font-weight:700">' + esc(ev.title) + '</span>, ' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + '</div>' : '')
+      + (ev ? '<div>' + (ev.special ? '<span class="spb">App special</span>' : 'On this day: ') + '<span style="font-weight:700">' + esc(ev.title) + '</span>, ' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + '</div>' : '')
+      + (!ev && x.open ? '<div class="soft">Open ' + lateLabel(x.open[0]) + '–' + lateLabel(x.open[1]) + '</div>' : '')
       + (x.match.length ? '<div class="soft">Has what you all like: ' + x.match.slice(0, 4).map(function(k){ return esc(catLabel(k)); }).join(', ') + '</div>' : '')
-      + (ev ? '<button data-fsug-ev="' + i + '">Invite them to ' + esc(ev.title) + '</button>' : '<button data-fsug-plan="' + i + '">Plan ' + esc(catLabel(x.match[0]).toLowerCase()) + ' here</button>')
+      + (ev ? '<button data-fsug-ev="' + i + '">' + (ev.special ? 'Plan it around the special' : 'Invite them to ' + esc(ev.title)) + '</button>' : '<button data-fsug-plan="' + i + '">Plan ' + esc(catLabel(x.match[0]).toLowerCase()) + ' here</button>')
       + '</div>';
   }).join('') + '</div>';
 }
@@ -4284,7 +4352,7 @@ document.addEventListener('click', function(e){
   var key = ev ? (ev.item || x.match[0]) : x.match[0];
   renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId));
   _planSource = ev ? ev.id : null;
-  document.getElementById('plan-title').value = ev ? ev.title : catLabel(key) + ' at ' + x.f.name;
+  document.getElementById('plan-title').value = ev ? (ev.special ? ev.title + ' at ' + x.f.name : ev.title) : catLabel(key) + ' at ' + x.f.name;
   var spot = document.getElementById('plan-spot'); if (spot) spot.value = x.f.name;
   var sel = document.getElementById('plan-item'); if (key && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === key; })) sel.value = key;
 });
@@ -4301,7 +4369,7 @@ function countOpenOnce(id){
   var sb = AS.auth.client(); if (sb) sb.rpc('fc_event_opened', { p_id:id }).then(function(){}, function(){});
 }
 function pubItem(ev, bizName){ return { uid:ev.id, title:ev.title, date:ev.date, start:ev.start, end:ev.end, allDay:ev.allDay, tz:placeZone(ev.area, ev.by), location:[bizName, ev.area].filter(Boolean).join(', '), desc:[ev.note, eventLink(ev.id)].filter(Boolean).join(' ') }; }
-function rowToPub(j){ return { id:j.id, title:j.title, date:j.date, start:j.start_hour, end:j.end_hour, allDay:!!j.all_day, area:j.area || '', item:j.item || '', note:j.note || '', url:j.url || '', by:j.business && j.business.id, pub:true, interested:{} }; }
+function rowToPub(j){ return { id:j.id, title:j.title, date:j.date, start:j.start_hour, end:j.end_hour, allDay:!!j.all_day, area:j.area || '', item:j.item || '', note:j.note || '', url:j.url || '', special:!!j.special, locked:!!j.locked, by:j.business && j.business.id, pub:true, interested:{} }; }
 
 // The separate Following calendar, under the main one.
 function renderFollowing(){
@@ -4402,6 +4470,7 @@ function openPubEvent(id){
     function draw(){
       var going = !!ev.interested[viewerId], fol = isFollowing(b.id) || (j.following && !mine);
       card.innerHTML = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([b.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
+        + (ev.special ? '<div style="margin-top:6px"><span class="spb">App-only special</span><span style="font-size:12px;color:var(--soft)">Just for people on Friend Calendar</span></div>' : '')
         + '<h4 style="margin:6px 0 2px">' + esc(ev.title) + '</h4>'
         + '<div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
         + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
@@ -4432,7 +4501,7 @@ function countBizOpenOnce(id){
   try { var k = 'fc_biz_opened_' + id; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) {}
   var sb = AS.auth.client(); if (sb) sb.rpc('fc_business_opened', { p_id:id }).then(function(){}, function(){});
 }
-function bizEvRow(e){ return '<div class="fc" data-bpe="' + esc(e.id) + '"><div class="t">' + esc(e.title) + '</div><div class="m">' + esc(longDate(e.date)) + ', ' + (e.all_day || e.start_hour == null ? 'all day' : shortRange(e.start_hour, e.end_hour)) + ' · ' + e.going + ' going' + (e.mine_going ? ' · you’re going ✓' : '') + '</div></div>'; }
+function bizEvRow(e){ return '<div class="fc" data-bpe="' + esc(e.id) + '"><div class="t">' + (e.special ? '<span class="spb">App special</span>' : '') + esc(e.title) + '</div><div class="m">' + esc(longDate(e.date)) + ', ' + (e.all_day || e.start_hour == null ? 'all day' : shortRange(e.start_hour, e.end_hour)) + ' · ' + e.going + ' going' + (e.mine_going ? ' · you’re going ✓' : '') + '</div></div>'; }
 // A business's own page: from its follow QR code or link, or by tapping its name.
 function openBizPage(id){
   var card = document.getElementById('sheet-card'), sb = AS.auth.client();
@@ -4448,6 +4517,7 @@ function openBizPage(id){
       card.innerHTML = '<div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
         + (mine ? '' : '<button class="btn' + (fol ? ' ok' : '') + '" id="bp-fol" style="width:100%;margin:4px 0 8px">' + (fol ? 'Following ✓' : 'Follow ' + esc(j.name)) + '</button>'
                + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (fol ? 'Their events show in your Following calendar (the switch at the top of the main screen).' : 'Follow to see their events in your Following calendar. They never see who follows.') + '</div>')
+        + (j.hours ? '<div class="sec">Opening hours</div><div style="font-size:14px">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>' : '')
         + '<div class="sec">Coming up</div><div class="fol" style="margin-top:4px">' + (j.events.length ? j.events.map(bizEvRow).join('') : '<div class="fe">Nothing posted yet.</div>') + '</div>'
         + '<div class="acts" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="bp-share">' + (mine ? 'Follow QR code and link' : 'Share / QR code') + '</button></div>'
         + '<button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>';
@@ -4479,7 +4549,9 @@ function renderBizTeaser(id){
     if (r.error || !j) { el.innerHTML = '<div class="ae" style="font-size:14px">That business isn’t on Friend Calendar right now — but you can still make an account below.</div>'; return; }
     el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
       + (j.events.length ? '<div style="font-weight:700;font-size:14px;margin:4px 0 2px">Coming up</div>' + j.events.slice(0, 5).map(function(e){ return '<div style="font-size:14px;margin-top:4px"><b>' + esc(e.title) + '</b> <span style="color:var(--soft)">' + esc(longDate(e.date)) + ', ' + (e.all_day || e.start_hour == null ? 'all day' : shortRange(e.start_hour, e.end_hour)) + '</span></div>'; }).join('') : '')
-      + '<div style="font-size:14px;margin-top:10px">Make a free account below to follow ' + esc(j.name) + ' and get their events in your calendar.</div></div>';
+      + (j.specials_hidden ? '<div style="font-size:14px;margin-top:8px"><span class="spb">App only</span>' + j.specials_hidden + ' special' + (j.specials_hidden === 1 ? '' : 's') + ' coming up, just for people on Friend Calendar.</div>' : '')
+      + (j.hours ? '<div style="font-size:13px;color:var(--soft);margin-top:8px">' + openHoursLines(j.hours).map(esc).join(' · ') + '</div>' : '')
+      + '<div style="font-size:14px;margin-top:10px">Make a free account below to follow ' + esc(j.name) + ' and get their events' + (j.specials_hidden ? ' and specials' : '') + ' in your calendar.</div></div>';
   });
 }
 function handleEventFromUrl(){
@@ -4495,6 +4567,12 @@ function renderEventTeaser(id){
     var j = r.data;
     if (r.error || !j) { el.innerHTML = '<div class="ae" style="font-size:14px">That event isn’t available anymore — but you can still make an account below.</div>'; return; }
     var b = j.business || {}, ev = rowToPub(j);
+    if (j.locked) {
+      el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
+        + '<div><span class="spb">App-only special</span></div><div style="font-weight:700;font-size:18px;margin-top:6px">' + esc(b.name) + ' has a special just for people on Friend Calendar.</div>'
+        + '<div style="font-size:14px;margin-top:10px">Make a free account below to see the deal and follow ' + esc(b.name) + '.</div></div>';
+      return;
+    }
     el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
       + '<div style="font-weight:700;font-size:18px">' + esc(ev.title) + '</div><div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
       + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
@@ -4519,10 +4597,12 @@ function openBizHome(){
     var evs = rows.map(function(r){ var e = eventFromRow(r, {}); e.pub = true; return e; }).sort(function(a, b){ return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
     PUB_EVENTS = PUB_EVENTS.filter(function(e){ return e.by !== viewerId; }).concat(evs);
     renderFollowing();
-    var up = evs.filter(function(e){ return e.date >= TODAY; }).reverse(), past = evs.filter(function(e){ return e.date < TODAY; });
+    var plain = evs.filter(function(e){ return !e.special; }), specials = evs.filter(function(e){ return e.special && e.date >= TODAY; }).reverse();
+    var up = plain.filter(function(e){ return e.date >= TODAY; }).reverse(), past = plain.filter(function(e){ return e.date < TODAY; });
+    var spLeft = Math.max(0, 14 - (st.specials_this_week || 0)), oh = openHoursLines(me.openHours);
     var sum = function(k){ return evs.reduce(function(a, e){ return a + ((by[e.id] || {})[k] || 0); }, 0); };
     var left = Math.max(0, 5 - (st.posted_this_week || 0));
-    function row(e){ var s = by[e.id] || {}; return '<div class="plan-card"><div class="t">' + esc(e.title) + '</div><div class="m">' + esc(evWhen(e)) + (e.area ? ' · ' + esc(townTitle(e.area)) : '') + '</div>'
+    function row(e){ var s = by[e.id] || {}; return '<div class="plan-card"><div class="t">' + (e.special ? '<span class="spb">App special</span>' : '') + esc(e.title) + '</div><div class="m">' + esc(evWhen(e)) + (e.area ? ' · ' + esc(townTitle(e.area)) : '') + '</div>'
       + '<div class="m">' + (s.opens || 0) + ' scans/links · ' + (s.going || 0) + ' going · ' + (s.plans || 0) + ' plans with friends</div>'
       + '<div class="acts"><button class="btn small" data-bq="' + esc(e.id) + '">QR poster</button><button class="btn small ghost" data-bo="' + esc(e.id) + '">Open</button><button class="btn small danger" data-bd="' + esc(e.id) + '">Delete</button></div></div>'; }
     card.innerHTML = '<div class="bizhead">' + bizLogo({ name:me.name, photo:me.photo }) + '<div><div class="nm">' + esc(me.name) + ' <span style="color:var(--good)">✓ Verified</span></div><div class="sub">' + esc(me.area || '') + '</div></div></div>'
@@ -4530,12 +4610,17 @@ function openBizHome(){
       + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 10px">Totals only. You never see who follows, who scanned or who’s going.</div>'
       + '<div style="font-size:13px;margin:-4px 0 10px">' + (st.page_opens || 0) + ' opens of your follow QR code or link</div>'
       + '<button class="btn ghost" id="bh-follow" style="width:100%;margin-bottom:6px">Follow QR code and link</button>'
+      + '<button class="btn ghost" id="bh-hours" style="width:100%;margin-bottom:2px">Opening hours</button><div style="font-size:12px;color:var(--soft);margin:2px 0 8px;text-align:center">' + (oh.length ? esc(oh.join(' · ')) : 'Not set yet') + '</div>'
       + '<button class="btn" id="bh-post" style="width:100%"' + (left ? '' : ' disabled') + '>Post an event</button><div style="font-size:12px;color:var(--soft);margin:4px 0 6px;text-align:center">' + left + ' of 5 posts left this week</div>'
+      + '<button class="btn" id="bh-special" style="width:100%"' + (spLeft ? '' : ' disabled') + '>Post a quiet-time special</button><div style="font-size:12px;color:var(--soft);margin:4px 0 6px;text-align:center">' + spLeft + ' of 14 specials left this week</div>'
       + '<div class="sec">Coming up</div>' + (up.length ? up.map(row).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing posted yet.</div>')
+      + '<div class="sec">Specials</div>' + (specials.length ? specials.map(row).join('') : '<div style="font-size:13px;color:var(--soft)">No specials coming up. Post one for a slow afternoon or a quiet weeknight.</div>')
       + (past.length ? '<div class="sec">Past</div>' + past.slice(0, 10).map(row).join('') : '')
       + '<button class="btn ghost" id="bh-x" style="width:100%;margin-top:12px">Close</button>';
     document.getElementById('bh-x').addEventListener('click', closeSheet);
     document.getElementById('bh-post').addEventListener('click', renderBizEventForm);
+    document.getElementById('bh-special').addEventListener('click', renderSpecialForm);
+    document.getElementById('bh-hours').addEventListener('click', renderOpenHours);
     document.getElementById('bh-follow').addEventListener('click', function(){ openFollowPoster(); });
     card.querySelectorAll('[data-bq]').forEach(function(b){ b.addEventListener('click', function(){ var e = evs.filter(function(x){ return x.id === b.dataset.bq; })[0]; openPoster(e, { name:me.name, photo:me.photo, town:me.area }, openBizHome); }); });
     card.querySelectorAll('[data-bo]').forEach(function(b){ b.addEventListener('click', function(){ openPubEvent(b.dataset.bo); }); });
@@ -4578,12 +4663,48 @@ function renderBizEventForm(){
   });
 }
 
+// A quiet-time special: an app-only deal for a slow window. Followers see it in their Following calendar
+// and in plan ideas; signed out, a link only says there's a special (the deal is for people with the app).
+function renderSpecialForm(){
+  var card = document.getElementById('sheet-card'), me = personById(viewerId) || {};
+  card.innerHTML = '<h4>Post a quiet-time special</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">A deal for a slow time, only for people with Friend Calendar. Your followers see it in their Following calendar, and it comes up first in plan ideas when friends are free then.</div>'
+    + '<div class="field"><label>The deal</label><input type="text" id="sp-title" maxlength="80" placeholder="e.g. 2-for-1 wings"/></div>'
+    + '<div class="field"><label>Details (optional)</label><input type="text" id="sp-note" maxlength="140" placeholder="e.g. Show it in the app when you order. Dine-in only."/></div>'
+    + '<div class="field"><label>Date</label><input type="date" id="sp-date" value="' + esc(TODAY) + '"/></div>'
+    + '<div class="row2"><div class="field"><label>From</label><select id="sp-start">' + timeOptions(14, HMIN, HMAX - 1) + '</select></div><div class="field"><label>To</label><select id="sp-end">' + timeOptions(17, HMIN + 1, HMAX) + '</select></div></div>'
+    + '<div class="field"><label>Repeat</label><select id="sp-rep"><option value="1">Just this day</option><option value="2">Same day and time, 2 weeks</option><option value="4">Same day and time, 4 weeks</option></select></div>'
+    + '<div class="field"><label>Kind of thing (so it matches people’s tastes)</label><select id="sp-item"><option value="">Not sure</option>' + CATALOG.filter(function(c){ return c[2] !== 'vibe'; }).map(function(c){ return '<option value="' + c[0] + '">' + esc(c[1]) + '</option>'; }).join('') + '</select></div>'
+    + '<div class="form-error" id="sp-err"></div>'
+    + '<button class="btn" id="sp-save" style="width:100%">Post special</button><button class="btn ghost" id="sp-back" style="width:100%;margin-top:6px">Back</button>';
+  document.getElementById('sp-back').addEventListener('click', openBizHome);
+  document.getElementById('sp-save').addEventListener('click', function(){
+    function v(id){ return document.getElementById(id).value; }
+    var err = document.getElementById('sp-err'), btn = this, title = v('sp-title').trim(), date = v('sp-date').trim(), st = Number(v('sp-start')), en = Number(v('sp-end')), rep = Number(v('sp-rep')) || 1;
+    if (!title) { err.textContent = 'What’s the deal?'; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { err.textContent = 'Pick a date.'; return; }
+    if (date < TODAY) { err.textContent = 'That date has already passed.'; return; }
+    if (en <= st) { err.textContent = 'The end has to be after the start.'; return; }
+    var evs = [];
+    for (var k = 0; k < rep; k++) evs.push({ id:newId('sp'), title:title, date:addDaysStr(date, 7 * k), start:st, end:en, allDay:false, area:me.area || '', item:v('sp-item'), note:v('sp-note').trim(), url:'', by:viewerId, pub:true, special:true, interested:{} });
+    btn.disabled = true; btn.textContent = 'Posting…';
+    AS.auth.client().from('friend_calendar_events').insert(evs.map(function(ev){
+      return { id:ev.id, by_user_id:viewerId, title:ev.title, date:ev.date, start_hour:st, end_hour:en, all_day:false, area:ev.area, item:ev.item, note:ev.note, url:'', visible_to:'all', public:true, special:true };
+    })).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Post special'; err.textContent = /special/i.test(r.error.message || '') && /column/i.test(r.error.message || '') ? 'Specials need a quick database update first (section 79).' : r.error.message; return; }
+      PUB_EVENTS = PUB_EVENTS.concat(evs);
+      showToast(rep > 1 ? 'Posted for ' + rep + ' weeks' : 'Special posted');
+      openBizHome();
+    });
+  });
+}
+
 // A poster image (PNG) with the event and its QR code, to print or post.
 // An event poster, or (ev.follow) a "follow us" poster for the business itself.
 function posterSpec(ev, b){
   var town = b.town ? (townTitle(b.town) === b.town ? b.town : String(b.town).split(',').slice(0, 2).join(',')) : '';
   return ev.follow
     ? { kicker:'Follow us on Friend Calendar', title:b.name || 'Us', s1:town, s2:'Our events, right in your calendar', link:bizLink(b.id), cta:'Scan to follow us and see what’s on' }
+    : ev.special ? { kicker:b.name || '', title:'App-only special', s1:evWhen(ev), s2:'Only for people on Friend Calendar', link:eventLink(ev.id), cta:'Scan to see the deal in the app' }
     : { kicker:b.name || '', title:ev.title, s1:evWhen(ev), s2:ev.area ? (townTitle(ev.area) === ev.area ? ev.area : ev.area.split(',').slice(0, 2).join(',')) : '', link:eventLink(ev.id), cta:'Scan to save it, follow us, and bring friends' };
 }
 function posterCanvas(ev, b){
@@ -4621,13 +4742,14 @@ function openPoster(ev, b, back){
   var card = document.getElementById('sheet-card');
   openSheet();
   card.innerHTML = (ev.follow ? '<h4>Follow QR code and link</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Put it by the door, on the menu, or post it online. Anyone who scans it sees your page and upcoming events and can follow you — they can make a free account right there.</div>'
+      : ev.special ? '<h4>Special poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">The poster says there’s an app-only special but not what it is. People who scan it see the deal once they’re signed in to Friend Calendar.</div>'
       : '<h4>QR poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Print it, put it on the tables, or post it online. Anyone who scans it can see the event, follow ' + esc(b.name || 'you') + ' and invite friends — with or without an account.</div>')
     + '<div class="biz-linkrow" style="font-size:13px;margin:2px 0 6px;overflow-wrap:anywhere"><b>Link:</b> ' + esc(posterSpec(ev, b).link) + '</div>'
     + '<div id="po-wrap" style="text-align:center;color:var(--soft);font-size:13px">Making it…</div>'
     + '<div class="acts" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="po-share">Share or save</button><button class="btn ghost" id="po-dl">Download image</button><button class="btn ghost" id="po-copy">Copy link</button></div>'
     + '<button class="btn ghost" id="po-back" style="width:100%;margin-top:10px">Back</button>';
   document.getElementById('po-back').addEventListener('click', function(){ if (back) back(); else closeSheet(); });
-  var link = posterSpec(ev, b).link, blob = null, name = String(ev.follow ? 'follow ' + (b.name || '') : ev.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) + '-qr.png';
+  var link = posterSpec(ev, b).link, blob = null, name = String(ev.follow ? 'follow ' + (b.name || '') : ev.special ? 'special ' + (b.name || '') : ev.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) + '-qr.png';
   (document.fonts && document.fonts.load ? Promise.all([document.fonts.load('76px "Young Serif"'), document.fonts.load('700 40px Karla')]).catch(function(){}) : Promise.resolve()).then(function(){
     if (typeof QRCode === 'undefined') { document.getElementById('po-wrap').textContent = 'The QR maker didn’t load — check the connection and try again.'; return; }
     var c = posterCanvas(ev, b);
@@ -4639,7 +4761,7 @@ function openPoster(ev, b, back){
   document.getElementById('po-share').addEventListener('click', function(){
     if (!blob) return;
     var file = new File([blob], name, { type:'image/png' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file], title:ev.follow ? b.name : ev.title, text:(ev.follow ? 'Follow ' + b.name + ' on Friend Calendar' : ev.title) + ' — ' + link }).catch(function(){});
+    if (navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file], title:posterSpec(ev, b).title, text:(ev.follow ? 'Follow ' + b.name + ' on Friend Calendar' : ev.special ? 'App-only special at ' + b.name : ev.title) + ' — ' + link }).catch(function(){});
     else download();
   });
   document.getElementById('po-copy').addEventListener('click', function(){
@@ -7758,6 +7880,7 @@ function loadPeopleAndGroups(){
             p.timezone = row.timezone || null;
             // Only ever your OWN legacy copy; a friend's wake/bed settings and trips are not yours to read.
             if (row.user_id === viewerId) {
+              p.openHours = row.open_hours || null;
               if ('rhythm' in row) { p._rhythmKnown = true; if (row.rhythm && Array.isArray(row.rhythm.days)) p.rhythm = row.rhythm; }
               if ('trips' in row) { p._tripsKnown = true; p.trips = cleanTrips(row.trips); }
             }
@@ -8059,7 +8182,7 @@ function loadEvents(sb, myId){
 function eventFromRow(row, interested){
   return { id:row.id, title:row.title, date:row.date, start:row.start_hour, end:row.end_hour,
     allDay:!!row.all_day, area:row.area || '', item:row.item || '', note:row.note || '',
-    url:row.url || '', by:row.by_user_id, visibleTo: row.visible_to == null ? 'all' : row.visible_to,
+    url:row.url || '', special:!!row.special, by:row.by_user_id, visibleTo: row.visible_to == null ? 'all' : row.visible_to,
     interested:interested, createdAt:row.created_at };
 }
 function syncEventCreate(ev){
