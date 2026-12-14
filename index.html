@@ -397,12 +397,17 @@
   .best.none{border-left-color:var(--rule);color:var(--soft)}
   .lane{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px}
   .lanearea{width:96px;flex-shrink:0;font-size:11px;color:var(--soft);line-height:1.2}
+  .lanearea .lt{display:block;font-size:12.5px;font-weight:700;color:var(--ink);margin-bottom:1px}
+  .lanearea .lt i{font-style:normal;font-weight:500;color:var(--soft);font-size:11px}
   .lane .nm{width:68px;flex-shrink:0;display:flex;align-items:center;gap:5px;overflow:hidden;white-space:nowrap}
-  .track{position:relative;flex:1;height:10px;background:var(--bubble);border-radius:5px}
+  .track{position:relative;flex:1;height:12px;background:var(--bubble);border-radius:6px;
+    background-image:repeating-linear-gradient(to right, transparent 0, transparent calc(100% / 6 - 1px), var(--rule) calc(100% / 6 - 1px), var(--rule) calc(100% / 6))}
   .bar{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--c)}
   .bar.open{background:repeating-linear-gradient(135deg,var(--c) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1.5px var(--c)}
   .bar.bestband{background:transparent;border:2px solid var(--larch);opacity:1;top:-3px;bottom:-3px;border-radius:7px}
-  .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--soft);margin:0 104px 6px 76px}
+  .scale{position:relative;height:14px;font-size:11px;color:var(--soft);margin:0 104px 6px 76px}
+  .scale span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+  .scale span.mn{font-size:9.5px;opacity:.75}
   .sec{margin:18px 0 6px;font:400 16px var(--serif);color:var(--ink)}
   .blockrow{display:flex;align-items:center;justify-content:space-between;font-size:14px;padding:5px 0;border-bottom:1px solid var(--rule)}
 
@@ -555,6 +560,10 @@ function addDaysStr(s, n){ var d = parseDate(s); d.setDate(d.getDate() + n); ret
 function wdMon0(s){ return (parseDate(s).getDay() + 6) % 7; }   // Monday = 0
 function hourLabel(h){ if (h === 24 || h === 0) return '12am'; if (h === 12) return '12pm'; return h < 12 ? h + 'am' : (h-12) + 'pm'; }
 function fmtRange(s, e){ return hourLabel(s) + '–' + hourLabel(e); }
+function shortRange(s, e){
+  var a = hourLabel(s), b = hourLabel(e), sa = a.slice(-2), sb = b.slice(-2);
+  return (sa === sb && s % 24 !== 0 && s < e && !(s < 12 && e >= 12) ? a.slice(0, -2) : a) + '–' + b;
+}
 function longDate(s){ var d = parseDate(s); return WEEKDAYS[wdMon0(s)] + ', ' + MONTHS[d.getMonth()].slice(0,3) + ' ' + d.getDate(); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function showToast(msg){
@@ -605,7 +614,7 @@ var TODAY = dstrFromDate(new Date());
 function tzOf(personId){
   var p = personById(personId);
   // No saved zone (they haven't opened the app since zones started saving)? Their town tells us.
-  return (p && p.timezone) || (p && personId !== viewerId && p.area && areaTz(p.area)) || myTimezoneGuess();
+  return (p && p.timezone) || (p && personId !== viewerId && p.area && areaTzOrGuess(p.area)) || myTimezoneGuess();
 }
 // tzOf()'s fallback is YOUR OWN device zone, which is a reasonable
 // default for yourself but actively misleading for someone else --
@@ -617,7 +626,7 @@ function tzOf(personId){
 function hasKnownTz(personId){
   if (personId === viewerId) return true;
   var p = personById(personId);
-  return !!(p && (p.timezone || (p.area && areaTz(p.area))));
+  return !!(p && (p.timezone || (p.area && areaTzOrGuess(p.area))));
 }
 var _tzGuess = null;
 function myTimezoneGuess(){
@@ -907,6 +916,14 @@ function areaTz(label){
   if (!_tzAsked[k]) { _tzAsked[k] = 1; _tzQueue.push(label); setTimeout(pumpAreaTz, 0); }
   return null;
 }
+function areaTzOrGuess(label){ return areaTz(label) || regionTzGuess(label); }
+// "Ottawa, ON" -> Ontario's zone, used only until the exact zone for that town comes back.
+var _abbrRegion = null;
+function regionTzGuess(label){
+  if (!_abbrRegion) { _abbrRegion = {}; Object.keys(REGION_ABBR).forEach(function(r){ _abbrRegion[REGION_ABBR[r].toLowerCase()] = r; }); }
+  var parts = String(label || '').split('·')[0].split(','), last = (parts.length > 1 ? parts[parts.length - 1] : '').trim().toLowerCase();
+  return REGION_TZ[_abbrRegion[last] || last] || null;
+}
 function pumpAreaTz(){   // one at a time, politely spaced
   if (_tzBusy || !_tzQueue.length) return;
   _tzBusy = true;
@@ -918,6 +935,7 @@ function areaTzArrived(){
   if (!_dataReady) { setTimeout(areaTzArrived, 1500); return; }   // never publish before your own times have loaded
   _orderCache.sig = '';
   renderAll();
+  renderDaySheetIfOpen();
   schedulePublish();
 }
 
@@ -1908,21 +1926,25 @@ function renderDaySheet(){
 
   // --- everyone's free time as lanes ---
   var span = HMAX - HMIN;
-  html += '<div class="scale"><span>6am</span><span>12pm</span><span>6pm</span><span>12am</span></div>';
+  html += '<div class="scale">' + [6, 9, 12, 15, 18, 21, 24].map(function(h){
+      var major = h % 6 === 0, lab = major ? hourLabel(h) : String(h > 12 ? h - 12 : h);
+      return '<span class="' + (major ? '' : 'mn') + '" style="left:' + ((h - HMIN) / span * 100) + '%">' + lab + '</span>';
+    }).join('') + '</div>';
   if (an.best.size >= 2) {
     html += '<div class="lane"><div class="nm"><b>Best</b></div><div class="track"><div class="bar bestband" style="left:'
-      + ((an.best.start - HMIN) / span * 100) + '%;width:' + ((an.best.end - an.best.start) / span * 100) + '%"></div></div><div class="lanearea"></div></div>';
+      + ((an.best.start - HMIN) / span * 100) + '%;width:' + ((an.best.end - an.best.start) / span * 100) + '%"></div></div><div class="lanearea"><span class="lt">' + shortRange(an.best.start, an.best.end) + '</span></div></div>';
   }
   // People with nothing shared that day collapse into one line instead of a row of empty bars each.
   var quiet = ids.filter(function(id){ return id !== viewerId && !segmentsFor(id, date).length; });
   if (ids.length - quiet.length < 1) quiet = [];
   ids.filter(function(id){ return quiet.indexOf(id) === -1; }).forEach(function(id){
-    var p = personById(id);
+    var p = personById(id), segs = segmentsFor(id, date);
+    var times = segs.map(function(g){ return '<span style="white-space:nowrap">' + shortRange(g.s, g.e) + (g.lvl === 1 ? ' <i>open</i>' : '') + '</span>'; }).join(', ');
     html += '<div class="lane"><div class="nm">' + avatarHtml(p, 16, { me: id === viewerId }) + ' ' + esc(p.name) + '</div><div class="track">'
-      + segmentsFor(id, date).map(function(g){
+      + segs.map(function(g){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
-      + '</div><div class="lanearea">' + esc(placeLabelFor(id, date))
+      + '</div><div class="lanearea">' + (times ? '<span class="lt">' + times + '</span>' : '') + esc(placeLabelFor(id, date))
       + (id !== viewerId && hasKnownTz(id) && hoursAhead(tzOf(id), date, 12) ? ' · ' + aheadText(hoursAhead(tzOf(id), date, 12)) : '')
       + (hasKnownTz(id) ? '' : ' <span style="color:var(--busy)" title="They haven’t opened the app since time zones started saving, so this is showing as your own zone and may be off.">⚠ time zone unknown</span>') + '</div></div>';
   });
