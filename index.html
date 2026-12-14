@@ -258,6 +258,24 @@
   #biz-card .bz b{display:block;font-size:15px}
   #biz-card .bz .btn{display:block}
   #following{padding:6px 18px}
+  #caltog{padding:10px 18px 0}#caltog .viewtog{display:flex}#caltog .viewtog button{flex:1;padding:9px 12px;font-size:14px}
+  #caltog .viewtog button.fk.on{background:#1f2a2e;color:#e2862a}
+  body.fmode #filters .chip.group.on{background:#e2862a;color:#1f2a2e}
+  body.fmode #calwrap{background:#1f2a2e;color:#eef3ef;border-radius:18px;margin:8px 12px 0;padding:14px 12px 10px}
+  body.fmode #calwrap .btn.ghost{color:#eef3ef;box-shadow:inset 0 0 0 1.5px #4a585d}
+  body.fmode #calwrap #today-btn{background:#e2862a;color:#1f2a2e}
+  body.fmode #viewtog, body.fmode #setup-card, body.fmode #group-prompt{display:none}
+  body.fmode #calgrid{border-color:#3d4b50}
+  body.fmode .day{border-color:#3d4b50;min-height:74px}
+  body.fmode .day:hover{background:#263236}
+  body.fmode .day.other{background:#263236}
+  body.fmode .day.today{box-shadow:inset 0 0 0 2px #e2862a}
+  body.fmode .day.today .dn{background:#e2862a;color:#1f2a2e}
+  body.fmode #dowrow div, body.fmode #legend{color:#b9c6c1}
+  .day .fev{font-size:10px;font-weight:700;line-height:1.25;background:#e2862a;color:#1f2a2e;border-radius:5px;padding:1px 4px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .day .fev.go{background:#4f7a5b;color:#fff}
+  .day .fmore{font-size:10px;color:#b9c6c1;margin-top:2px}
+  #fol-list .fol{margin-top:0}
   .fol{background:#1f2a2e;color:#eef3ef;border-radius:18px;padding:14px 14px 12px;margin-top:10px}
   .fol .fh{display:flex;align-items:baseline;gap:8px}.fol .fh b{font:400 20px var(--serif)}.fol .fh span{margin-left:auto;font-size:12px;color:#b9c6c1}
   .fol .fe{font-size:13px;color:#b9c6c1;margin-top:6px;line-height:1.45}
@@ -519,6 +537,7 @@
   </div>
 </div>
 
+<div id="caltog"></div>
 <div id="filters"></div>
 <div id="setup-card"></div>
 <div id="trip-card"></div>
@@ -1606,6 +1625,7 @@ function dayAnalysis(date, ids, viewer){
 
 function renderFilters(){
   var el = document.getElementById('filters');
+  if (followMode()) return renderFollowFilters(el);
   var activeGroup = activeGroupId ? GROUPS.filter(function(g){ return g.id === activeGroupId; })[0] : null;
   if (!activeGroup) activeGroupId = null;   // the active group got deleted/renamed away from under us -- fall back to Everyone
   var html = '<button class="chip group' + (activeGroupId ? '' : ' on') + '" data-all="1">Everyone</button>';
@@ -1710,7 +1730,17 @@ function allKnownAreas(){
   });
   return out.sort();
 }
+var LEGEND_FRIENDS = null;
 function renderCalendar(){
+  var lg = document.getElementById('legend');
+  if (LEGEND_FRIENDS === null) LEGEND_FRIENDS = lg.innerHTML;
+  if (followMode()) {
+    viewMode = 'month';
+    ['dowrow', 'calgrid'].forEach(function(id){ document.getElementById(id).style.display = ''; });
+    document.getElementById('weekwrap').style.display = 'none';
+    return renderFollowCalendar();
+  }
+  if (lg.innerHTML !== LEGEND_FRIENDS) lg.innerHTML = LEGEND_FRIENDS;
   var week = viewMode === 'week';
   document.getElementById('dowrow').style.display = week ? 'none' : '';
   document.getElementById('calgrid').style.display = week ? 'none' : '';
@@ -4108,6 +4138,80 @@ function openBizAccount(){
  * poster; anyone can open it, even signed out (fc_public_event). People follow the business (friend_calendar_follows)
  * and see its events in the separate Following calendar under the main one. The business sees totals only. */
 var PUB_EVENTS = [], FOLLOWING = [], _fPlace = 'all';
+// Main calendar shows either friends & groups, or the places you follow. Remembered on this device.
+var CAL_KIND = (function(){ try { return localStorage.getItem('fc_cal_kind') === 'following' ? 'following' : 'friends'; } catch (e) { return 'friends'; } })();
+function followMode(){ return CAL_KIND === 'following' && !!viewerId && !isBizAccount(); }
+function setCalKind(k){
+  CAL_KIND = k; try { localStorage.setItem('fc_cal_kind', k); } catch (e) {}
+  if (k === 'following' && viewMode === 'week') viewMode = 'month';
+  renderAll();
+}
+function renderCalToggle(){
+  var el = document.getElementById('caltog'); if (!el) return;
+  var fm = followMode();
+  document.body.classList.toggle('fmode', fm);
+  if (!viewerId || !_dataReady || isBizAccount()) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div class="viewtog"><button data-ck="friends" class="' + (fm ? '' : 'on') + '">Friends &amp; groups</button><button data-ck="following" class="fk' + (fm ? ' on' : '') + '">Following' + (FOLLOWING.length ? ' (' + FOLLOWING.length + ')' : '') + '</button></div>';
+  el.querySelectorAll('[data-ck]').forEach(function(b){ b.addEventListener('click', function(){ if (b.dataset.ck !== CAL_KIND) setCalKind(b.dataset.ck); }); });
+}
+function followedEvents(){
+  var ids = FOLLOWING.map(function(f){ return f.id; });
+  return PUB_EVENTS.filter(function(e){ return ids.indexOf(e.by) !== -1 && (_fPlace === 'all' || e.by === _fPlace); })
+    .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); });
+}
+function placeName(id){ var f = FOLLOWING.filter(function(x){ return x.id === id; })[0]; return f ? f.name : ''; }
+// The group chips' row, in Following mode: one chip per place.
+function renderFollowFilters(el){
+  if (_fPlace !== 'all' && !isFollowing(_fPlace)) _fPlace = 'all';
+  el.innerHTML = FOLLOWING.length
+    ? '<button class="chip group' + (_fPlace === 'all' ? ' on' : '') + '" data-fp="all">All places</button>' + FOLLOWING.map(function(f){ return '<button class="chip group' + (_fPlace === f.id ? ' on' : '') + '" data-fp="' + esc(f.id) + '">' + esc(f.name) + '</button>'; }).join('')
+    : '<span class="lbl">You don’t follow anywhere yet. Scan the QR code on a bar, café, gym or club’s poster to follow it.</span>';
+  el.querySelectorAll('[data-fp]').forEach(function(b){ b.addEventListener('click', function(){ _fPlace = b.dataset.fp; renderAll(); }); });
+}
+// Month grid in Following mode: each day shows the followed places' events.
+function renderFollowCalendar(){
+  document.getElementById('monthlabel').textContent = MONTHS[viewMonth] + ' ' + viewYear;
+  var first = dstrFromDate(new Date(viewYear, viewMonth, 1)), start = addDaysStr(first, -wdMon0(first));
+  var byDate = {}; followedEvents().forEach(function(e){ (byDate[e.date] = byDate[e.date] || []).push(e); });
+  Object.keys(byDate).forEach(function(k){ byDate[k].sort(function(a, b){ return (b.interested[viewerId] ? 1 : 0) - (a.interested[viewerId] ? 1 : 0); }); });
+  var html = '';
+  for (var i = 0; i < 42; i++) {
+    var date = addDaysStr(start, i), d = parseDate(date), evs = byDate[date] || [];
+    var cls = 'day' + (d.getMonth() !== viewMonth ? ' other' : '') + (date === TODAY ? ' today' : '');
+    html += '<div class="' + cls + '" data-date="' + date + '"><div class="dn">' + d.getDate() + '</div>'
+      + evs.slice(0, 2).map(function(e){ return '<div class="fev' + (e.interested[viewerId] ? ' go' : '') + '">' + esc(e.title) + '</div>'; }).join('')
+      + (evs.length > 2 ? '<div class="fmore">+' + (evs.length - 2) + ' more</div>' : '') + '</div>';
+  }
+  var grid = document.getElementById('calgrid');
+  grid.innerHTML = html;
+  grid.querySelectorAll('.day').forEach(function(c){ c.addEventListener('click', function(){ openFollowDay(c.dataset.date); }); });
+  document.getElementById('legend').textContent = 'Events from the places you follow. Green means you’re going. Tap a day to see its events, say you’re going or invite friends.';
+}
+function followCardHtml(ev, withDate){
+  var going = !!ev.interested[viewerId];
+  return '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + esc(ev.title) + '</div>'
+    + '<div class="m">' + esc(placeName(ev.by)) + ' · ' + (withDate ? esc(longDate(ev.date)) + ', ' : '') + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
+    + '<div class="acts"><button data-fgo="' + esc(ev.id) + '" class="' + (going ? 'on' : '') + '">' + (going ? 'Going ✓' : 'I’m going') + '</button><button data-finv="' + esc(ev.id) + '">Invite friends</button></div></div>';
+}
+function bindFollowCards(root, redraw){
+  root.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(e){ if (e.target.closest('button')) return; openPubEvent(c.dataset.fopen); }); });
+  root.querySelectorAll('[data-fgo]').forEach(function(b){ b.addEventListener('click', function(){ togglePubGoing(b.dataset.fgo); renderFollowCalendarIfOn(); renderFollowing(); if (redraw) redraw(); }); });
+  root.querySelectorAll('[data-finv]').forEach(function(b){ b.addEventListener('click', function(){ var ev = PUB_EVENTS.filter(function(x){ return x.id === b.dataset.finv; })[0]; if (ev) { invitePubEvent(ev, placeName(ev.by)); openSheet(); } }); });
+}
+function renderFollowCalendarIfOn(){ if (followMode() && viewMode !== 'week') renderFollowCalendar(); }
+function openFollowDay(date){
+  var card = document.getElementById('sheet-card');
+  function draw(){
+    var evs = followedEvents().filter(function(e){ return e.date === date; });
+    card.innerHTML = '<h4>' + esc(longDate(date)) + '</h4>'
+      + (evs.length ? '<div class="fol" style="margin-top:4px">' + evs.map(function(e){ return followCardHtml(e, false); }).join('') + '</div>'
+                    : '<div style="font-size:14px;color:var(--soft)">Nothing on from the places you follow' + (_fPlace === 'all' ? '' : ' (just ' + esc(placeName(_fPlace)) + ' is showing)') + '.</div>')
+      + '<button class="btn ghost" id="fd-x" style="width:100%;margin-top:12px">Close</button>';
+    bindFollowCards(card, draw);
+    document.getElementById('fd-x').addEventListener('click', closeSheet);
+  }
+  draw(); openSheet();
+}
 function loadFollowing(sb){
   return sb.rpc('fc_following').then(function(r){ if (!r.error) FOLLOWING = r.data || []; }, function(){});
 }
@@ -4129,34 +4233,19 @@ function renderFollowing(){
   var el = document.getElementById('following'); if (!el) return;
   if (!viewerId || !_dataReady) { el.innerHTML = ''; return; }
   if (isBizAccount()) return renderFollowers(el);
+  if (!followMode()) { el.innerHTML = ''; return; }
   if (!FOLLOWING.length) {
     el.innerHTML = '<div class="fol"><div class="fh"><b>Following</b></div><div class="fe">Follow a bar, café, gym or club and its events show up here, apart from your friends’ calendar. Scan the QR code on one of its posters to start.</div></div>';
     return;
   }
-  if (_fPlace !== 'all' && !isFollowing(_fPlace)) _fPlace = 'all';
-  var ids = FOLLOWING.map(function(f){ return f.id; }), until = addDaysStr(TODAY, 60);
-  var list = PUB_EVENTS.filter(function(e){ return ids.indexOf(e.by) !== -1 && e.date >= TODAY && e.date <= until && (_fPlace === 'all' || e.by === _fPlace); })
-    .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); });
-  var nameOf = {}; FOLLOWING.forEach(function(f){ nameOf[f.id] = f.name; });
-  var html = '<div class="fol"><div class="fh"><b>Following</b><span>' + FOLLOWING.length + ' place' + (FOLLOWING.length === 1 ? '' : 's') + '</span></div>'
-    + '<div class="chips"><button data-fp="all" class="' + (_fPlace === 'all' ? 'on' : '') + '">All</button>' + FOLLOWING.map(function(f){ return '<button data-fp="' + esc(f.id) + '" class="' + (_fPlace === f.id ? 'on' : '') + '">' + esc(f.name) + '</button>'; }).join('') + '</div>';
-  var last = '';
-  html += list.length ? list.map(function(ev){
-    var head = ev.date !== last ? '<div class="fd">' + esc(longDate(ev.date)) + '</div>' : ''; last = ev.date;
-    var going = !!ev.interested[viewerId];
-    return head + '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + esc(ev.title) + '</div>'
-      + '<div class="m">' + esc(nameOf[ev.by] || '') + ' · ' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
-      + '<div class="acts"><button data-fgo="' + esc(ev.id) + '" class="' + (going ? 'on' : '') + '">' + (going ? 'Going ✓' : 'I’m going') + '</button><button data-finv="' + esc(ev.id) + '">Invite friends</button></div></div>';
-  }).join('') : '<div class="fe">Nothing coming up' + (_fPlace === 'all' ? '' : ' from ' + esc(nameOf[_fPlace])) + ' in the next two months.</div>';
-  if (_fPlace !== 'all') html += '<button class="unf" data-funf="' + esc(_fPlace) + '">Unfollow ' + esc(nameOf[_fPlace]) + '</button>';
-  el.innerHTML = html + '</div>';
-  el.querySelectorAll('[data-fp]').forEach(function(b){ b.addEventListener('click', function(){ _fPlace = b.dataset.fp; renderFollowing(); }); });
-  el.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(e){ if (e.target.closest('button')) return; openPubEvent(c.dataset.fopen); }); });
-  el.querySelectorAll('[data-fgo]').forEach(function(b){ b.addEventListener('click', function(){ togglePubGoing(b.dataset.fgo); renderFollowing(); }); });
-  el.querySelectorAll('[data-finv]').forEach(function(b){ b.addEventListener('click', function(){ var ev = PUB_EVENTS.filter(function(x){ return x.id === b.dataset.finv; })[0]; if (ev) { invitePubEvent(ev, nameOf[ev.by]); openSheet(); } }); });
+  var up = followedEvents().filter(function(e){ return e.date >= TODAY && e.date <= addDaysStr(TODAY, 60); });
+  el.innerHTML = '<div class="fol"><div class="fh"><b>Coming up</b><span>' + (_fPlace === 'all' ? 'all places' : esc(placeName(_fPlace))) + '</span></div>'
+    + (up.length ? up.map(function(e){ return followCardHtml(e, true); }).join('') : '<div class="fe">Nothing coming up in the next two months.</div>')
+    + (_fPlace !== 'all' ? '<button class="unf" data-funf="' + esc(_fPlace) + '">Unfollow ' + esc(placeName(_fPlace)) + '</button>' : '') + '</div>';
+  bindFollowCards(el);
   el.querySelectorAll('[data-funf]').forEach(function(b){ b.addEventListener('click', function(){
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to unfollow'; return; }
-    setFollow(b.dataset.funf, false).then(function(){ _fPlace = 'all'; renderFollowing(); });
+    setFollow(b.dataset.funf, false).then(function(){ _fPlace = 'all'; renderAll(); });
   }); });
 }
 function togglePubGoing(id, known){
@@ -4176,7 +4265,7 @@ function setFollow(bid, on, card){
     if (r.error && !/duplicate/i.test(r.error.message)) { showToast('Couldn’t ' + (on ? 'follow' : 'unfollow') + ': ' + r.error.message); return false; }
     if (on && card && !isFollowing(bid)) FOLLOWING.push(card);
     if (!on) FOLLOWING = FOLLOWING.filter(function(f){ return f.id !== bid; });
-    renderFollowing();
+    renderAll();
     return true;
   });
 }
@@ -4252,9 +4341,9 @@ function openPubEvent(id){
       document.getElementById('pe-x').addEventListener('click', closeSheet);
       document.getElementById('pe-qr').addEventListener('click', function(){ openPoster(ev, b, function(){ openPubEvent(id); }); });
       if (mine) { document.getElementById('pe-home').addEventListener('click', openBizHome); return; }
-      document.getElementById('pe-go').addEventListener('click', function(){ var on = togglePubGoing(id, ev); j.going += on ? 1 : -1; draw(); renderFollowing(); });
+      document.getElementById('pe-go').addEventListener('click', function(){ var on = togglePubGoing(id, ev); j.going += on ? 1 : -1; draw(); renderFollowing(); renderFollowCalendarIfOn(); });
       document.getElementById('pe-inv').addEventListener('click', function(){ invitePubEvent(ev, b.name); });
-      document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — see your Following calendar' : 'Unfollowed'); } }); });
+      document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — tap “Following” at the top to see its events' : 'Unfollowed'); } }); });
       document.getElementById('pe-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
     }
     draw();
@@ -7372,6 +7461,7 @@ function renderPlaydates(){
 // who's counted -- so a change to either can't leave the filter chips,
 // the month grid, and the plans list disagreeing about the same state.
 function renderAll(){
+  renderCalToggle();
   renderFilters();
   renderCalendar();
   renderPlans();
