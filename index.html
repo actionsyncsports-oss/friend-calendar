@@ -7054,7 +7054,9 @@ function renderProfile(){
   renderProfileInner();
   var card = document.getElementById('sheet-card'), h = card.querySelector('h4'), me = personById(viewerId);
   if (!h || !me) return;
-  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me) + bizRowHtml());
+  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me));
+  // Account type sits at the very bottom, under Done.
+  card.insertAdjacentHTML('beforeend', bizRowHtml());
   bindPhotoRow(card, renderProfile);
   bindNameRow(card, me);
   var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
@@ -7067,7 +7069,7 @@ function bizRowHtml(){
   else if (st === 'more_info') { line = '<b>Business account: the admin needs more info</b>'; btn = 'Update and resend'; }
   else if (st === 'rejected') { line = '<b>Business account: not approved</b>'; btn = 'Apply again'; }
   else { line = '<b>Account type: Personal</b><br>Run a bar, café, gym, shop or club? Change this to a business account to post events, get QR posters and have followers. <b>An admin has to approve it first</b> &mdash; until then everything works as it does now.'; btn = 'Change to a business account'; }
-  return '<div style="border:1.5px solid var(--rule);border-radius:12px;padding:10px 12px;margin:4px 0 12px;font-size:13px;line-height:1.45">' + line
+  return '<div style="border:1.5px solid var(--rule);border-radius:12px;padding:10px 12px;margin:18px 0 4px;font-size:13px;line-height:1.45">' + line
     + '<button class="btn small" id="pf-biz" style="display:block;margin-top:8px">' + btn + '</button></div>';
 }
 // Shown above every profile sub-tab (not just "My area"), so there's
