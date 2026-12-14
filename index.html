@@ -130,6 +130,11 @@
   .nearby input{width:150px;padding:2px 2px;border:none;border-bottom:1.5px solid var(--ink);background:transparent;font:700 13px var(--sans);color:var(--ink);border-radius:0}
   .nearby a, .evrow a{color:var(--accent)}
   .spot{margin-top:5px}
+  .fsug{margin-top:12px;padding:10px 12px;border-radius:12px;background:#1f2a2e;color:#eef3ef;font-size:13px}
+  .fsug > b{font-size:14px;color:#e2862a}
+  .fsug .spot{border-top:1px solid #3d4b50;padding-top:8px;margin-top:8px}.fsug .spot:first-of-type{border-top:none;margin-top:4px;padding-top:0}
+  .fsug .soft{color:#b9c6c1}
+  .fsug button{margin-top:6px;border:1.5px solid #e2862a;background:#e2862a;color:#1f2a2e;border-radius:999px;padding:5px 12px;font:700 12px var(--sans);cursor:pointer}
   .spot .sn{font-weight:700}
   .osm select{padding:3px 2px;border:none;border-bottom:1.5px solid var(--ink);background:transparent;font:700 13px var(--sans);color:var(--ink);border-radius:0}
   .osmitem{margin:3px 0 3px 0;font-size:13px}
@@ -4218,9 +4223,58 @@ function openFollowDay(date){
   }
   draw(); openSheet();
 }
+var FOLLOW_OFFERS = [];   // [{ id, name, town, business_type, offers:[keys] }] for places you follow
 function loadFollowing(sb){
-  return sb.rpc('fc_following').then(function(r){ if (!r.error) FOLLOWING = r.data || []; }, function(){});
+  return Promise.all([
+    sb.rpc('fc_following').then(function(r){ if (!r.error) FOLLOWING = r.data || []; }, function(){}),
+    sb.rpc('fc_followed_offers').then(function(r){ if (!r.error) FOLLOW_OFFERS = r.data || []; }, function(){})   // until SQL 77 runs: none, no suggestions
+  ]);
 }
+// Places you follow that offer things the whole group likes, near where you'd meet; an event of theirs in
+// the window you're all free comes first. Your follows stay yours: only places YOU follow are suggested.
+function followedSuggestions(t, ids){
+  if (!FOLLOW_OFFERS.length || !openDate || ids.length < 2) return [];
+  var liked = t.group.filter(function(k){ return catItem(k)[2] !== 'vibe'; });
+  if (!liked.length) return [];
+  var top = t.top.map(function(r){ return r.key; });
+  var b = dayAnalysis(openDate, ids).best, s = b.start == null ? HMIN : b.start, e = b.end == null ? HMAX : b.end;
+  var town = townOf((openDate && b.area) || currentArea());
+  return FOLLOW_OFFERS.map(function(f){
+    if (town && f.town && townOf(f.town) !== town) return null;   // somewhere else
+    var offers = f.offers || [], match = liked.filter(function(k){ return offers.indexOf(k) !== -1; });
+    var evs = PUB_EVENTS.filter(function(ev){
+      return ev.by === f.id && ev.date === openDate && (ev.allDay || ev.start == null || (ev.start < e && ev.end > s))
+        && (match.length || (ev.item && liked.indexOf(ev.item) !== -1));
+    });
+    if (!match.length && !evs.length) return null;
+    var tops = match.filter(function(k){ return top.indexOf(k) !== -1; }).length;
+    return { f:f, match:match, evs:evs, start:s, end:e, score:evs.length * 10 + tops * 3 + match.length * 2 };
+  }).filter(Boolean).sort(function(a, b){ return b.score - a.score; }).slice(0, 3);
+}
+function followedSuggestHtml(t, ids){
+  var list = followedSuggestions(t, ids); if (!list.length) return '';
+  _fsugCtx = { ids:ids.slice(), list:list };
+  return '<div class="fsug"><b>From places you follow</b>' + list.map(function(x, i){
+    var ev = x.evs[0];
+    return '<div class="spot"><span class="sn">' + esc(x.f.name) + '</span>' + (x.f.town ? ' <span class="soft">· ' + esc(townTitle(x.f.town)) + '</span>' : '')
+      + (ev ? '<div>On this day: <span style="font-weight:700">' + esc(ev.title) + '</span>, ' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + '</div>' : '')
+      + (x.match.length ? '<div class="soft">Has what you all like: ' + x.match.slice(0, 4).map(function(k){ return esc(catLabel(k)); }).join(', ') + '</div>' : '')
+      + (ev ? '<button data-fsug-ev="' + i + '">Invite them to ' + esc(ev.title) + '</button>' : '<button data-fsug-plan="' + i + '">Plan ' + esc(catLabel(x.match[0]).toLowerCase()) + ' here</button>')
+      + '</div>';
+  }).join('') + '</div>';
+}
+var _fsugCtx = null;
+document.addEventListener('click', function(e){
+  var b = e.target.closest && e.target.closest('[data-fsug-plan],[data-fsug-ev]'); if (!b || !_fsugCtx) return;
+  var x = _fsugCtx.list[Number(b.dataset.fsugPlan != null ? b.dataset.fsugPlan : b.dataset.fsugEv)]; if (!x) return;
+  var who = _fsugCtx.ids.filter(function(i){ return i !== viewerId; }), ev = b.dataset.fsugEv != null ? x.evs[0] : null;
+  var key = ev ? (ev.item || x.match[0]) : x.match[0];
+  renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId));
+  _planSource = ev ? ev.id : null;
+  document.getElementById('plan-title').value = ev ? ev.title : catLabel(key) + ' at ' + x.f.name;
+  var spot = document.getElementById('plan-spot'); if (spot) spot.value = x.f.name;
+  var sel = document.getElementById('plan-item'); if (key && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === key; })) sel.value = key;
+});
 function isFollowing(bid){ return FOLLOWING.some(function(f){ return f.id === bid; }); }
 function eventLink(id){ return location.origin + '/?e=' + encodeURIComponent(id); }
 function eventParam(){ try { return new URLSearchParams(location.search).get('e') || ''; } catch (e) { return ''; } }
@@ -7088,7 +7142,7 @@ function ideasHtml(ids, hours){
     h += '<b>No shared likes yet</b><div style="color:var(--soft)">' + (hours && t.tooLong.length ? 'Nothing short enough for ' + hrs(hours) + ' that people share. See below for what needs longer.' : 'Nothing in common on the profiles so far.') + '</div>';
   }
   if (t.missing.length) h += '<div class="pairrow">' + t.missing.map(nm).join(', ') + ' haven’t filled in likes yet, so aren’t counted.</div>';
-  return '<div class="ideas" id="ideas">' + h + nearbyHtml(t, ids) + '</div>';
+  return '<div class="ideas" id="ideas">' + h + followedSuggestHtml(t, ids) + nearbyHtml(t, ids) + '</div>';
 }
 // The other side of the day: what's off the table and why. Kept at the bottom of the day sheet.
 function leftOutHtml(ids, hours){
