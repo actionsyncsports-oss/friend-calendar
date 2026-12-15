@@ -7,7 +7,7 @@
 # Named trails, bike paths, ski runs and lifts come in as many short OSM ways; ways with the same name
 # that touch (or sit in the same ~5 km cell) are joined into one place with its length and whole line.
 # Usage: python build_outdoors.py bc.osm.pbf outdir
-import sys, os, json, math, time
+import sys, os, json, math, time, hashlib
 import osmium
 
 SRC, OUT = sys.argv[1], sys.argv[2]
@@ -461,6 +461,95 @@ for (src, nm, kind, pts, rings, extra) in feeds:
 print('city dog data', len(feeds), 'matched', n_mat, 'new', n_new, flush=True)
 for k, v in SRCS.items(): RULES['src:' + k] = dict(v, src=v['name'], park='', text='', rule='', beach=False, _k='')
 
+# ---- ActionSync dog guide (dog_guide.tsv, compiled by ActionSync) ----
+# Columns: Site, Municipality, Region, On, Off, No, notes, address. On/Off/No are Yes / Ltd / blank.
+# Matched to a place by name near the town. Official rules (BC Parks, Parks Canada, city open data) stay the
+# rule; the guide's notes are shown alongside. Elsewhere the guide sets the rule.
+GUIDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dog_guide.tsv')
+TOWNS = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'towns.json')
+if os.path.exists(GUIDE):
+    towns = json.load(open(TOWNS, encoding='utf-8')) if os.path.exists(TOWNS) else {}
+    AREA_TOWN = {'Boundary Country': 'Grand Forks', 'Comox Valley': 'Courtenay', 'Bowen Island': 'Snug Cove', 'Galiano Island': 'Sturdies Bay', 'Kelowna (Big White)': 'Big White'}
+    def town_at(m):
+        for cand in (AREA_TOWN.get(m, m), m, _re.sub(r'\s*\(.*?\)', '', m).strip(), _re.sub(r'^(City|District|Village|Town) of ', '', m)):
+            v = towns.get(cand)
+            if v:
+                v = sorted(v, key=lambda x: ['city', 'town', 'municipality', 'village', 'island', 'hamlet', 'suburb', 'locality', 'neighbourhood'].index(x[2]) if x[2] in ('city', 'town', 'municipality', 'village', 'island', 'hamlet', 'suburb', 'locality', 'neighbourhood') else 9)
+                return (v[0][0], v[0][1])
+        return None
+    DOGWORDS = r'\b(dog|dogs|doggie|off[- ]?leash|leash[- ]optional|area|areas|enclosure|fenced|zone|pilot|core|general park|foreshore)\b'
+    def keys(n):
+        out = []
+        for v in [n, _re.sub(r'\s*\(.*?\)', '', n)] + _re.findall(r'\((.*?)\)', n) + [x for x in _re.split(r'\s+/\s+|\s+-\s+', n)]:
+            for k in (nkey(v), nkey(_re.sub(DOGWORDS, ' ', v, flags=_re.I))):
+                if k and len(k) > 2 and k not in out: out.append(k)
+        return out
+    CANDCATS = ('dog', 'park', 'beach', 'trail', 'launch', 'picnic', 'camp', 'view', 'trailhead', 'ski')
+    byname = {}
+    for q in places:
+        if q['cat'] in CANDCATS and q.get('name'):
+            for k in keys(q['name']): byname.setdefault(k, []).append(q)
+    rows = [r.split('\t') for r in open(GUIDE, encoding='utf-8').read().split('\n')[1:] if r.strip()]
+    n_g = n_set = n_gnew = 0; unmatched = []; used = set(); gused = set()
+    TRAILY = _re.compile(r'\b(trails?|greenway|dyke|dike|rail|hike|loop)\b', _re.I)
+    FENCED = r'(?<!un)fenced|dog park|enclosure'
+    GAZ = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'gazetteer.json'); gaz = {}
+    if os.path.exists(GAZ):
+        for e in json.load(open(GAZ, encoding='utf-8')):
+            for k in keys(e[0]): gaz.setdefault(k, []).append(e)
+    for r in rows:
+        r = (r + [''] * 8)[:8]
+        site, muni, region, on, off, no, note, addr = [x.strip() for x in r]
+        if not site or _re.search(r'\b(patio|espresso|cafe|country roads)\b', site, _re.I): continue
+        here = town_at(muni)
+        best = None
+        for k in keys(site):
+            c = [q for q in byname.get(k, []) if q['id'] not in used and (q['cat'] != 'trail' or TRAILY.search(site))]
+            if here: c = [q for q in c if dist(here, (q['lat'], q['lng'])) < (45000 if muni in AREA_TOWN else 25000)]
+            elif len(set(q['id'] for q in c)) > 1: c = []
+            if not c: continue
+            want_dog = bool(off) and _re.search(r'dog park|fenced|enclosure|off-leash (area|park)', site + ' ' + note, _re.I)
+            c.sort(key=lambda q: (0 if (q['cat'] == 'dog') == bool(want_dog) else 1, 0 if q['cat'] in ('dog', 'park', 'beach') else 1, dist(here, (q['lat'], q['lng'])) if here else 0))
+            best = c[0]; break
+        if not best and here and gaz:
+            # Not on the map yet: add it from OpenStreetMap's named parks / beaches / trails near the town.
+            g = None
+            for k in keys(site):
+                c = [e for e in gaz.get(k, []) if id(e) not in gused and (e[1] != 'trail' or TRAILY.search(site)) and dist(here, (e[2], e[3])) < (45000 if muni in AREA_TOWN else 25000)]
+                if c:
+                    pref = ('dog_park', 'park', 'beach', 'nature_reserve', 'protected', 'recreation_ground', 'common', 'trail', 'launch', 'marina', 'view', 'garden', 'pitch', 'sports_centre', 'playground', 'community_centre', 'animal_shelter')
+                    c.sort(key=lambda e: (pref.index(e[1]) if e[1] in pref else 99, -e[4], dist(here, (e[2], e[3]))))
+                    if _re.search(r'dog park|enclosure|fenced', site, _re.I):
+                        c.sort(key=lambda e: 0 if e[1] == 'dog_park' else 1)
+                    g = c[0]; gused.add(id(g)); break
+            if g:
+                dk = ('park' if g[1] == 'dog_park' or _re.search(FENCED, site + ' ' + note, _re.I) and off == 'Yes'
+                      else 'beach' if g[1] == 'beach' or _re.search(r'beach', site, _re.I) and off
+                      else 'hike' if (g[1] == 'trail' or _re.search(r'\btrails?\b|greenway|dyke|dike', site, _re.I)) and off
+                      else 'leash' if on == 'Yes' and not off else 'off')
+                n_gnew += 1; pid = 'asg' + hashlib.md5((site + '|' + muni).encode('utf-8')).hexdigest()[:8]   # stable, so updates stay attached across builds
+                best = {'id': pid, 'type': 'asg', 'osm': 0, 'lat': g[2], 'lng': g[3], 'cat': 'dog', 'dog': None, 'dsrc': None, 'name': site,
+                        't': {'dogkind': dk, 'leisure': 'dog_park' if dk == 'park' else 'park'}}
+                places.append(best)
+        if not best: unmatched.append(site + ' (' + muni + ')'); continue
+        n_g += 1; used.add(best['id'])
+        if off == 'Yes' and on: rule = 'ltd' if best['cat'] != 'dog' else ('park' if best['t'].get('leisure') == 'dog_park' else 'off')
+        elif off == 'Yes': rule = 'park' if (best['cat'] == 'dog' and _re.search(FENCED, site + ' ' + note, _re.I)) else 'off'
+        elif off == 'Ltd': rule = 'ltd'
+        elif on == 'Yes': rule = 'leash'
+        else: rule = None
+        t = best['t']
+        t['dg_note'] = note
+        t['dg_rule'] = ', '.join(x for x in ['on leash' if on == 'Yes' else '', 'off-leash' if off == 'Yes' else 'off-leash at set times or places' if off == 'Ltd' else '', 'some areas no dogs' if no == 'Yes' else ''] if x)
+        if addr: t.setdefault('addr', addr)
+        if best.get('type') == 'asg' and best['t']['dogkind'] == 'leash': rule = 'leash'
+        # The guide beats a rule inherited from the surrounding park (e.g. a designated dog beach inside a park
+        # that bans dogs on its beaches), but not city open data or a park's own official rule.
+        if rule and not best.get('dsrc') and (not best.get('dr') or best['cat'] != 'park'):
+            best['dog'] = rule; best['dg'] = 1; best.pop('dr', None); n_set += 1
+    print('dog guide', len(rows), 'matched', n_g, '(new from OSM', n_gnew, ') set rule', n_set, 'unmatched', len(unmatched), flush=True)
+    open(os.path.join(OUT if os.path.isdir(OUT) else '.', '..', 'dog_guide_unmatched.txt') if False else os.path.join(os.path.dirname(os.path.abspath(SRC)), 'dog_guide_unmatched.txt'), 'w', encoding='utf-8').write('\n'.join(unmatched))
+
 # ---- Recreation Sites and Trails BC (DataBC, Open Government Licence - British Columbia) ----
 # Recreation sites (FTEN_REC_SITE_POINTS_SVW): campsites, day-use, launches, huts, with the official description,
 # directions, closures, number of campsites and facilities. Recreation lines (FTEN_RECREATION_LINES_SVW, active
@@ -564,6 +653,52 @@ try:
         shapes[pid] = [simplify(l, 0.00008) for l in lines]
     print('Rec Trails BC', len(rows), 'segments', len(proj), 'trails, matched', n_lt_mat, 'new', n_lt_new, flush=True)
 except Exception as e: print('Rec Trails skipped:', e, flush=True)
+# ---- Parking (OpenStreetMap amenity=parking; outdoor lots only) ----
+# Kept when it's a trailhead / park / beach / lake / ski lot by name, or within ~300 m of a trailhead, beach,
+# boat launch, ski area, campsite, hot spring, climbing area, cabin, bike park, or inside a park / protected area.
+# Malls, shops, schools, churches, hospitals, apartments and private lots are left out.
+PARKF = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'parking.json')
+if os.path.exists(PARKF) and not any(p['cat'] == 'parking' for p in places):
+    OUTDOORS = ('trailhead', 'beach', 'launch', 'ski', 'camp', 'hotspring', 'climb', 'cabin', 'bike')
+    NAMEOK = re.compile(r'trail|trailhead|park|beach|lake|recreation|rec site|ski|hike|regional|provincial|launch|marina|campground|day use|day-use|viewpoint|lookout|falls|canyon|river|creek|mountain|summit|dog|nordic|staging', re.I)
+    NAMENO = re.compile(r'mall|plaza|centre|center|store|shop|market|church|school|elementary|secondary|college|university|hospital|clinic|hotel|motel|inn\b|apartment|condo|tower|office|restaurant|casino|theatre|cinema|dealer|staff|employee|resident|visitor permit|ferry|airport|station|terminal|park ?(&|and) ?ride|business|industrial|warehouse|impark|easypark|diamond parking|indigo|tower|unit\b|lodge|condo|strata|suites', re.I)
+    grid = {}
+    for q in places:
+        if q['cat'] in OUTDOORS:
+            grid.setdefault((int(q['lat'] * 200), int(q['lng'] * 130)), []).append(q)
+    pk = []
+    for q in places:
+        if q['cat'] == 'park' and q['id'] in parkgeo:
+            ls = parkgeo[q['id']]; la = [x[0] for l in ls for x in l]; lo = [x[1] for l in ls for x in l]
+            if (max(la) - min(la)) * (max(lo) - min(lo)) > 4: continue
+            pk.append((min(la), max(la), min(lo), max(lo), [(l[i], l[i + 1]) for l in ls for i in range(len(l) - 1)], q.get('name')))
+    pgrid = {}
+    for e in pk:
+        for gy in range(int(e[0] * 20), int(e[1] * 20) + 1):
+            for gx in range(int(e[2] * 13), int(e[3] * 13) + 1): pgrid.setdefault((gy, gx), []).append(e)
+    n_pk = 0
+    for oid, typ, lat, lng, size, t in json.load(open(PARKF, encoding='utf-8')):
+        nm = t.get('name') or ''
+        if NAMENO.search(nm) and not _re.search(r'trail', nm, _re.I): continue
+        near = None
+        gy, gx = int(lat * 200), int(lng * 130)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for q in grid.get((gy + dy, gx + dx), ()):
+                    d = dist((lat, lng), (q['lat'], q['lng']))
+                    if d < 300 and (near is None or d < near[0]): near = (d, q)
+        inpark = None
+        if not near:
+            for e in pgrid.get((int(lat * 20), int(lng * 13)), ()):
+                if e[0] <= lat <= e[1] and e[2] <= lng <= e[3] and inside(lat, lng, e[4]): inpark = e; break
+        if not (near or inpark or (nm and NAMEOK.search(nm))): continue
+        n_pk += 1
+        tt = dict(t)
+        if near and near[1].get('name'): tt['near'] = near[1]['name']
+        elif inpark and inpark[5]: tt['near'] = inpark[5]
+        places.append({'id': typ + str(oid), 'type': {'n': 'node', 'w': 'way', 'r': 'relation'}[typ], 'osm': oid, 'lat': lat, 'lng': lng, 'cat': 'parking', 'dog': None,
+                       'name': nm or ('Parking — ' + tt['near'] if tt.get('near') else 'Parking'), 't': tt})
+    print('parking', n_pk, flush=True)
 RULES['src:rstbc'] = {'src': 'Recreation Sites and Trails BC', 'name': 'Recreation Sites and Trails BC', 'lic': 'Open Government Licence – British Columbia',
                       'url': 'https://www.sitesandtrailsbc.ca/', 'park': '', 'text': '', 'rule': '', 'beach': False, '_k': ''}
 os.makedirs(OUT, exist_ok=True)
@@ -582,6 +717,7 @@ for k, v in tiles.items():
         if not p['name']: del p['name']
         if not p.get('f'): p.pop('f', None)
         if not p.get('sk'): p.pop('sk', None)
+        if not p.get('dg'): p.pop('dg', None)
         if not p.get('pts') or len(p['pts']) <= 2: p.pop('pts', None)
     json.dump(v, open('%s/p/%s.json' % (OUT, k), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for k, v in gtiles.items():
