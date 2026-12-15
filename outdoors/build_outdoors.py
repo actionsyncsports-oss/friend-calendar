@@ -502,6 +502,24 @@ if os.path.exists(GUIDE):
     if os.path.exists(GAZ):
         for e in json.load(open(GAZ, encoding='utf-8')):
             for k in keys(e[0]): gaz.setdefault(k, []).append(e)
+    CORESTOP = set('park parks regional nature provincial community neighbourhood municipal reserve the and of at dog dogs doggie doggy off leash optional area areas enclosure fenced zone pilot general foreshore space open site marine recreation rec memorial centennial'.split())
+    WEAK = set('lagoon beach beaches lake river creek trail trails point road street mount north south east west upper lower hill hills bay greenway island falls cove harbour pond ponds dike dyke waterfront city view valley meadow meadows grove fields field'.split())
+    SUB = set('beach beaches trail trails north south east west westerly easterly side upper lower pop up popup berm launch boat grounds foreshore loop loops waterfront'.split())
+    BADX = set('pool skate skatepark bike bmx tennis museum centre center campground school elementary lookout avenue golf cemetery hall plaza church library'.split())
+    def core(n):
+        n = _re.sub(r"[\u2019']", '', n.lower()); n = _re.sub(r'\bmt\.?\b', 'mount', n)
+        n = _re.sub(r'\bst\.?\s*$', 'street', n); n = _re.sub(r'\bst\.?\b', 'saint', n)
+        return set(w for w in _re.findall(r'[a-z0-9]+', n) if w not in CORESTOP)
+    ptok = {}; gtok = {}
+    for q in places:
+        if q['cat'] in CANDCATS and q.get('name'):
+            for w in core(q['name']): ptok.setdefault(w, []).append(q)
+    for lst in gaz.values():
+        for e in lst:
+            for w in core(e[0]):
+                L = gtok.setdefault(w, [])
+                if not L or L[-1] is not e: L.append(e)
+    fuzzy_log = []; placed = []
     for r in rows:
         r = (r + [''] * 8)[:8]
         site, muni, region, on, off, no, note, addr = [x.strip() for x in r]
@@ -535,10 +553,54 @@ if os.path.exists(GUIDE):
                 n_gnew += 1; pid = 'asg' + hashlib.md5((site + '|' + muni).encode('utf-8')).hexdigest()[:8]   # stable, so updates stay attached across builds
                 nodog = no == 'Yes' and not on and not off
                 best = {'id': pid, 'type': 'asg', 'osm': 0, 'lat': g[2], 'lng': g[3], 'cat': 'park' if nodog else 'dog', 'dog': None, 'dsrc': None, 'name': site,
-                        't': {'dogkind': dk, 'leisure': 'dog_park' if dk == 'park' else 'park'}}
+                        't': {'dogkind': dk, 'leisure': 'dog_park' if dk == 'park' else 'park'}, '_gname': g[0]}
                 places.append(best)
-        if not best: unmatched.append(site + ' (' + muni + ')'); continue
-        n_g += 1; used.add(best['id'])
+        if not best and here:
+            # Looser match: compare the distinctive words of the name (dropping "park", "regional", "dog area"...),
+            # also trying each part of names like "X at Y", "X, Y Park", "X & Y". Either name may hold the other.
+            R = 45000 if muni in AREA_TOWN or muni in AREA_AT else 15000
+            towntok = core(muni) | core(AREA_TOWN.get(muni, ''))
+            parts = [site] + [x for x in _re.split(r'\s+at\s+|,\s*|\s+&\s+|\s+/\s+|\s+-\s+', _re.sub(r'\s*\(.*?\)', '', site)) if x.strip()] + _re.findall(r'\((.*?)\)', site)
+            hit = None
+            for part in parts:
+                sc = core(part)
+                strong = set(w for w in sc if len(w) >= 4 and w not in WEAK and w not in towntok)
+                if not strong: continue
+                cands = []
+                for w in sc:
+                    cands += [('p', q) for q in ptok.get(w, []) if q['id'] not in used and (q['cat'] != 'trail' or TRAILY.search(site))]
+                    cands += [('g', e) for e in gtok.get(w, []) if id(e) not in gused and (e[1] != 'trail' or TRAILY.search(site))]
+                ok = []
+                for kind, x in cands:
+                    nm, la, lo = (x['name'], x['lat'], x['lng']) if kind == 'p' else (x[0], x[2], x[3])
+                    cc = core(nm)
+                    if not cc: continue
+                    diff = sc ^ cc
+                    # Extra words on the guide's side may name a part of the park (beach, trails, north side...).
+                    if not strong <= cc or len(diff) > 2 or (cc - sc) & (WEAK | BADX) or ((sc - cc) - SUB) & (WEAK | BADX): continue
+                    # A "dog park" row must land on a dog park, not on another park that shares the name.
+                    if _re.search(r'dog (park|run)', part, _re.I) and not (_re.search(r'\bdog', nm, _re.I) or (x['cat'] == 'dog' if kind == 'p' else x[1] == 'dog_park')): continue
+                    d = dist(here, (la, lo))
+                    if d < R: ok.append((len(sc ^ cc), 0 if kind == 'p' else 1, d, kind, x))
+                if ok:
+                    ok.sort(key=lambda o: o[:3]); hit = ok[0]; break
+            if hit:
+                kind, x = hit[3], hit[4]
+                fuzzy_log.append(site + ' (' + muni + ')  ->  ' + (x['name'] if kind == 'p' else x[0]))
+                if kind == 'p': best = x
+                else:
+                    gused.add(id(x)); n_gnew += 1
+                    dk = ('park' if x[1] == 'dog_park' or _re.search(FENCED, site + ' ' + note, _re.I) and off == 'Yes'
+                          else 'beach' if x[1] == 'beach' or _re.search(r'beach', site, _re.I) and off
+                          else 'hike' if (x[1] == 'trail' or _re.search(r'\btrails?\b|greenway|dyke|dike', site, _re.I)) and off
+                          else 'leash' if on == 'Yes' and not off else 'off')
+                    pid = 'asg' + hashlib.md5((site + '|' + muni).encode('utf-8')).hexdigest()[:8]
+                    nodog = no == 'Yes' and not on and not off
+                    best = {'id': pid, 'type': 'asg', 'osm': 0, 'lat': x[2], 'lng': x[3], 'cat': 'park' if nodog else 'dog', 'dog': None, 'dsrc': None, 'name': site,
+                            't': {'dogkind': dk, 'leisure': 'dog_park' if dk == 'park' else 'park'}, '_gname': x[0]}
+                    places.append(best)
+        if not best: unmatched.append((site, muni, on, off, no, note, here)); continue
+        n_g += 1; used.add(best['id']); placed.append((best, site, muni))
         if off == 'Yes' and on: rule = 'ltd' if best['cat'] != 'dog' else ('park' if best['t'].get('leisure') == 'dog_park' else 'off')
         elif off == 'Yes': rule = 'park' if (best['cat'] == 'dog' and _re.search(FENCED, site + ' ' + note, _re.I)) else 'off'
         elif off == 'Ltd': rule = 'ltd'
@@ -554,6 +616,35 @@ if os.path.exists(GUIDE):
         # that bans dogs on its beaches), but not city open data or a park's own official rule.
         if rule and not best.get('dsrc') and (not best.get('dr') or best['cat'] != 'park'):
             best['dog'] = rule; best['dg'] = 1; best.pop('dr', None); n_set += 1
+    # Rows naming part of a park that is already placed ("Topaz Park North ...", "Mount Douglas Park Beach",
+    # "Hyacinth Park Pop-Up Dog Park") are added to that park's entry as extra lines rather than dropped.
+    def pieces(n): return [n] + [x for x in _re.split(r'\s+at\s+|,\s*|\s+&\s+|\s*/\s*|\s+-\s+', _re.sub(r'\s*\(.*?\)', '', n)) if x.strip()] + _re.findall(r'\((.*?)\)', n)
+    still = []; n_more = 0
+    for (site, muni, on, off, no, note, here) in unmatched:
+        host = None
+        if here:
+            R = 45000 if muni in AREA_TOWN or muni in AREA_AT else 15000
+            towntok = core(muni) | core(AREA_TOWN.get(muni, ''))
+            sc = set().union(*[core(x) for x in pieces(site)])
+            for (pl, psite, pmuni) in placed:
+                if pmuni != muni or dist(here, (pl['lat'], pl['lng'])) > R: continue
+                full = [core(pl.get('name') or ''), core(psite), core(pl.get('_gname', ''))]
+                for nm in pieces(pl.get('name') or '') + pieces(psite) + (pieces(pl['_gname']) if pl.get('_gname') else []):
+                    pc = core(nm)
+                    if not pc or not pc <= sc or not (pc - WEAK - towntok): continue
+                    left = sc - pc
+                    if (left and left <= SUB) or (not left and sc in full):
+                        host = pl; break
+                if host: break
+        if not host: still.append(site + ' (' + muni + ')'); continue
+        rl = ', '.join(x for x in ['on leash' if on == 'Yes' else '', 'off-leash' if off == 'Yes' else 'off-leash at set times or places' if off == 'Ltd' else '', ('some areas no dogs' if (on or off) else 'no dogs') if no == 'Yes' else ''] if x)
+        host['t'].setdefault('dg_more', []).append({'site': site, 'rule': rl, 'note': note})
+        fuzzy_log.append('  + ' + site + ' (' + muni + ')  added to  ' + (host.get('name') or '')); n_more += 1
+    unmatched = still
+    for (pl, _, _) in placed: pl.pop('_gname', None)
+    print('dog guide added to a placed park', n_more, flush=True)
+    open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'dog_guide_fuzzy.txt'), 'w', encoding='utf-8').write('\n'.join(fuzzy_log))
+    print('dog guide fuzzy', len(fuzzy_log), flush=True)
     print('dog guide', len(rows), 'matched', n_g, '(new from OSM', n_gnew, ') set rule', n_set, 'unmatched', len(unmatched), flush=True)
     open(os.path.join(OUT if os.path.isdir(OUT) else '.', '..', 'dog_guide_unmatched.txt') if False else os.path.join(os.path.dirname(os.path.abspath(SRC)), 'dog_guide_unmatched.txt'), 'w', encoding='utf-8').write('\n'.join(unmatched))
 

@@ -145,7 +145,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03l · outdoors</div>
+<div class="stamp">V03m · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -543,9 +543,10 @@ function openPlace(id, fromMap){
   else if (p.dg) src = '';
   else src = '<div style="margin-top:4px;color:var(--soft);font-size:12px">From OpenStreetMap. Seasonal closures (wildlife, beaches) may apply — check posted signs.</div>';
   // ActionSync's own dog guide: shown next to any official rule, or as the rule where there's none.
-  if (t.dg_note || t.dg_rule) src += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.45"><b>ActionSync dog guide</b>'
+  if (t.dg_note || t.dg_rule || t.dg_more) src += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.45"><b>ActionSync dog guide</b>'
       + (t.dg_rule ? ' · ' + esc(t.dg_rule) : '') + (/TEMPORARILY CLOSED/i.test(t.dg_note || '') ? '<div style="margin-top:3px;color:#fca5a5;font-weight:700">⛔ Dog area temporarily closed</div>' : '')
       + (t.dg_note ? '<div style="margin-top:3px">' + esc(t.dg_note.replace(/^TEMPORARILY CLOSED\.?\s*/i, '')) + '</div>' : '')
+      + (t.dg_more || []).map(function(m){ return '<div style="margin-top:6px"><b>' + esc(m.site) + '</b>' + (m.rule ? ' · ' + esc(m.rule) : '') + (m.note ? '<div>' + esc(m.note) + '</div>' : '') + '</div>'; }).join('')
       + '<div style="margin-top:3px;color:var(--soft);font-size:11.5px">Compiled by ActionSync. Rules and hours change — check posted signs.</div></div>';
   var du = activeUpd(p, ['dogs'])[0];
   if (du) src += '<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.45"><b>📢 ' + esc(UPD_DOG[du.dog_rule] || 'Dog update') + '</b> — updated by ' + esc(du.mine ? 'you' : du.who) + ', ' + esc(agoTxt(du.created_at)) + (du.body && du.body !== UPD_DOG[du.dog_rule] ? '<div style="margin-top:3px">' + esc(du.body) + '</div>' : '') + '</div>';
