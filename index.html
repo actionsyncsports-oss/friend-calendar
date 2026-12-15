@@ -344,6 +344,7 @@
   .rhgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
   .rhgrid label{font-size:11px;color:var(--soft);display:block;margin:0}
   .rhgrid select{width:100%;margin-top:2px;font:500 14px var(--sans);padding:6px 3px;border:1.5px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink)}
+  #exp-wrap .field input[type=time]{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
   .field input[type=date]{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
   .addrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1.5px solid var(--rule);background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:9px;cursor:pointer;font:inherit;color:var(--ink)}
   .addrow:hover{border-color:var(--accent);background:var(--accent-bg)}
@@ -365,6 +366,20 @@
   #more-btn .av{--s:30px;border-width:2px;font-size:13px}
   #setup-card{margin:2px 18px 6px}
   #trip-card{margin:2px 18px 6px}
+  #exp-card{margin:2px 18px 6px}
+  #exp-card .tc{border:1.5px solid #16a34a;background:rgba(22,163,74,.08);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  #exp-card .tc.od{border-color:var(--busy);background:rgba(220,38,38,.08)}
+  #exp-card .tc b{display:block;font:700 14px var(--sans)}
+  #exp-card .tc .d{font-size:12px;color:var(--soft)}
+  .day.exp{box-shadow:inset 0 -4px 0 #16a34a}
+  .day.exp.trip{box-shadow:inset 0 -4px 0 var(--accent), inset 0 -8px 0 #16a34a}
+  .day .exm{font-size:10px;font-weight:700;color:#15803d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .expcard{border:1.5px solid var(--rule);border-radius:14px;padding:10px 12px;margin:0 0 8px}
+  .expcard .t{font:700 15px var(--sans)}
+  .expcard .m{font-size:12.5px;color:var(--soft);margin-top:2px}
+  .expcard .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .exp-safe{font-size:12px;border-radius:8px;padding:6px 8px;margin-top:6px;background:rgba(22,163,74,.08)}
+  .exp-safe.od{background:rgba(220,38,38,.1);color:var(--busy);font-weight:700}
   #trip-card .tc{border:1.5px solid var(--accent);background:var(--accent-bg);border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:10px}
   #trip-card .tc b{display:block;font:700 14px var(--sans)}
   #trip-card .tc .d{font-size:12px;color:var(--soft)}
@@ -537,6 +552,7 @@
   <button class="ibtn" id="notif-btn" title="Alerts" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg></button>
   <button class="ibtn" id="more-btn" title="Your profile and settings" aria-label="Your profile and settings" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg></button>
   <div id="more-menu" hidden>
+    <button class="btn" id="exp-btn">⛰ Expedition planning</button>
     <button class="btn" id="profile-btn">My profile</button>
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
@@ -551,6 +567,7 @@
 <div id="filters"></div>
 <div id="setup-card"></div>
 <div id="trip-card"></div>
+<div id="exp-card"></div>
 <div id="biz-card"></div>
 <div id="group-prompt"></div>
 
@@ -1774,6 +1791,8 @@ function renderCalendar(){
     if (an.everyone) cls += ' everyone' + (an.solid ? '' : ' maybe');
     var trp = tripOn(date);
     if (trp) cls += ' trip' + (trp.start === date || wdMon0(date) === 0 ? ' tripstart' : '');
+    var exd = expOn(date);
+    if (exd) cls += ' exp';
 
     var bg = '';
     if (an.total >= 2 && an.best.size >= 2) {
@@ -1789,6 +1808,7 @@ function renderCalendar(){
     html += '<div class="' + cls + '" data-date="' + date + '" data-everyone="' + (an.everyone ? 1 : 0) + '" data-solid="' + (an.solid ? 1 : 0) + '" data-best="' + an.best.size + '"' + bg + '>'
       + '<div class="dn">' + d.getDate() + '</div>'
       + (trp && (trp.start === date || wdMon0(date) === 0) ? '<div class="trp" title="Trip: ' + esc(trp.area) + '">✈ ' + esc(townTitle(trp.area)) + '</div>' : '')
+      + (exd && (exd.start_date === date || wdMon0(date) === 0) ? '<div class="exm" title="Expedition: ' + esc(exd.title) + '">⛰ ' + esc(exd.title) + '</div>' : '')
       + (hasPlan ? '<div class="plan">◆</div>' : '') + (eventsOn(date).length ? '<div class="evm" title="Event"></div>' : '')
       + dots
       + (tag ? '<div class="tag">' + tag + '</div>' : '')
@@ -6823,6 +6843,7 @@ function ascalDayHtml(date){
       + (e.location ? ', ' + esc(e.location) : '') + '. Hosted by ' + esc(ascalHostName(e.host_id)) + '</div></div>';
   });
   trips.forEach(function(t){
+    if (t.organiser_id === viewerId) { h += '<div class="evrow"><div class="et">⛰ ' + esc(t.title) + '</div><div class="em">Your expedition · ' + longDate(t.start_date) + (t.end_date !== t.start_date ? ' – ' + longDate(t.end_date) : '') + (t.place_name ? ', ' + esc(t.place_name) : '') + '</div><div class="acts"><button class="btn small" data-exp-open="' + esc(t.id) + '">Open plan</button></div></div>'; return; }
     h += '<div class="evrow"><div class="et">' + esc(t.title) + (t.sport ? ' <span style="color:var(--soft);font-weight:400;font-size:12px">(' + esc(t.sport) + ')</span>' : '') + '</div>'
       + '<div class="em">' + longDate(t.start_date) + (t.end_date !== t.start_date ? ' – ' + longDate(t.end_date) : '')
       + (t.place_name ? ', ' + esc(t.place_name) : '') + '. Organised by ' + esc(ascalHostName(t.organiser_id)) + '</div></div>';
@@ -6830,8 +6851,243 @@ function ascalDayHtml(date){
   h += '<div style="font-size:12px;color:var(--soft);margin-top:4px">From the main ActionSync app — open it there to RSVP or apply.</div>';
   return h;
 }
+/* ---------------- EXPEDITION PLANNING (multi-day trips) ----------------
+ * The original ActionSync trip-planning items, in the calendar: the trip itself (public.trips -- what, sport,
+ * where, dates, places, cost and what it covers, what you need from people, the day-by-day details, who can
+ * see it, how people join) plus the backcountry safety step (public.trip_logs -- leaving / back by, who's
+ * going, route notes, which friends to tell). Same tables as ActionSync, so an expedition planned here is
+ * in ActionSync too, and a friend's shows up here. Overdue logs are processed by
+ * as_process_overdue_trip_logs() whenever the filer or a listed contact opens the app.
+ * ---------------------------------------------------------------- */
+var EXP = { mine:[], logs:[], loaded:false };
+var EXP_SPORTS = [['hiking','Hiking / backpacking'],['mountaineering','Mountaineering'],['skiing','Ski touring'],['snowshoeing','Snowshoeing'],['paddling','Paddling (canoe / kayak)'],['mtb','Mountain biking'],['gravel','Bikepacking / gravel'],['climbing','Climbing'],['fishing','Fishing'],['hunting','Hunting'],['horseback','Horse packing'],['sledding','Snowmobiling'],['other','Other']];
+var EXP_PRIV = [['crew','All my friends'],['private','Just me (still planning)'],['public','Everyone on ActionSync']];
+var EXP_LOGCOLS = 'id,user_id,title,area,plan_notes,party,depart_at,return_by,contact_ids,status,returned_at';
+function expSb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function expSportLabel(id){ var x = EXP_SPORTS.filter(function(s){ return s[0] === id; })[0]; return x ? x[1] : (id || ''); }
+function expNights(a, b){ return Math.max(0, Math.round((parseDate(b) - parseDate(a)) / 86400000)); }
+// The expedition a calendar day should show: yours, or a friend's (not every public trip in BC).
+function expOn(date){
+  var all = EXP.mine.concat(ASCAL.expeditions.filter(function(t){ return t.organiser_id !== viewerId && personById(t.organiser_id); }));
+  return all.filter(function(t){ return t.status !== 'cancelled' && t.start_date <= date && date <= t.end_date; })[0] || null;
+}
+// A trip log belongs to an expedition when it's yours, has the same name and overlaps its dates.
+function expLogFor(t){
+  return EXP.logs.filter(function(l){ return l.user_id === viewerId && l.title === t.title && l.depart_at && l.depart_at.slice(0, 10) <= t.end_date && l.return_by.slice(0, 10) >= t.start_date; })[0] || null;
+}
+function fmtDT(iso){ var d = new Date(iso); return MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getDate() + ', ' + d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }); }
+function loadExpeditions(){
+  var sb = expSb(); if (!sb || !viewerId || /^demo/.test(viewerId)) return Promise.resolve();
+  return sb.rpc('as_process_overdue_trip_logs').then(function(){}, function(){}).then(function(){
+    return Promise.all([
+      sb.from('trips').select('*').eq('organiser_id', viewerId).gte('end_date', addDaysStr(TODAY, -120)).order('start_date', { ascending:true }),
+      sb.from('trip_logs').select(EXP_LOGCOLS).in('status', ['active', 'overdue', 'returned'])
+        .gte('return_by', new Date(Date.now() - 14 * 86400000).toISOString()).order('depart_at', { ascending:true })
+    ]);
+  }).then(function(r){
+    if (r[0] && !r[0].error) EXP.mine = r[0].data || [];
+    if (r[1] && !r[1].error) EXP.logs = r[1].data || [];
+    EXP.loaded = true; renderExpCard();
+  }).catch(function(e){ console.warn('[friend-calendar] expeditions load failed:', e && e.message); });
+}
+// Banner over the calendar: you're out on one (with "I'm back safe"), or a friend who named you is overdue.
+function renderExpCard(){
+  var el = document.getElementById('exp-card'); if (!el) return;
+  var now = Date.now(), h = '';
+  EXP.logs.forEach(function(l){
+    if (l.status === 'returned') return;
+    var mine = l.user_id === viewerId, od = l.status === 'overdue' || Date.parse(l.return_by) < now;
+    if (mine && Date.parse(l.depart_at) <= now + 12 * 3600000) {
+      h += '<div class="tc' + (od ? ' od' : '') + '"><div style="flex:1;min-width:0"><b>' + (od ? '⚠ Overdue: ' : '⛰ Out on: ') + esc(l.title) + '</b><span class="d">Back by ' + esc(fmtDT(l.return_by)) + (od ? ' — your safety contacts are being told' : '') + '</span></div>'
+        + '<button class="btn small" data-exp-back="' + esc(l.id) + '">I’m back safe</button></div>';
+    } else if (!mine && od) {
+      var who = personById(l.user_id);
+      h += '<div class="tc od"><div style="flex:1;min-width:0"><b>⚠ ' + esc(who ? who.name : 'A friend') + ' is overdue</b><span class="d">' + esc(l.title) + (l.area ? ', ' + esc(l.area) : '') + ' — expected back ' + esc(fmtDT(l.return_by)) + '</span><span class="d">Try to reach them. If you can’t, call 911 and share their plan.</span></div>'
+        + '<button class="btn small ghost" data-exp-log="' + esc(l.id) + '">Their plan</button></div>';
+    }
+  });
+  el.innerHTML = h;
+  el.querySelectorAll('[data-exp-back]').forEach(function(b){ b.addEventListener('click', function(){ expMarkBack(b.dataset.expBack); }); });
+  el.querySelectorAll('[data-exp-log]').forEach(function(b){ b.addEventListener('click', function(){ openTripLog(b.dataset.expLog); }); });
+}
+function expMarkBack(id){
+  var sb = expSb(); if (!sb) return;
+  sb.from('trip_logs').update({ status:'returned', returned_at:new Date().toISOString() }).eq('id', id).then(function(r){
+    if (r.error) { showToast('Couldn’t update: ' + r.error.message); return; }
+    EXP.logs.forEach(function(l){ if (l.id === id) l.status = 'returned'; });
+    renderExpCard(); showToast('Welcome back — your contacts can see you’re safe');
+    if (document.getElementById('exp-wrap')) renderExpeditions();
+  });
+}
+function openTripLog(id){
+  var l = EXP.logs.filter(function(x){ return x.id === id; })[0]; if (!l) return;
+  var who = l.user_id === viewerId ? 'You' : ((personById(l.user_id) || {}).name || 'A friend');
+  var card = document.getElementById('sheet-card');
+  card.innerHTML = '<div id="exp-wrap"><h4>⛰ ' + esc(l.title) + '</h4>'
+    + '<div class="expcard"><div class="m"><b>' + esc(who) + '</b>' + (l.party ? ' with ' + esc(l.party) : '') + '</div>'
+    + (l.area ? '<div class="m">Where: ' + esc(l.area) + '</div>' : '')
+    + '<div class="m">Leaving ' + esc(fmtDT(l.depart_at)) + ' · back by <b>' + esc(fmtDT(l.return_by)) + '</b></div>'
+    + (l.plan_notes ? '<div style="font-size:14px;margin-top:8px;white-space:pre-line">' + esc(l.plan_notes) + '</div>' : '')
+    + '<div class="exp-safe' + (l.status === 'overdue' ? ' od' : '') + '">' + ({ active:'Out now', overdue:'Overdue — not checked in', returned:'Back safe' })[l.status] + '</div></div>'
+    + '<button class="btn ghost" id="exp-back" style="width:100%">Back</button></div>';
+  openSheet();
+  document.getElementById('exp-back').addEventListener('click', function(){ renderExpeditions(); });
+}
+function renderExpeditions(){
+  var card = document.getElementById('sheet-card');
+  var mine = EXP.mine.filter(function(t){ return t.status !== 'cancelled'; }).sort(function(a, b){ return a.start_date < b.start_date ? -1 : 1; });
+  var up = mine.filter(function(t){ return t.end_date >= TODAY; }), past = mine.filter(function(t){ return t.end_date < TODAY; }).reverse().slice(0, 5);
+  var friends = ASCAL.expeditions.filter(function(t){ return t.organiser_id !== viewerId && personById(t.organiser_id) && t.end_date >= TODAY; });
+  var watching = EXP.logs.filter(function(l){ return l.user_id !== viewerId && l.status !== 'returned'; });
+  function cardHtml(t){
+    var lg = expLogFor(t), od = lg && lg.status === 'overdue';
+    return '<div class="expcard"><div class="t">⛰ ' + esc(t.title) + '</div>'
+      + '<div class="m">' + esc(longDate(t.start_date)) + (t.end_date !== t.start_date ? ' – ' + esc(longDate(t.end_date)) + ' · ' + expNights(t.start_date, t.end_date) + ' nights' : '') + (t.place_name ? ' · ' + esc(t.place_name) : '') + '</div>'
+      + '<div class="m">' + esc(expSportLabel(t.sport)) + ' · ' + esc((EXP_PRIV.filter(function(x){ return x[0] === t.privacy; })[0] || ['', t.privacy || ''])[1]) + (t.capacity ? ' · ' + t.capacity + ' places' : '') + '</div>'
+      + (lg ? '<div class="exp-safe' + (od ? ' od' : '') + '">' + (lg.status === 'returned' ? '✓ Back safe' : od ? '⚠ Overdue — contacts told' : '🛟 Trip log filed · back by ' + esc(fmtDT(lg.return_by))) + '</div>'
+            : (t.end_date >= TODAY ? '<div class="exp-safe" style="background:rgba(234,179,8,.12)">No trip log yet — file one so someone knows when to expect you back.</div>' : ''))
+      + '<div class="acts"><button class="btn small" data-exp-open="' + esc(t.id) + '">Open plan</button>'
+      + (!lg && t.end_date >= TODAY ? '<button class="btn small ghost" data-exp-safety="' + esc(t.id) + '">File trip log</button>' : '')
+      + (lg && lg.status !== 'returned' ? '<button class="btn small ghost" data-exp-back="' + esc(lg.id) + '">I’m back safe</button>' : '') + '</div></div>';
+  }
+  card.innerHTML = '<div id="exp-wrap"><h4>Expedition planning</h4>'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">Multi-day trips: the plan, the people, the cost, and a trip log so someone knows when you’re due back. Expeditions show on your calendar and in ActionSync.</div>'
+    + '<button class="btn" id="exp-new" style="width:100%">Plan an expedition</button>'
+    + '<div class="sec">Your expeditions</div>' + (up.length ? up.map(cardHtml).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing planned yet.</div>')
+    + (watching.length ? '<div class="sec">You’re a safety contact for</div>' + watching.map(function(l){
+        var od = l.status === 'overdue' || Date.parse(l.return_by) < Date.now();
+        return '<div class="expcard"><div class="t">' + esc((personById(l.user_id) || {}).name || 'A friend') + ': ' + esc(l.title) + '</div><div class="m">Back by ' + esc(fmtDT(l.return_by)) + '</div>'
+          + '<div class="exp-safe' + (od ? ' od' : '') + '">' + (od ? '⚠ Overdue' : 'Out now') + '</div><div class="acts"><button class="btn small ghost" data-exp-log="' + esc(l.id) + '">Their plan</button></div></div>';
+      }).join('') : '')
+    + (friends.length ? '<div class="sec">Friends’ expeditions</div>' + friends.map(function(t){
+        return '<div class="expcard"><div class="t">' + esc(t.title) + '</div><div class="m">' + esc((personById(t.organiser_id) || {}).name || '') + ' · ' + esc(longDate(t.start_date)) + (t.end_date !== t.start_date ? ' – ' + esc(longDate(t.end_date)) : '') + (t.place_name ? ' · ' + esc(t.place_name) : '') + '</div><div class="m">Ask to join in ActionSync.</div></div>';
+      }).join('') : '')
+    + (past.length ? '<div class="sec">Past</div>' + past.map(function(t){ return '<div class="blockrow" style="opacity:.6"><span>' + esc(t.title) + ' <span style="color:var(--soft)">' + esc(longDate(t.start_date)) + '</span></span><button class="btn small ghost" data-exp-open="' + esc(t.id) + '">Open</button></div>'; }).join('') : '')
+    + (!EXP.loaded && !/^demo/.test(viewerId) ? '<div style="font-size:12px;color:var(--soft);margin-top:8px">Loading…</div>' : '')
+    + '<button class="btn ghost" id="exp-done" style="width:100%;margin-top:12px">Done</button></div>';
+  openSheet();
+  document.getElementById('exp-done').addEventListener('click', closeSheet);
+  document.getElementById('exp-new').addEventListener('click', function(){ renderExpeditionForm(null); });
+  card.querySelectorAll('[data-exp-open]').forEach(function(b){ b.addEventListener('click', function(){ openExpedition(b.dataset.expOpen); }); });
+  card.querySelectorAll('[data-exp-safety]').forEach(function(b){ b.addEventListener('click', function(){ renderExpeditionForm(EXP.mine.filter(function(t){ return t.id === b.dataset.expSafety; })[0], true); }); });
+  card.querySelectorAll('[data-exp-back]').forEach(function(b){ b.addEventListener('click', function(){ expMarkBack(b.dataset.expBack); }); });
+  card.querySelectorAll('[data-exp-log]').forEach(function(b){ b.addEventListener('click', function(){ openTripLog(b.dataset.expLog); }); });
+}
+function openExpedition(id){
+  var t = EXP.mine.filter(function(x){ return x.id === id; })[0] || ASCAL.expeditions.filter(function(x){ return x.id === id && x.organiser_id === viewerId; })[0];
+  if (t) renderExpeditionForm(t);
+}
+function renderExpeditionForm(t, safetyOnly){
+  var card = document.getElementById('sheet-card'), isNew = !t, lg = t ? expLogFor(t) : null;
+  t = t || { start_date:addDaysStr(TODAY, 7), end_date:addDaysStr(TODAY, 10), capacity:6, privacy:'crew', sport:'hiking', vetting:'application', cost_currency:'CAD' };
+  var friends = othersOrdered().filter(Boolean);
+  function v(x){ return esc(x == null ? '' : x); }
+  card.innerHTML = '<div id="exp-wrap"><h4>' + (isNew ? 'Plan an expedition' : '⛰ ' + esc(t.title)) + '</h4>'
+    + '<div id="exp-trip"' + (safetyOnly ? ' style="display:none"' : '') + '>'
+    + '<div class="field"><label>What is it</label><input type="text" id="ex-title" maxlength="120" placeholder="e.g. Bowron Lakes circuit, 7 days" value="' + v(t.title) + '"/></div>'
+    + '<div class="row2"><div class="field"><label>Sport</label><select id="ex-sport">' + EXP_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === t.sport ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>'
+    + '<div class="field"><label>Places</label><input type="text" inputmode="numeric" id="ex-cap" maxlength="3" value="' + v(t.capacity) + '"/></div></div>'
+    + '<div class="field"><label>Where</label><input type="text" id="ex-place" maxlength="120" placeholder="River, range, park…" value="' + v(t.place_name) + '"/></div>'
+    + '<div class="row2"><div class="field"><label>Start</label><input type="date" id="ex-start" value="' + v(t.start_date) + '"/></div><div class="field"><label>End</label><input type="date" id="ex-end" value="' + v(t.end_date) + '"/></div></div>'
+    + '<div id="ex-len" style="font-size:12px;color:var(--soft);margin:-6px 0 10px"></div>'
+    + '<div class="row2"><div class="field"><label>Cost per person (optional)</label><input type="text" inputmode="decimal" id="ex-cost" maxlength="10" value="' + v(t.cost_amount) + '"/></div>'
+    + '<div class="field"><label>Currency</label><select id="ex-cur">' + ['CAD', 'USD', 'EUR'].map(function(c){ return '<option' + (c === (t.cost_currency || 'CAD') ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div></div>'
+    + '<div class="field"><label>What that covers</label><input type="text" id="ex-incl" maxlength="300" placeholder="Permits, shuttle, group gear, food…" value="' + v(t.included) + '"/></div>'
+    + '<div class="field"><label>What you need from people</label><textarea id="ex-prereq" rows="2" maxlength="1000" placeholder="Experience, own gear (tent, drysuit, bear spray), fitness, comfortable with multi-day self-support…">' + v(t.prerequisites) + '</textarea></div>'
+    + '<div class="field"><label>Details — the plan, day by day</label><textarea id="ex-desc" rows="6" maxlength="5000" placeholder="Day 1: put in at …, camp at …&#10;Day 2: …&#10;Pace, resupply, bail-out options, what could go wrong…">' + v(t.description) + '</textarea></div>'
+    + '<div class="row2"><div class="field"><label>Who can see it</label><select id="ex-priv">' + EXP_PRIV.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === t.privacy ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div>'
+    + '<div class="field"><label>How people join</label><select id="ex-vet"><option value="application"' + (t.vetting !== 'open' ? ' selected' : '') + '>They ask, you choose</option><option value="open"' + (t.vetting === 'open' ? ' selected' : '') + '>Open — first come</option></select></div></div>'
+    + '</div>'
+    + '<div class="sec">🛟 Trip log (safety)</div>'
+    + (lg ? '<div class="exp-safe' + (lg.status === 'overdue' ? ' od' : '') + '">' + (lg.status === 'returned' ? '✓ Back safe' : 'Filed · back by ' + esc(fmtDT(lg.return_by))) + '</div>'
+          + (lg.status !== 'returned' ? '<button class="btn small ghost" id="ex-backsafe" style="margin-top:6px">I’m back safe</button>' : '')
+       : '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:8px"><input type="checkbox" id="ex-log"' + (isNew || safetyOnly ? ' checked' : '') + '/> Tell friends where I’m going and when I’ll be back</label>'
+       + '<div id="ex-logbox">'
+       + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">If you’re not back by the time below, the friends you pick are told you’re overdue the next time they open Friend Calendar or ActionSync. It’s not an instant alarm — leave your full plan with someone at home too.</div>'
+       + '<div class="row2"><div class="field"><label>Leaving</label><input type="date" id="ex-ldate" value="' + v(t.start_date) + '"/></div><div class="field"><label>Time</label><input type="time" id="ex-ltime" value="07:00"/></div></div>'
+       + '<div class="row2"><div class="field"><label>Back by</label><input type="date" id="ex-rdate" value="' + v(t.end_date) + '"/></div><div class="field"><label>Time</label><input type="time" id="ex-rtime" value="20:00"/></div></div>'
+       + '<div class="field"><label>Who’s going (names)</label><input type="text" id="ex-party" maxlength="300" placeholder="Names of everyone in the group"/></div>'
+       + '<div class="field"><label>Route and anything they should know</label><textarea id="ex-route" rows="3" maxlength="2000" placeholder="Trailhead or put-in, route, campsites, vehicle (make, colour, plate), satellite messenger, bail-out options…"></textarea></div>'
+       + '<div class="field"><label>Notify</label><div class="vp"><div class="vp-chips">' + (friends.length ? friends.map(function(q){ return '<label class="vpchip"><input type="checkbox" class="ex-c" value="' + esc(q.id) + '"/>' + avatarHtml(q, 20) + esc(q.name) + '</label>'; }).join('') : '<span style="font-size:12px;color:var(--soft)">Add friends first so you have someone to tell.</span>') + '</div></div></div>'
+       + '</div>')
+    + '<div class="form-error" id="ex-err"></div>'
+    + '<button class="btn" id="ex-save" style="width:100%">' + (safetyOnly ? 'File trip log' : isNew ? 'Save expedition' : 'Save changes') + '</button>'
+    + (!isNew && !safetyOnly ? '<button class="btn danger" id="ex-del" style="width:100%;margin-top:6px">Cancel this expedition</button>' : '')
+    + '<button class="btn ghost" id="ex-x" style="width:100%;margin-top:6px">Back</button></div>';
+  openSheet();
+  function len(){
+    var a = document.getElementById('ex-start').value, b = document.getElementById('ex-end').value, el = document.getElementById('ex-len');
+    if (el) el.textContent = a && b && b >= a ? (expNights(a, b) + 1) + ' days, ' + expNights(a, b) + ' nights' : '';
+  }
+  len();
+  document.getElementById('ex-start').addEventListener('change', function(){ len(); var ld = document.getElementById('ex-ldate'); if (ld) ld.value = this.value; });
+  document.getElementById('ex-end').addEventListener('change', function(){ len(); var rd = document.getElementById('ex-rdate'); if (rd) rd.value = this.value; });
+  var cb = document.getElementById('ex-log'), box = document.getElementById('ex-logbox');
+  if (cb) { box.style.display = cb.checked ? '' : 'none'; cb.addEventListener('change', function(){ box.style.display = cb.checked ? '' : 'none'; }); }
+  var bs = document.getElementById('ex-backsafe'); if (bs) bs.addEventListener('click', function(){ expMarkBack(lg.id); });
+  document.getElementById('ex-x').addEventListener('click', renderExpeditions);
+  var del = document.getElementById('ex-del');
+  if (del) del.addEventListener('click', function(){
+    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to cancel it'; return; }
+    var sb = expSb(); if (!sb) return;
+    sb.from('trips').update({ status:'cancelled' }).eq('id', t.id).then(function(r){
+      if (r.error) { document.getElementById('ex-err').textContent = r.error.message; return; }
+      t.status = 'cancelled'; ASCAL.expeditions = ASCAL.expeditions.filter(function(x){ return x.id !== t.id; });
+      renderAll(); renderExpeditions(); showToast('Expedition cancelled');
+    });
+  });
+  document.getElementById('ex-save').addEventListener('click', function(){
+    var err = document.getElementById('ex-err'), sb = expSb();
+    var title = document.getElementById('ex-title').value.trim(), st = document.getElementById('ex-start').value, en = document.getElementById('ex-end').value;
+    if (!title) { err.textContent = 'Give it a name.'; return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(st) || !/^\d{4}-\d{2}-\d{2}$/.test(en)) { err.textContent = 'Pick the start and end dates.'; return; }
+    if (en < st) { err.textContent = 'It can’t end before it starts.'; return; }
+    var cap = parseInt(document.getElementById('ex-cap').value, 10), cost = parseFloat(document.getElementById('ex-cost').value);
+    var row = { title:title, sport:document.getElementById('ex-sport').value, place_name:document.getElementById('ex-place').value.trim() || null, start_date:st, end_date:en,
+      capacity:isFinite(cap) && cap > 0 ? cap : null, cost_amount:isFinite(cost) && cost >= 0 ? cost : null, cost_currency:document.getElementById('ex-cur').value,
+      included:document.getElementById('ex-incl').value.trim() || null, prerequisites:document.getElementById('ex-prereq').value.trim() || null,
+      description:document.getElementById('ex-desc').value.trim() || null, privacy:document.getElementById('ex-priv').value, vetting:document.getElementById('ex-vet').value };
+    var wantLog = cb && cb.checked, logRow = null;
+    if (wantLog) {
+      var dep = new Date(document.getElementById('ex-ldate').value + 'T' + (document.getElementById('ex-ltime').value || '07:00'));
+      var ret = new Date(document.getElementById('ex-rdate').value + 'T' + (document.getElementById('ex-rtime').value || '20:00'));
+      if (isNaN(dep) || isNaN(ret)) { err.textContent = 'Set when you’re leaving and when you’ll be back.'; return; }
+      if (ret <= dep) { err.textContent = 'The back-by time has to be after you leave.'; return; }
+      var cids = Array.prototype.map.call(document.querySelectorAll('.ex-c:checked'), function(c){ return c.value; });
+      if (!cids.length) { err.textContent = 'Pick at least one friend to tell — or untick the trip log.'; return; }
+      var route = document.getElementById('ex-route').value.trim();
+      logRow = { title:title, area:row.place_name, party:document.getElementById('ex-party').value.trim() || null,
+        plan_notes:[route, row.description].filter(Boolean).join('\n\n') || null, depart_at:dep.toISOString(), return_by:ret.toISOString(), contact_ids:cids };
+    }
+    if (!sb || /^demo/.test(viewerId)) { err.textContent = 'Sign in to save expeditions (demo mode doesn’t save).'; return; }
+    var btn = this; btn.disabled = true; btn.textContent = 'Saving…';
+    var q = isNew ? sb.from('trips').insert(Object.assign({ organiser_id:viewerId, status:'open' }, row)).select('*').single()
+                  : sb.from('trips').update(row).eq('id', t.id).select('*').single();
+    q.then(function(r){
+      if (r.error) throw r.error;
+      var saved = r.data;
+      EXP.mine = EXP.mine.filter(function(x){ return x.id !== saved.id; }).concat([saved]);
+      ASCAL.expeditions = ASCAL.expeditions.filter(function(x){ return x.id !== saved.id; }).concat([saved]);
+      if (!logRow) return saved;
+      return sb.from('trip_logs').insert(Object.assign({ user_id:viewerId }, logRow)).select(EXP_LOGCOLS).single()
+        .then(function(lr){ if (lr.error) throw lr.error; EXP.logs.push(lr.data); return saved; });
+    }).then(function(){
+      renderAll(); renderExpCard(); renderExpeditions();
+      showToast(safetyOnly ? 'Trip log filed' : isNew ? 'Expedition saved' + (logRow ? ' — trip log filed' : '') : 'Saved');
+    }).catch(function(e){
+      btn.disabled = false; btn.textContent = safetyOnly ? 'File trip log' : isNew ? 'Save expedition' : 'Save changes';
+      err.textContent = 'Couldn’t save: ' + (e && e.message);
+    });
+  });
+}
+document.getElementById('exp-btn').addEventListener('click', function(){
+  renderExpeditions();
+  if (!EXP.loaded) loadExpeditions().then(function(){ if (document.getElementById('exp-wrap') && !document.getElementById('ex-save')) renderExpeditions(); });
+});
+
 function bindDaySheetLocal(date){
   var card = document.getElementById('sheet-card');
+  card.querySelectorAll('[data-exp-open]').forEach(function(b){ b.addEventListener('click', function(){ openExpedition(b.dataset.expOpen); }); });
   bindOsm();
   var ai = document.getElementById('area-input');
   if (ai) ai.addEventListener('change', function(){ searchArea = ai.value.trim(); renderDaySheet(); });
@@ -8230,7 +8486,9 @@ function loadPeopleAndGroups(){
     .then(function(){ GROUPS.forEach(ensureGroupThread); })
     .catch(function(e){ console.warn('[friend-calendar] threads load failed:', e && e.message); })
     .then(function(){ return loadActionSyncCalendar(sb); })
-    .catch(function(e){ console.warn('[friend-calendar] ActionSync calendar load failed:', e && e.message); });
+    .catch(function(e){ console.warn('[friend-calendar] ActionSync calendar load failed:', e && e.message); })
+    .then(function(){ return loadExpeditions(); })
+    .then(function(){ renderAll(); });
 }
 function blockFromRow(row){
   return { id:row.id, date:row.date, start:row.start_hour, end:row.end_hour,
