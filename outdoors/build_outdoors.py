@@ -222,6 +222,21 @@ SHOE_NAME = re.compile(r'\bsnow ?shoe', re.I)
 OKU = ('yes', 'designated', 'permissive')
 def explicit_flags(t):
     return ('h' if t.get('foot') in OKU else '') + ('b' if t.get('bicycle') in OKU or any(k in t for k in ('mtb:scale', 'mtb:scale:imba')) else '')
+# Lift sample points on a ~1 km grid, to tell lift-served (in-resort) runs from backcountry ones.
+LIFT_GRID = {}
+for _p in places:
+    if _p['cat'] == 'lift':
+        _q = _p.get('pts') or [_p['lat'], _p['lng']]
+        for _i in range(0, len(_q), 2): LIFT_GRID.setdefault((int(_q[_i] * 100), int(_q[_i + 1] * 70)), []).append((_q[_i], _q[_i + 1]))
+def lift_served(p, within=1200):
+    q = p.get('pts') or [p['lat'], p['lng']]
+    for i in range(0, len(q), 2):
+        a = (q[i], q[i + 1]); gy, gx = int(a[0] * 100), int(a[1] * 70)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for b in LIFT_GRID.get((gy + dy, gx + dx), ()):
+                    if dist(a, b) <= within: return True
+    return False
 def ski_kind(p):
     t = p['t']; pt = t.get('piste:type'); n = p.get('name') or ''
     if p['cat'] == 'lift': return 'alpine'
@@ -233,7 +248,9 @@ def ski_kind(p):
     if pt == 'nordic': return 'xc'
     if pt == 'skitour': return 'tour'
     if pt == 'sled': return None
-    if t.get('piste:grooming') == 'backcountry' or t.get('piste:difficulty') in ('freeride', 'extreme'): return 'bc'
+    # Backcountry means no lift access. Anything lift-served is in-resort (alpine), even ungroomed freeride
+    # terrain. (Terrain just outside a resort that you still hike to is "slack-country" -- not split out yet.)
+    if (t.get('piste:grooming') == 'backcountry' or t.get('piste:difficulty') in ('freeride', 'extreme')) and not lift_served(p): return 'bc'
     return 'alpine'
 n_re = 0
 for p in places:

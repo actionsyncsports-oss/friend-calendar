@@ -145,7 +145,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03h · outdoors</div>
+<div class="stamp">V03i · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -204,7 +204,7 @@ function skiKind(p){
   if (p.cat !== 'run') return null;
   var pt = p.t['piste:type'];
   return pt === 'nordic' ? 'xc' : pt === 'skitour' ? 'tour' : (pt === 'hike' || pt === 'snowshoe') ? 'shoe' : pt === 'sled' ? null
-    : (p.t['piste:grooming'] === 'backcountry' || /freeride|extreme/.test(p.t['piste:difficulty'] || '')) ? 'bc' : 'alpine';
+    : 'alpine';   // backcountry (no lift access) is decided in the build, where the lifts are known
 }
 var SKI = {
   alpine: { label:'Alpine ski run',          area:'Ski hill',                 g:'⛷', color:'#3b82f6', chip:'Alpine' },
