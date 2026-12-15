@@ -547,7 +547,7 @@ if os.path.exists(GUIDE):
         else: rule = None
         t = best['t']
         t['dg_note'] = note
-        t['dg_rule'] = ', '.join(x for x in ['on leash' if on == 'Yes' else '', 'off-leash' if off == 'Yes' else 'off-leash at set times or places' if off == 'Ltd' else '', 'some areas no dogs' if no == 'Yes' else ''] if x)
+        t['dg_rule'] = ', '.join(x for x in ['on leash' if on == 'Yes' else '', 'off-leash' if off == 'Yes' else 'off-leash at set times or places' if off == 'Ltd' else '', ('some areas no dogs' if (on or off) else 'no dogs') if no == 'Yes' else ''] if x)
         if addr: t.setdefault('addr', addr)
         if best.get('type') == 'asg' and best['t']['dogkind'] == 'leash': rule = 'leash'
         # The guide beats a rule inherited from the surrounding park (e.g. a designated dog beach inside a park
