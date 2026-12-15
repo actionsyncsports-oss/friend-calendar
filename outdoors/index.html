@@ -38,6 +38,13 @@ button{font-family:inherit}
 .feed-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
 .feed-tab .n{color:var(--dim);margin-left:4px}
 .feed-tab.active .n{color:var(--cyan);opacity:.7}
+.feed-tabs{gap:6px;padding:8px 10px}
+.fchip{flex:none;padding:6px 11px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--soft);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.fchip .n{color:var(--dim);margin-left:5px;font-weight:600}
+.fchip.on{background:rgba(34,211,238,.14);border-color:var(--cyan);color:var(--cyan)}
+.fchip.on .n{color:var(--cyan);opacity:.75}
+.fchip.clear{background:none;border-style:dashed}
+.zoomnote{font-size:11.5px;color:var(--soft);background:#0a1220;border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin-bottom:8px;line-height:1.4}
 .feed-head{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:8px 12px 0;font-size:11px;color:var(--soft)}
 .feed-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 24px;-webkit-overflow-scrolling:touch}
 .row{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}
@@ -108,10 +115,10 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03a · outdoors</div>
+<div class="stamp">V03b · outdoors</div>
 
 <script>
-// ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, trails, dog areas,
+// ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
 // campsites, hot springs, cabins and huts, ski hills, climbing, beaches, viewpoints and more.
 // Same model as the main map: a circle in the middle of the view, and the feed lists what's in it.
 //
@@ -132,54 +139,56 @@ function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? 
 // ---- Categories: one place each, colour + glyph for the marker. ----
 var CATS = {
   dog:       { label:'Dog area',      plural:'Dog areas',     color:'#f59e0b', g:'🐕' },
-  trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🥾' },
-  trail:     { label:'Trail',         plural:'Trails',        color:'#16a34a', g:'〰' },
+  trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🚩' },
+  trail:     { label:'Trail',         plural:'Trails',        color:'#16a34a', g:'🥾' },
   camp:      { label:'Campsite',      plural:'Camping',       color:'#f97316', g:'⛺' },
   hotspring: { label:'Hot spring',    plural:'Hot springs',   color:'#ec4899', g:'♨' },
   cabin:     { label:'Cabin / hut',   plural:'Cabins & huts', color:'#a16207', g:'🛖' },
-  ski:       { label:'Ski hill',      plural:'Ski hills',     color:'#38bdf8', g:'⛷' },
+  ski:       { label:'Ski hill',      plural:'Ski hills',     color:'#38bdf8', g:'🏔' },
+  run:       { label:'Ski run',       plural:'Ski runs',      color:'#60a5fa', g:'⛷' },
+  lift:      { label:'Lift',          plural:'Lifts',         color:'#818cf8', g:'🚡' },
   climb:     { label:'Climbing',      plural:'Climbing',      color:'#a78bfa', g:'🧗' },
+  bike:      { label:'Bike park',     plural:'Bike parks',    color:'#ef4444', g:'🚵' },
   beach:     { label:'Beach',         plural:'Beaches',       color:'#eab308', g:'🏖' },
   launch:    { label:'Boat launch',   plural:'Boat launches', color:'#0ea5e9', g:'🛶' },
   view:      { label:'Viewpoint',     plural:'Viewpoints',    color:'#14b8a6', g:'👁' },
   picnic:    { label:'Picnic site',   plural:'Picnic',        color:'#84cc16', g:'🧺' },
+  wc:        { label:'Washroom',      plural:'Washrooms',     color:'#64748b', g:'🚻' },
+  water:     { label:'Drinking water',plural:'Drinking water',color:'#06b6d4', g:'🚰' },
   discgolf:  { label:'Disc golf',     plural:'Disc golf',     color:'#e879f9', g:'🥏' },
   park:      { label:'Park / reserve',plural:'Parks',         color:'#4ade80', g:'🌲' }
 };
-var TABS = ['all', 'dog', 'trailhead', 'trail', 'camp', 'hotspring', 'cabin', 'ski', 'climb', 'beach', 'launch', 'view', 'picnic', 'discgolf', 'park'];
+// Big places: pinned at any zoom, and the only ones listed when zoomed out over a whole region.
+// The rest (trails, runs, lifts, washrooms, water, viewpoints, picnic spots) get pins once you zoom in.
+var MAJOR = { ski:1, hotspring:1, cabin:1, camp:1, trailhead:1, dog:1, climb:1, beach:1, park:1, discgolf:1, bike:1 };
+var PIN_ZOOM = 14;
+function isHike(p){ return (p.cat === 'trail' && (p.f || 'h').indexOf('h') !== -1) || p.cat === 'trailhead'; }
+function isBike(p){ return (p.cat === 'trail' && (p.f || '').indexOf('b') !== -1) || p.cat === 'bike'; }
+function glyphOf(p){ return p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
+function colorOf(p){ return p.cat === 'trail' && p.f === 'b' ? '#ef4444' : CATS[p.cat].color; }
+function trailUse(p){ return p.f === 'b' ? 'Bike' : p.f === 'bh' ? 'Hike & bike' : 'Hike'; }
 
-// OSM tags -> our category. Order matters: a hut with a dog tag is a hut that allows dogs.
-function classify(t){
-  if (t.leisure === 'dog_park') return 'dog';
-  if (t.natural === 'hot_spring') return 'hotspring';
-  if (t.tourism === 'alpine_hut' || t.tourism === 'wilderness_hut' || (t.amenity === 'shelter' && /hut|lean_to/.test(t.shelter_type || ''))) return 'cabin';
-  if (t.tourism === 'camp_site' || t.tourism === 'caravan_site') return 'camp';
-  if (t.landuse === 'winter_sports') return 'ski';
-  // Climbers map every single route and boulder problem; the feed wants the crag or the gym.
-  if (/^(route|route_bottom|route_top|boulder)$/.test(t.climbing || '')) return null;
-  if (t.sport === 'climbing' || t.climbing) return 'climb';
-  if (t.highway === 'trailhead') return 'trailhead';
-  if (t.route === 'hiking' || t.route === 'foot' || t.route === 'mtb') return 'trail';
-  if (t.leisure === 'slipway') return 'launch';
-  if (t.natural === 'beach') return 'beach';
-  if (t.tourism === 'viewpoint') return 'view';
-  if (t.tourism === 'picnic_site') return 'picnic';
-  if (t.leisure === 'disc_golf_course') return 'discgolf';
-  if (t.boundary === 'protected_area' || t.boundary === 'national_park' || t.leisure === 'nature_reserve') return 'park';
-  if (t.highway) return 'trail';                 // a named path that carries a dog rule
-  if (t.dog) return 'dog';                       // e.g. a town park tagged with its dog rule
-  return null;
-}
-// Dog rule from the tags. null = not listed (never "allowed").
-function dogRule(t){
-  if (t.leisure === 'dog_park') return 'park';
-  var d = t.dog; if (!d) return null;
-  if (d === 'unleashed' || d === 'designated') return 'off';
-  if (d === 'leashed') return 'leash';
-  if (d === 'yes') return 'yes';
-  if (d === 'no') return 'no';
-  return null;
-}
+// Filters. Pick any number: places matching any of them are listed. "Dog friendly" narrows the
+// others instead (Hiking + Dog friendly = dog-friendly hikes); on its own it lists everywhere dogs can go.
+var FILTERS = [
+  ['hike',      'Hiking',            isHike],
+  ['bike',      'Biking',            isBike],
+  ['dog',       'Dog friendly',      function(p){ return inDogTab(p); }],
+  ['camp',      'Camping',           function(p){ return p.cat === 'camp'; }],
+  ['wc',        'Washrooms',         function(p){ return p.cat === 'wc' || (p.cat !== 'trail' && p.t.toilets === 'yes'); }],
+  ['water',     'Drinking water',    function(p){ return p.cat === 'water' || (p.cat !== 'trail' && p.t.drinking_water === 'yes'); }],
+  ['ski',       'Skiing',            function(p){ return p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift'; }],
+  ['hotspring', 'Hot springs',       function(p){ return p.cat === 'hotspring'; }],
+  ['cabin',     'Cabins & huts',     function(p){ return p.cat === 'cabin'; }],
+  ['climb',     'Climbing',          function(p){ return p.cat === 'climb'; }],
+  ['lake',      'Beaches & launches',function(p){ return p.cat === 'beach' || p.cat === 'launch'; }],
+  ['view',      'Viewpoints',        function(p){ return p.cat === 'view'; }],
+  ['picnic',    'Picnic',            function(p){ return p.cat === 'picnic'; }],
+  ['park',      'Parks',             function(p){ return p.cat === 'park'; }],
+  ['discgolf',  'Disc golf',         function(p){ return p.cat === 'discgolf'; }]
+];
+var FBY = {}; FILTERS.forEach(function(f){ FBY[f[0]] = f; });
+// Dog rule (from the build). null = not listed (never "allowed").
 var DOG = {
   park:  { cls:'ok',  short:'Dog park',       long:'Off-leash dog park' },
   off:   { cls:'ok',  short:'Off-leash',      long:'Dogs allowed off-leash' },
@@ -189,6 +198,19 @@ var DOG = {
 };
 function inDogTab(p){ return p.cat === 'dog' || (p.dog && p.dog !== 'no'); }
 var SAC = { hiking:'T1 easy hiking', mountain_hiking:'T2 mountain hiking', demanding_mountain_hiking:'T3 demanding', alpine_hiking:'T4 alpine', demanding_alpine_hiking:'T5 demanding alpine', difficult_alpine_hiking:'T6 difficult alpine' };
+// Bike trail rating (IMBA, as on trail signs) and ski run rating.
+var IMBA = { '0':['White','Easiest'], '1':['Green','Easy'], '2':['Blue','Intermediate'], '3':['Black','Difficult'], '4':['Double black','Extreme'] };
+var PISTE = { novice:['Green','Beginner'], easy:['Green','Easy'], intermediate:['Blue','Intermediate'], advanced:['Black','Advanced'], expert:['Double black','Expert'], freeride:['Off-piste','Freeride'], extreme:['Extreme','Extreme'] };
+var LIFT = { chair_lift:'Chairlift', gondola:'Gondola', cable_car:'Cable car', mixed_lift:'Chair/gondola', drag_lift:'Surface lift', 't-bar':'T-bar', 'j-bar':'J-bar', platter:'Platter lift', rope_tow:'Rope tow', magic_carpet:'Magic carpet', zip_line:'Zip line' };
+function rating(p){
+  var t = p.t;
+  if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) return IMBA[t['mtb:scale:imba']][0];
+  if (t['piste:difficulty'] && PISTE[t['piste:difficulty']]) return PISTE[t['piste:difficulty']][0];
+  if (t.sac_scale && SAC[t.sac_scale]) return SAC[t.sac_scale].split(' ')[0];
+  if (t['mtb:scale'] != null && t['mtb:scale'] !== '') return 'S' + String(t['mtb:scale']).replace(/[^0-6+-]/g, '');
+  return '';
+}
+function lenKm(m){ return m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'; }
 
 // ---- Map + the circle (as on the main ActionSync map) ----
 var map = L.map('map', { zoomControl:false, preferCanvas:false }).setView([49.70, -123.15], 11);   // until we know where you are
@@ -214,14 +236,15 @@ function drawCircle(){
   if (_circle) map.removeLayer(_circle);
   var sz = map.getSize(), ctr = map.containerPointToLatLng(L.point(sz.x / 2, sz.y / 2));
   var top = map.containerPointToLatLng(L.point(sz.x / 2, sz.y * 0.125)), side = map.containerPointToLatLng(L.point(sz.x * 0.875, sz.y / 2));
-  var r = Math.min(haversine(ctr.lat, ctr.lng, top.lat, top.lng), haversine(ctr.lat, ctr.lng, side.lat, side.lng), 100000);
+  var r = Math.min(haversine(ctr.lat, ctr.lng, top.lat, top.lng), haversine(ctr.lat, ctr.lng, side.lat, side.lng), 900000);
   CIRCLE = { lat:ctr.lat, lng:ctr.lng, r:r };
   _circle = L.circle(ctr, { radius:r, color:'rgba(34,211,238,0.55)', fillColor:'rgba(34,211,238,0.05)', weight:1.5, fillOpacity:1, interactive:false }).addTo(map);
 }
 
 // ---- Data: our BC tiles, loaded as the circle reaches them ----
 var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
-var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {};
+var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0;
+function wide(){ return CIRCLE.r > MAX_FETCH_R; }
 fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
 function tilesForCircle(){
   var dLat = CIRCLE.r / 111320, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)), out = [];
@@ -232,7 +255,15 @@ function tilesForCircle(){
 var CELLS = TILES;   // (the feed asks whether anything is still loading)
 function ensureCells(){
   if (!INDEX) return;
-  if (CIRCLE.r > MAX_FETCH_R) { setStatus('Zoom in to load places here'); return; }
+  if (wide()) {   // zoomed out: the big places for all of BC, one small file
+    if (MAJOR_LOADED) return;
+    MAJOR_LOADED = 1; setStatus('Loading…');
+    fetch(DATA + 'major.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
+      list.forEach(function(p){ if (!PLACES[p.id]) { p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; } });
+      MAJOR_LOADED = 2; setStatus(''); render();
+    }, function(){ MAJOR_LOADED = 0; setStatus(''); });
+    return;
+  }
   var have = {}; INDEX.tiles.forEach(function(k){ have[k] = 1; });
   var todo = tilesForCircle().filter(function(k){ return have[k] && !TILES[k]; });
   if (!todo.length) { setStatus(''); return; }
@@ -252,74 +283,101 @@ function tileOf(p){ return Math.floor(p.lat / TILE) + '_' + Math.floor(p.lng / T
 function setStatus(s){ var el = document.getElementById('status'); el.textContent = s; el.style.display = s ? 'block' : 'none'; }
 
 // ---- Feed + markers ----
-var TAB = (function(){ try { return localStorage.getItem('aso_tab') || 'all'; } catch (e) { return 'all'; } })();
+var FSEL = (function(){ try { return (JSON.parse(localStorage.getItem('aso_f') || '[]') || []).filter(function(k){ return FBY[k]; }); } catch (e) { return []; } })();
 var SEL = null, _layer = L.layerGroup().addTo(map), _markers = {}, _geom = null, MAX_SHOWN = 400;
 function inCircle(){
-  var out = [], seen = {};
+  var out = [], seen = {}, dupes = [], w = wide();
   Object.keys(PLACES).forEach(function(id){
-    var p = PLACES[id], d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng);
+    var p = PLACES[id]; if (w && !MAJOR[p.cat]) return;
+    var d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng), at = null;
+    // A trail counts if any part of it is in the circle; its pin goes on the closest part.
+    if (p.pts && d > CIRCLE.r * 0.2) for (var i = 0; i < p.pts.length; i += 2) {
+      var di = haversine(CIRCLE.lat, CIRCLE.lng, p.pts[i], p.pts[i + 1]); if (di < d) { d = di; at = [p.pts[i], p.pts[i + 1]]; }
+    }
     if (d > CIRCLE.r) return;
-    // Long trails come back in pieces: one entry per name + category within ~3 km.
-    if (p.name && (p.cat === 'trail' || p.cat === 'dog')) {
+    // The same washroom or tap mapped twice (a point and a building): list it once.
+    if (p.cat === 'wc' || p.cat === 'water') {
+      if (dupes.some(function(q){ return q.cat === p.cat && haversine(q.lat, q.lng, p.lat, p.lng) < 60; })) return;
+      dupes.push(p);
+    }
+    // A long trail can come back as a few pieces: one entry per name + kind within ~3 km.
+    if (p.name && /^(trail|run|lift|dog)$/.test(p.cat)) {
       var key = p.cat + '|' + p.name.toLowerCase() + '|' + Math.round(p.lat * 30) + '|' + Math.round(p.lng * 20);
       if (seen[key]) return; seen[key] = 1;
     }
-    out.push({ p:p, d:d });
+    out.push({ p:p, d:d, at:at });
   });
   return out.sort(function(a, b){ return a.d - b.d; });
 }
-function matchTab(p, tab){ return tab === 'all' ? true : tab === 'dog' ? inDogTab(p) : p.cat === tab; }
-function pinHtml(p, sel){ var c = CATS[p.cat]; return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + c.color + '">' + c.g + '</div>'; }
+function passes(p, sel){
+  var types = sel.filter(function(k){ return k !== 'dog'; }), dog = sel.indexOf('dog') !== -1;
+  if (dog && !inDogTab(p)) return false;
+  return !types.length || types.some(function(k){ return FBY[k][2](p); });
+}
+function pinHtml(p, sel){ return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div>'; }
 function render(){
-  var all = inCircle(), counts = { all:all.length };
-  all.forEach(function(x){ TABS.forEach(function(t){ if (t !== 'all' && matchTab(x.p, t)) counts[t] = (counts[t] || 0) + 1; }); });
-  document.getElementById('tabs').innerHTML = TABS.map(function(t){
-    if (t !== 'all' && t !== TAB && !counts[t]) return '';
-    return '<button class="feed-tab' + (t === TAB ? ' active' : '') + '" data-tab="' + t + '">' + (t === 'all' ? 'All' : CATS[t].plural) + '<span class="n">' + (counts[t] || 0) + '</span></button>';
-  }).join('');
-  var list = all.filter(function(x){ return matchTab(x.p, TAB); });
-  document.getElementById('fh-l').textContent = list.length + ' ' + (TAB === 'all' ? 'places' : CATS[TAB].plural.toLowerCase()) + ' in the circle';
+  var all = inCircle(), w = wide();
+  var list = all.filter(function(x){ return passes(x.p, FSEL); });
+  // Counts: what you'd get by adding each filter to what's on now.
+  document.getElementById('tabs').innerHTML = (FSEL.length ? '<button class="fchip clear" data-f="">Clear</button>' : '<button class="fchip on" data-f="">All<span class="n">' + all.length + '</span></button>')
+    + FILTERS.map(function(f){
+      var on = FSEL.indexOf(f[0]) !== -1, n = 0;
+      if (on) n = list.filter(function(x){ return f[0] === 'dog' ? inDogTab(x.p) : f[2](x.p); }).length;
+      else { var trial = FSEL.concat([f[0]]); all.forEach(function(x){ if (passes(x.p, trial) && (f[0] === 'dog' || f[2](x.p))) n++; }); }
+      if (!n && !on) return '';
+      return '<button class="fchip' + (on ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '<span class="n">' + n + '</span></button>';
+    }).join('');
+  document.getElementById('fh-l').textContent = list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
   var feed = document.getElementById('feed');
+  var note = w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '';
   if (!list.length) {
-    var loading = Object.keys(CELLS).some(function(k){ return CELLS[k] === 'loading'; });
-    feed.innerHTML = '<div class="empty">' + (CIRCLE.r > MAX_FETCH_R && !all.length ? 'Zoom in on an area to see its trails, campsites, dog areas and more.'
-      : loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (TAB === 'all' ? '' : ' for ' + esc(CATS[TAB].plural.toLowerCase())) + '. Move the map or zoom out.') + '</div>';
+    var loading = Object.keys(TILES).some(function(k){ return TILES[k] === 'loading'; }) || MAJOR_LOADED === 1;
+    feed.innerHTML = note + '<div class="empty">' + (loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (FSEL.length ? ' for these filters' : '') + '. Move the map or zoom out.') + '</div>';
   } else {
-    feed.innerHTML = list.slice(0, 200).map(function(x){
-      var p = x.p, c = CATS[p.cat], tags = [];
+    feed.innerHTML = note + list.slice(0, 200).map(function(x){
+      var p = x.p, c = CATS[p.cat], tags = [], r = rating(p), sub = c.label;
+      if (p.cat === 'trail') sub = trailUse(p) + ' trail';
+      if (p.cat === 'lift' && LIFT[p.t.aerialway]) sub = LIFT[p.t.aerialway];
+      if (p.cat === 'run' && p.t['piste:type'] === 'nordic') sub = 'Cross-country trail';
+      if (p.len && /^(trail|run|lift)$/.test(p.cat)) sub += ' · ' + lenKm(p.len);
+      if (r) tags.push('<span class="tg">' + esc(r) + '</span>');
       if (p.dog) tags.push('<span class="tg ' + DOG[p.dog].cls + '">' + DOG[p.dog].short + '</span>');
       if (p.t.fee === 'yes') tags.push('<span class="tg">Fee</span>'); else if (p.t.fee === 'no') tags.push('<span class="tg">Free</span>');
-      if (p.t.sac_scale && SAC[p.t.sac_scale]) tags.push('<span class="tg">' + SAC[p.t.sac_scale].split(' ')[0] + '</span>');
       if (p.cat === 'climb') tags.push('<span class="tg">' + (p.t.indoor === 'yes' || p.t.leisure === 'sports_centre' || p.t.building ? 'Gym' : 'Outdoor') + '</span>');
+      if (p.cat !== 'wc' && p.t.toilets === 'yes') tags.push('<span class="tg">Washroom</span>');
       if (p.t.ele) tags.push('<span class="tg">' + esc(Math.round(parseFloat(p.t.ele)) || p.t.ele) + ' m</span>');
-      return '<div class="row' + (SEL === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div class="dot" style="background:' + c.color + '">' + c.g + '</div><div style="min-width:0;flex:1">'
-        + '<div class="nm">' + esc(p.name || c.label) + '</div><div class="mt">' + c.label + ' · ' + km(x.d) + ' away</div>'
+      return '<div class="row' + (SEL === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div class="dot" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div><div style="min-width:0;flex:1">'
+        + '<div class="nm">' + esc(p.name || c.label) + '</div><div class="mt">' + esc(sub) + ' · ' + km(x.d) + ' away</div>'
         + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div></div>';
     }).join('') + (list.length > 200 ? '<div class="empty">Showing the nearest 200. Zoom in for the rest.</div>' : '');
   }
-  // Markers: what the feed shows (nearest first), capped so a big circle stays smooth.
-  // Pins that would sit on top of each other are skipped (the feed still lists them); the rarer,
-  // more useful kinds win the spot. Zooming in brings the rest back.
-  var keep = {}, grid = {}, PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','beach','launch','trail','park','discgolf','view','picnic'];
-  var placed = list.slice(0, MAX_SHOWN * 2).slice().sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
+  // Markers: the big places at any zoom; trails, runs, lifts, washrooms and the like once you're
+  // zoomed in (or when you've picked a filter for them). Pins that would sit on top of each other are
+  // skipped -- the feed still lists them -- and the rarer, more useful kinds win the spot.
+  var keep = {}, grid = {}, close = map.getZoom() >= PIN_ZOOM || FSEL.length > 0;
+  var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic'];
+  var placed = list.filter(function(x){ return MAJOR[x.p.cat] || close; }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
     if (x.p.id === SEL) return true;
-    var pt = map.latLngToContainerPoint([x.p.lat, x.p.lng]), gx = Math.floor(pt.x / 24), gy = Math.floor(pt.y / 24), k = gx + ',' + gy;
+    var pt = map.latLngToContainerPoint(x.at || [x.p.lat, x.p.lng]), gx = Math.floor(pt.x / 30), gy = Math.floor(pt.y / 30), k = gx + ',' + gy;
     if (grid[k]) return false; grid[k] = 1; return true;
   }).slice(0, MAX_SHOWN);
   if (SEL && PLACES[SEL] && !placed.some(function(x){ return x.p.id === SEL; })) placed.push({ p:PLACES[SEL] });
   placed.forEach(function(x){
     var p = x.p; keep[p.id] = 1;
+    if (_markers[p.id] && x.at) _markers[p.id].setLatLng(x.at);
     if (_markers[p.id]) { _markers[p.id].setIcon(L.divIcon({ className:'', html:pinHtml(p, SEL === p.id), iconSize:[34, 34], iconAnchor:[17, 17] })); return; }
-    var m = L.marker([p.lat, p.lng], { icon:L.divIcon({ className:'', html:pinHtml(p, SEL === p.id), iconSize:[34, 34], iconAnchor:[17, 17] }), title:p.name || CATS[p.cat].label, keyboard:false });
+    var m = L.marker(x.at || [p.lat, p.lng], { icon:L.divIcon({ className:'', html:pinHtml(p, SEL === p.id), iconSize:[34, 34], iconAnchor:[17, 17] }), title:p.name || CATS[p.cat].label, keyboard:false });
     m.on('click', function(){ openPlace(p.id, true); });
     _markers[p.id] = m.addTo(_layer);
   });
   Object.keys(_markers).forEach(function(id){ if (!keep[id] && id !== SEL) { _layer.removeLayer(_markers[id]); delete _markers[id]; } });
 }
 document.getElementById('tabs').addEventListener('click', function(e){
-  var b = e.target.closest('[data-tab]'); if (!b) return;
-  TAB = b.dataset.tab; try { localStorage.setItem('aso_tab', TAB); } catch (err) {}
+  var b = e.target.closest('[data-f]'); if (!b) return;
+  var k = b.dataset.f;
+  if (!k) FSEL = []; else if (FSEL.indexOf(k) !== -1) FSEL = FSEL.filter(function(x){ return x !== k; }); else FSEL = FSEL.concat([k]);
+  try { localStorage.setItem('aso_f', JSON.stringify(FSEL)); } catch (err) {}
   render(); document.getElementById('feed').scrollTop = 0;
 });
 document.getElementById('feed').addEventListener('click', function(e){ var r = e.target.closest('[data-id]'); if (r) openPlace(r.dataset.id, false); });
@@ -334,10 +392,24 @@ function openPlace(id, fromMap){
   var sub = p.cat === 'climb' ? (t.indoor === 'yes' || t.leisure === 'sports_centre' || t.building ? 'Climbing gym' : 'Outdoor climbing')
     : p.cat === 'cabin' ? (t.tourism === 'alpine_hut' ? 'Alpine hut' : t.tourism === 'wilderness_hut' ? 'Wilderness hut' : 'Shelter')
     : p.cat === 'park' ? (t.boundary === 'national_park' ? 'National park' : t.leisure === 'nature_reserve' ? 'Nature reserve' : 'Protected area')
-    : p.cat === 'trail' && t.route ? ({ hiking:'Hiking route', foot:'Walking route', mtb:'Mountain bike route' })[t.route] : c.label;
+    : p.cat === 'trail' && t.route ? ({ hiking:'Hiking route', foot:'Walking route', mtb:'Mountain bike route', bicycle:'Cycling route' })[t.route]
+    : p.cat === 'trail' ? ({ h:'Hiking trail', b:'Bike trail', bh:'Hiking & biking trail' })[p.f || 'h'] || 'Trail'
+    : p.cat === 'lift' ? (LIFT[t.aerialway] || 'Lift')
+    : p.cat === 'run' ? (t['piste:type'] === 'nordic' ? 'Cross-country ski trail' : t['piste:type'] === 'skitour' ? 'Ski touring route' : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
+    : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park') : c.label;
   add('Distance', km(d) + ' from the circle’s centre');
+  if (p.len && /^(trail|run|lift)$/.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
+  if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) add('Bike rating', esc(IMBA[t['mtb:scale:imba']][0] + ' — ' + IMBA[t['mtb:scale:imba']][1]));
+  if (t['mtb:scale'] != null && t['mtb:scale'] !== '') add('MTB scale', 'S' + esc(t['mtb:scale']));
+  if (t['piste:difficulty']) add('Run rating', esc(PISTE[t['piste:difficulty']] ? PISTE[t['piste:difficulty']][0] + ' — ' + PISTE[t['piste:difficulty']][1] : t['piste:difficulty']));
+  if (t['piste:grooming']) add('Grooming', esc(t['piste:grooming'].replace(/[_;]/g, ' ')));
+  if (t['aerialway:occupancy']) add('Seats', esc(t['aerialway:occupancy']));
+  if (p.cat === 'trail' && !t.route) add('Open to', esc([p.f && p.f.indexOf('h') !== -1 ? 'Walkers / hikers' : '', p.f && p.f.indexOf('b') !== -1 ? 'Bikes' : '', t.horse === 'yes' || t.horse === 'designated' ? 'Horses' : ''].filter(Boolean).join(', ')));
+  if (t.trail_visibility) add('Trail visibility', esc(t.trail_visibility));
+  if (t.incline) add('Incline', esc(t.incline));
+  if (p.cat === 'wc') add('Washroom', esc([t.fee === 'yes' ? 'Pay' : '', t.unisex === 'yes' ? 'Unisex' : '', t.wheelchair === 'yes' ? 'Wheelchair accessible' : ''].filter(Boolean).join(', ') || 'Public'));
   if (t.sac_scale) add('Difficulty', esc(SAC[t.sac_scale] || t.sac_scale));
-  if (t.distance) add('Length', esc(t.distance) + (/[a-z]/i.test(t.distance) ? '' : ' km'));
+  if (t.distance && !p.len) add('Length', esc(t.distance) + (/[a-z]/i.test(t.distance) ? '' : ' km'));
   if (t.ele) add('Elevation', esc(t.ele) + ' m');
   if (t.surface) add('Surface', esc(t.surface.replace(/_/g, ' ')));
   if (t.fee || t.charge) add('Fee', esc(t.charge || (t.fee === 'yes' ? 'Yes' : t.fee === 'no' ? 'Free' : t.fee)));
@@ -352,7 +424,8 @@ function openPlace(id, fromMap){
   if (t['climbing:routes']) add('Routes', esc(t['climbing:routes']));
   if (t['climbing:grade:yds_class:min'] || t['climbing:grade:yds_class:max']) add('Grades', esc([t['climbing:grade:yds_class:min'], t['climbing:grade:yds_class:max']].filter(Boolean).join(' – ')));
   if (t.temperature) add('Water temp', esc(t.temperature) + ' °C');
-  if (t.access && t.access !== 'yes') add('Access', esc(t.access));
+  if ((t.access === 'private' || t.access === 'no') && /^(trail|run)$/.test(p.cat)) add('Access', 'Crosses private land — the owner allows ' + esc([p.f && p.f.indexOf('h') !== -1 ? 'hikers' : '', p.f && p.f.indexOf('b') !== -1 ? 'bikes' : ''].filter(Boolean).join(' and ') || 'use') + '. Stay on the trail.');
+  else if (t.access && t.access !== 'yes') add('Access', esc(t.access));
   if (t.operator) add('Run by', esc(t.operator));
   if (t.phone || t['contact:phone']) add('Phone', esc(t.phone || t['contact:phone']));
   var web = safeUrl(t.website || t['contact:website'] || t.url), book = safeUrl(t['reservation:website']);
@@ -360,7 +433,8 @@ function openPlace(id, fromMap){
   var dogHtml = dr ? '<div class="dogbox ' + dr.cls + '"><b>🐕 ' + esc(dr.long) + '</b>' + (t['dog:conditional'] ? '<div style="margin-top:4px">Conditions: ' + esc(t['dog:conditional']) + '</div>' : '')
       + (p.dog === 'park' && (t.fenced === 'yes' || t.barrier === 'fence') ? '<div style="margin-top:4px">Fenced</div>' : '') + '<div style="margin-top:4px;color:var(--soft);font-size:12px">From OpenStreetMap. Seasonal closures (wildlife, beaches) may apply — check posted signs.</div></div>'
     : '<div class="dogbox unk"><b>🐕 Dog rules not listed</b><div style="margin-top:4px;color:var(--soft);font-size:12px">That doesn’t mean dogs are allowed. Check posted signs or ' + (t.operator ? esc(t.operator) : 'the operator') + '.</div></div>';
-  var html = '<div class="cat" style="color:' + c.color + '">' + c.g + ' ' + esc(sub) + '</div>'
+  if (/^(lift|wc|water)$/.test(p.cat) && !dr) dogHtml = '';
+  var html = '<div class="cat" style="color:' + colorOf(p) + '">' + glyphOf(p) + ' ' + esc(sub) + '</div>'
     + '<h3>' + esc(p.name || c.label) + '</h3>'
     + (t.description ? '<div style="font-size:13px;margin-top:6px;line-height:1.45">' + esc(t.description) + '</div>' : '')
     + dogHtml
@@ -368,7 +442,7 @@ function openPlace(id, fromMap){
     + '<div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '">Directions</a>'
     + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
-    + ((p.type !== 'node' && /^(trail|park|ski|dog|beach|camp|discgolf)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + ((p.type !== 'node' && /^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a></div>'
     + '<div class="note">Details come from OpenStreetMap, edited by volunteers, and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
@@ -386,7 +460,7 @@ function showShape(p){
     .then(function(j){
       var lines = j[p.id]; if (!lines || !lines.length) throw 0;
       if (_geom) map.removeLayer(_geom);
-      _geom = L.polyline(lines, { color:CATS[p.cat].color, weight:4, opacity:.9 }).addTo(map);
+      _geom = L.polyline(lines, { color:colorOf(p), weight:4, opacity:.9 }).addTo(map);
       closeSheet(); map.fitBounds(_geom.getBounds(), { padding:[30, 30], maxZoom:15 });
     })
     .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = 'No shape saved for this one'; } });
