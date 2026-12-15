@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;900&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/actionsync-auth.js"></script>
 <style>
 :root{--bg:#0a0d14;--surface:#0d1320;--card:#111a2b;--border:#1f2937;--text:#f9fafb;--soft:#9ca3af;--dim:#4b5563;--cyan:#22d3ee;--green:#22c55e;--amber:#fbbf24;--red:#ef4444}
 *{box-sizing:border-box}
@@ -44,6 +45,22 @@ button{font-family:inherit}
 .fchip.on{background:rgba(34,211,238,.14);border-color:var(--cyan);color:var(--cyan)}
 .fchip.on .n{color:var(--cyan);opacity:.75}
 .fchip.clear{background:none;border-style:dashed}
+.logrow{background:#17140a;border:1px solid rgba(245,158,11,.35);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}
+.logrow .who{font-size:11.5px;color:var(--soft)}
+.logrow .tx{font-size:13px;margin-top:4px;line-height:1.4;white-space:pre-line}
+.stars{color:#fbbf24;letter-spacing:1px}
+.tg.hz{background:rgba(239,68,68,.16);color:#fca5a5}
+.logbar{display:flex;align-items:center;gap:8px;background:#17140a;border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;cursor:pointer}
+.fsec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--soft);margin:14px 0 6px}
+.chipset{display:flex;flex-wrap:wrap;gap:6px}
+.chipset .c{padding:6px 10px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--soft);font-size:12px;font-weight:600;cursor:pointer}
+.chipset .c.on{background:rgba(34,211,238,.14);border-color:var(--cyan);color:var(--cyan)}
+.chipset .c.hz.on{background:rgba(239,68,68,.16);border-color:#ef4444;color:#fca5a5}
+.fin{width:100%;background:#0a1220;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:9px 10px;font:14px inherit;font-family:inherit;outline:none}
+.fin:focus{border-color:var(--cyan)}
+.starpick{font-size:26px;color:#374151;cursor:pointer;letter-spacing:4px}.starpick .on{color:#fbbf24}
+.legend{position:absolute;left:10px;bottom:22px;z-index:900;background:rgba(10,13,20,.88);border:1px solid var(--border);border-radius:10px;padding:6px 8px;font-size:10.5px;color:var(--soft);display:none;line-height:1.6}
+.legend i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .zoomnote{font-size:11.5px;color:var(--soft);background:#0a1220;border:1px solid var(--border);border-radius:10px;padding:7px 10px;margin-bottom:8px;line-height:1.4}
 .feed-head{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:8px 12px 0;font-size:11px;color:var(--soft)}
 .feed-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 24px;-webkit-overflow-scrolling:touch}
@@ -98,6 +115,7 @@ button{font-family:inherit}
   <div class="top">
     <div class="brand"><b class="bfull">ACTION<span>SYNC</span> · </b>OUTDOORS</div>
     <div class="search"><input id="q" type="search" placeholder="Go to a town or park" autocomplete="off"/><div class="sres" id="sres"></div></div>
+    <button class="ibtn" id="me" title="Account" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
     <button class="ibtn" id="locate" title="My location" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
   </div>
   <div class="body">
@@ -105,6 +123,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
+      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div></div>
     </div>
     <div class="feed-wrap">
       <div class="feed-tabs" id="tabs"></div>
@@ -115,7 +134,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03b · outdoors</div>
+<div class="stamp">V03c · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -312,7 +331,8 @@ function inCircle(){
   return out.sort(function(a, b){ return a.d - b.d; });
 }
 function passes(p, sel){
-  var types = sel.filter(function(k){ return k !== 'dog'; }), dog = sel.indexOf('dog') !== -1;
+  var types = sel.filter(function(k){ return k !== 'dog' && k !== 'logs'; }), dog = sel.indexOf('dog') !== -1;
+  if (sel.length && !types.length && !dog) return false;   // only "Field logs" picked: no places
   if (dog && !inDogTab(p)) return false;
   return !types.length || types.some(function(k){ return FBY[k][2](p); });
 }
@@ -321,7 +341,9 @@ function render(){
   var all = inCircle(), w = wide();
   var list = all.filter(function(x){ return passes(x.p, FSEL); });
   // Counts: what you'd get by adding each filter to what's on now.
+  var logsIn = logsInCircle(), showLogs = FSEL.indexOf('logs') !== -1;
   document.getElementById('tabs').innerHTML = (FSEL.length ? '<button class="fchip clear" data-f="">Clear</button>' : '<button class="fchip on" data-f="">All<span class="n">' + all.length + '</span></button>')
+    + (logsIn.length || showLogs ? '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">📝 Field logs<span class="n">' + logsIn.length + '</span></button>' : '')
     + FILTERS.map(function(f){
       var on = FSEL.indexOf(f[0]) !== -1, n = 0;
       if (on) n = list.filter(function(x){ return f[0] === 'dog' ? inDogTab(x.p) : f[2](x.p); }).length;
@@ -329,11 +351,16 @@ function render(){
       if (!n && !on) return '';
       return '<button class="fchip' + (on ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '<span class="n">' + n + '</span></button>';
     }).join('');
-  document.getElementById('fh-l').textContent = list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
+  var onlyLogs = showLogs && FSEL.length === 1;
+  document.getElementById('fh-l').textContent = onlyLogs ? logsIn.length + ' field log' + (logsIn.length === 1 ? '' : 's') + ' in the circle'
+    : list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
   var feed = document.getElementById('feed');
-  var note = w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '';
-  if (!list.length) {
+  var logHtml = showLogs ? (logsIn.length ? logsIn.slice(0, 100).map(logRowHtml).join('') : '<div class="empty">' + (ME ? 'No field logs in the circle yet. Open a trail or place and add one.' : 'Sign in to see and add field logs.') + '</div>')
+      : (logsIn.length ? '<div class="logbar" data-showlogs="1">📝 <b>' + logsIn.length + ' field log' + (logsIn.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsIn[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var note = logHtml + (w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
+  if (onlyLogs) feed.innerHTML = note;
+  else if (!list.length) {
     var loading = Object.keys(TILES).some(function(k){ return TILES[k] === 'loading'; }) || MAJOR_LOADED === 1;
     feed.innerHTML = note + '<div class="empty">' + (loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (FSEL.length ? ' for these filters' : '') + '. Move the map or zoom out.') + '</div>';
   } else {
@@ -360,7 +387,9 @@ function render(){
   // skipped -- the feed still lists them -- and the rarer, more useful kinds win the spot.
   var keep = {}, grid = {}, close = map.getZoom() >= PIN_ZOOM || FSEL.length > 0;
   var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic'];
-  var placed = list.filter(function(x){ return MAJOR[x.p.cat] || close; }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
+  // Once trail lines are drawn (zoomed in), the lines stand in for trail / run / lift pins.
+  var linesOn = map.getZoom() >= LINES_ZOOM && !w;
+  var placed = list.filter(function(x){ return (MAJOR[x.p.cat] || close) && !(linesOn && /^(trail|run|lift)$/.test(x.p.cat) && x.p.id !== SEL && SHAPES[tileOf(x.p)] && typeof SHAPES[tileOf(x.p)] === 'object' && SHAPES[tileOf(x.p)][x.p.id]); }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
     if (x.p.id === SEL) return true;
     var pt = map.latLngToContainerPoint(x.at || [x.p.lat, x.p.lng]), gx = Math.floor(pt.x / 30), gy = Math.floor(pt.y / 30), k = gx + ',' + gy;
     if (grid[k]) return false; grid[k] = 1; return true;
@@ -375,6 +404,7 @@ function render(){
     _markers[p.id] = m.addTo(_layer);
   });
   Object.keys(_markers).forEach(function(id){ if (!keep[id] && id !== SEL) { _layer.removeLayer(_markers[id]); delete _markers[id]; } });
+  drawLogMarkers(logsIn); queueLines();
 }
 document.getElementById('tabs').addEventListener('click', function(e){
   var b = e.target.closest('[data-f]'); if (!b) return;
@@ -383,11 +413,16 @@ document.getElementById('tabs').addEventListener('click', function(e){
   try { localStorage.setItem('aso_f', JSON.stringify(FSEL)); } catch (err) {}
   render(); document.getElementById('feed').scrollTop = 0;
 });
-document.getElementById('feed').addEventListener('click', function(e){ var r = e.target.closest('[data-id]'); if (r) openPlace(r.dataset.id, false); });
+document.getElementById('feed').addEventListener('click', function(e){
+  var lb = e.target.closest('[data-showlogs]'); if (lb) { FSEL = FSEL.concat(['logs']); render(); return; }
+  var lg = e.target.closest('[data-log]'); if (lg) { openLog(lg.dataset.log); return; }
+  var r = e.target.closest('[data-id]'); if (r) openPlace(r.dataset.id, false);
+});
 
 // ---- Details ----
 function openPlace(id, fromMap){
   var p = PLACES[id]; if (!p) return;
+  document.getElementById('sheet').onclick = document.getElementById('sheet').onchange = null;
   SEL = id; render();
   if (!fromMap) map.panTo([p.lat, p.lng]);
   var c = CATS[p.cat], t = p.t, kv = [], d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng);
@@ -459,19 +494,23 @@ function openPlace(id, fromMap){
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
     + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
+    + '<div class="fsec">📝 Field logs</div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
+    + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Add a field log</button>'
     + '<div class="note">Details come from OpenStreetMap, edited by volunteers, and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('pl-x').addEventListener('click', closeSheet);
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
+  document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
+  document.getElementById('pl-logs').addEventListener('click', function(e){ var lg = e.target.closest('[data-log]'); if (lg) openLog(lg.dataset.log); });
 }
 function closeSheet(){ document.getElementById('sheet').classList.remove('on'); document.getElementById('sheet-bg').style.display = 'none'; }
 document.getElementById('sheet-bg').addEventListener('click', closeSheet);
 // The line of a trail, or the outline of a park, fetched only when asked for.
 function showShape(p){
   var btn = document.getElementById('pl-shape'), k = tileOf(p); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
-  (SHAPES[k] ? Promise.resolve(SHAPES[k]) : fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; return j; }))
+  (SHAPES[k] && typeof SHAPES[k] === 'object' ? Promise.resolve(SHAPES[k]) : fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; return j; }))
     .then(function(j){
       var lines = j[p.id]; if (!lines || !lines.length) throw 0;
       if (_geom) map.removeLayer(_geom);
@@ -480,6 +519,262 @@ function showShape(p){
     })
     .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = 'No shape saved for this one'; } });
 }
+
+// ---- Trail lines: every trail, ski run and lift drawn on the map once you're zoomed in ----
+// Coloured by rating (bike IMBA / ski run), yellow for walking trails, orange for shared hike & bike
+// trails with no rating, purple dashes for lifts. Tap a line to open it. Lines follow the filters.
+var LINES_ZOOM = 13, _lineLayer = L.layerGroup().addTo(map), _lines = {}, _lineQ = null, _rend = L.canvas({ padding:0.4, tolerance:6 });
+var RATE_COL = { White:'#f8fafc', Green:'#22c55e', Blue:'#3b82f6', Black:'#111827', 'Double black':'#111827' };
+function lineStyle(p){
+  var t = p.t, r = '';
+  if (p.cat === 'lift') return { color:'#a78bfa', dash:'8 6' };
+  if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) r = IMBA[t['mtb:scale:imba']][0];
+  else if (t['piste:difficulty'] && PISTE[t['piste:difficulty']]) r = PISTE[t['piste:difficulty']][0];
+  if (RATE_COL[r]) return { color:RATE_COL[r], dash:r === 'Double black' ? '6 5' : null };
+  if (p.cat === 'run') return { color:'#60a5fa', dash:'2 6' };
+  if (p.f === 'b') return { color:'#ef4444' };
+  if (p.f === 'bh') return { color:'#f97316' };
+  return { color:'#eab308' };
+}
+function queueLines(){ clearTimeout(_lineQ); _lineQ = setTimeout(drawLines, 60); }
+function drawLines(){
+  var on = map.getZoom() >= LINES_ZOOM && !wide() && INDEX;
+  document.getElementById('legend').style.display = on ? 'block' : 'none';
+  if (!on) { _lineLayer.clearLayers(); _lines = {}; return; }
+  var b = map.getBounds().pad(0.15), want = {}, need = {};
+  Object.keys(PLACES).forEach(function(id){
+    var p = PLACES[id];
+    if (p.cat !== 'trail' && p.cat !== 'run' && p.cat !== 'lift') return;
+    if (FSEL.length && !passes(p, FSEL)) return;
+    var hit = b.contains([p.lat, p.lng]);
+    if (!hit && p.pts) for (var i = 0; i < p.pts.length && !hit; i += 2) hit = b.contains([p.pts[i], p.pts[i + 1]]);
+    if (!hit) return;
+    var k = tileOf(p);
+    if (!SHAPES[k]) { need[k] = 1; return; }
+    if (SHAPES[k] === 'loading' || !SHAPES[k][p.id]) return;
+    want[id] = 1;
+    if (_lines[id]) return;
+    var st = lineStyle(p), lines = SHAPES[k][p.id];
+    var halo = L.polyline(lines, { renderer:_rend, color:'#000', opacity:.35, weight:6, interactive:false });
+    var ln = L.polyline(lines, { renderer:_rend, color:st.color, weight:3.5, opacity:.95, dashArray:st.dash || null });
+    ln.on('click', function(){ openPlace(id, true); });
+    _lines[id] = L.layerGroup([halo, ln]).addTo(_lineLayer);
+  });
+  Object.keys(_lines).forEach(function(id){ if (!want[id]) { _lineLayer.removeLayer(_lines[id]); delete _lines[id]; } });
+  Object.keys(need).forEach(function(k){
+    if (!INDEX || INDEX.shapes.indexOf(k) === -1) { SHAPES[k] = {}; return; }
+    SHAPES[k] = 'loading';
+    fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
+  });
+}
+
+// ---- Field logs (same table as the ActionSync map: a log posted here shows there too) ----
+var ME = null, LOGS = {}, _logQ = null, _logBox = null, _logLayer = L.layerGroup().addTo(map), _logMarkers = {};
+var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['swimming','Swimming'],['other','Other']];
+var FL_CONDS = {
+  hiking:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Snow covered','Icy','Well-flagged','Overgrown'],
+  running:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Icy','Overgrown'],
+  mtb:['Tacky / Hero dirt','Loamy','Dusty','Muddy','Wet roots','Loose over hard','Rocky','Packed'],
+  gravel:['Gravel - dry','Gravel - loose','Muddy','Washboard','Paved - dry','Paved - wet'],
+  skiing:['Powder','Packed powder','Groomed','Variable','Wind slab','Breakable crust','Icy','Spring corn','Wet heavy'],
+  snowshoeing:['Powder','Packed','Breakable crust','Icy','Wet heavy','Well-tracked'],
+  climbing:['Dry','Seeping','Wet','Polished','Sharp','Loose','Newly cleaned','Lichen'],
+  paddling:['Glassy','Choppy','Swiftwater','High and pushy','Low and technical','Wind'],
+  swimming:['Warm','Cold','Clear','Murky','Calm','Choppy'],
+  other:['Good','Fair','Poor','Excellent','Dangerous']
+};
+var FL_DOG = ['Good for dogs','Lots of dogs','Dogs off-leash','Ticks','Water for dogs','Not dog-friendly'];
+var FL_HAZ = [['wildlife','Wildlife (bear, cougar)'],['deadfall','Trees down'],['washed','Washout'],['highwater','High water'],['ice','Ice'],['rockfall','Rockfall'],['avalanche','Avalanche'],['wildfire','Wildfire / smoke'],['closed','Closed']];
+var HAZ_LABEL = {}; FL_HAZ.forEach(function(h){ HAZ_LABEL[h[0]] = h[1]; });
+var SPORT_LABEL = {}; FL_SPORTS.forEach(function(x){ SPORT_LABEL[x[0]] = x[1]; });
+function agoTxt(iso){
+  var m = (Date.now() - Date.parse(iso)) / 60000;
+  if (m < 60) return Math.max(1, Math.round(m)) + ' min ago';
+  if (m < 1440) return Math.round(m / 60) + ' h ago';
+  var d = Math.round(m / 1440); if (d < 30) return d + ' day' + (d === 1 ? '' : 's') + ' ago';
+  return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric', year:d > 300 ? 'numeric' : undefined });
+}
+function stars(n){ n = Math.max(0, Math.min(5, n || 0)); return '<span class="stars">' + '★★★★★'.slice(0, n) + '<span style="color:#374151">' + '★★★★★'.slice(0, 5 - n) + '</span></span>'; }
+function arr(x){ return Array.isArray(x) ? x : []; }
+function logsInCircle(){
+  return Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){ return haversine(CIRCLE.lat, CIRCLE.lng, l.lat, l.lng) <= CIRCLE.r; })
+    .sort(function(a, b){ return a.created_at < b.created_at ? 1 : -1; });
+}
+function logRowHtml(l){
+  var tags = arr(l.conditions).slice(0, 4).map(function(c){ return '<span class="tg">' + esc(c) + '</span>'; })
+    .concat(arr(l.hazards).map(function(h){ return '<span class="tg hz">⚠ ' + esc(HAZ_LABEL[h] || h) + '</span>'; }));
+  return '<div class="logrow" data-log="' + esc(l.id) + '"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:13.5px;flex:1;min-width:0">' + esc(l.place_name || SPORT_LABEL[l.sport] || 'Field log') + '</b>' + stars(l.rating) + '</div>'
+    + '<div class="who">' + esc(l.mine ? 'You' : l.who) + ' · ' + esc(SPORT_LABEL[l.sport] || l.sport || '') + ' · ' + esc(agoTxt(l.created_at)) + (l.privacy === 'private' ? ' · only you' : '') + '</div>'
+    + (l.conditions_note ? '<div class="tx">' + esc(l.conditions_note.length > 220 ? l.conditions_note.slice(0, 220) + '…' : l.conditions_note) + '</div>' : '')
+    + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div>';
+}
+// Logs for a place: tied to it, or (older logs from the main map) within ~200 m of it.
+function logsFor(p){
+  return Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){
+    if (l.place_id) return l.place_id === p.id;
+    if (haversine(p.lat, p.lng, l.lat, l.lng) < 200) return true;
+    if (p.pts) for (var i = 0; i < p.pts.length; i += 2) if (haversine(p.pts[i], p.pts[i + 1], l.lat, l.lng) < 120) return true;
+    return false;
+  }).sort(function(a, b){ return a.created_at < b.created_at ? 1 : -1; });
+}
+function placeLogsHtml(p){
+  if (!ME) return '<div class="note" style="margin-top:0">Sign in to read and add field logs — conditions, hazards and tips from people who were just there. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
+  var ls = logsFor(p);
+  return ls.length ? ls.slice(0, 20).map(logRowHtml).join('') : '<div class="note" style="margin-top:0">No field logs here yet. Been here lately? Add one.</div>';
+}
+function drawLogMarkers(list){
+  var keep = {};
+  (map.getZoom() >= 10 ? list : []).slice(0, 150).forEach(function(l){
+    keep[l.id] = 1; if (_logMarkers[l.id]) return;
+    var m = L.marker([l.lat, l.lng], { icon:L.divIcon({ className:'', html:'<div class="pin" style="background:#f59e0b;width:24px;height:24px;font-size:12px">📝</div>', iconSize:[24, 24], iconAnchor:[12, 12] }), keyboard:false, zIndexOffset:500 });
+    m.on('click', function(){ openLog(l.id); });
+    _logMarkers[l.id] = m.addTo(_logLayer);
+  });
+  Object.keys(_logMarkers).forEach(function(id){ if (!keep[id]) { _logLayer.removeLayer(_logMarkers[id]); delete _logMarkers[id]; } });
+}
+function sbc(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function loadLogs(){
+  var sb = sbc(); if (!ME || !sb || wide()) return;
+  var dLat = CIRCLE.r / 111320 * 1.3, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)) * 1.3;
+  var box = [CIRCLE.lat - dLat, CIRCLE.lng - dLng, CIRCLE.lat + dLat, CIRCLE.lng + dLng];
+  if (_logBox && box[0] >= _logBox[0] && box[1] >= _logBox[1] && box[2] <= _logBox[2] && box[3] <= _logBox[3]) return;   // already have this area
+  var big = [box[0] - dLat, box[1] - dLng, box[2] + dLat, box[3] + dLng];
+  sb.rpc('fc_outdoor_logs', { s:big[0], w:big[1], n:big[2], e:big[3] }).then(function(r){
+    if (r.error) { if (!/fc_outdoor_logs/.test(r.error.message || '')) console.warn('[outdoors] logs:', r.error.message); return; }
+    _logBox = big; (r.data || []).forEach(function(l){ LOGS[l.id] = l; }); render();
+  });
+}
+function openLog(id){
+  var l = LOGS[id]; if (!l) return;
+  document.getElementById('sheet').onclick = document.getElementById('sheet').onchange = null;
+  var p = l.place_id && PLACES[l.place_id];
+  var html = '<div class="cat" style="color:#f59e0b">📝 Field log · ' + esc(SPORT_LABEL[l.sport] || l.sport || '') + '</div>'
+    + '<h3>' + esc(l.place_name || 'Field log') + '</h3>'
+    + '<div style="margin-top:6px">' + stars(l.rating) + ' <span style="font-size:12px;color:var(--soft)">' + esc(l.mine ? 'You' : l.who) + ' · ' + esc(agoTxt(l.created_at)) + (l.privacy === 'private' ? ' · only you can see this' : '') + '</span></div>'
+    + (l.conditions_note ? '<div style="font-size:14px;margin-top:10px;line-height:1.5;white-space:pre-line">' + esc(l.conditions_note) + '</div>' : '')
+    + (arr(l.conditions).length ? '<div class="fsec">Conditions</div><div class="tags">' + arr(l.conditions).map(function(c){ return '<span class="tg">' + esc(c) + '</span>'; }).join('') + '</div>' : '')
+    + (arr(l.hazards).length ? '<div class="fsec">Hazards</div><div class="tags">' + arr(l.hazards).map(function(h){ return '<span class="tg hz">⚠ ' + esc(HAZ_LABEL[h] || h) + '</span>'; }).join('') + '</div>' : '')
+    + (l.photo_url && /^https:\/\//.test(l.photo_url) ? '<img src="' + esc(l.photo_url) + '" alt="" style="width:100%;border-radius:12px;margin-top:12px"/>' : '')
+    + '<div class="acts">' + (p ? '<button class="btn pri" id="lg-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
+    + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + l.lat + ',' + l.lng + '">Directions</a>'
+    + (l.mine ? '<button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
+    + '<div class="note">Field logs are posted by people using ActionSync. Conditions change fast — use your own judgement.</div>'
+    + '<button class="btn" id="lg-x" style="width:100%;margin-top:12px">Close</button>';
+  var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
+  sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  map.panTo([l.lat, l.lng]);
+  document.getElementById('lg-x').addEventListener('click', closeSheet);
+  var op = document.getElementById('lg-place'); if (op) op.addEventListener('click', function(){ openPlace(p.id, false); });
+  var del = document.getElementById('lg-del'); if (del) del.addEventListener('click', function(){
+    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
+    sbc().from('field_logs').delete().eq('id', l.id).then(function(r){
+      if (r.error) { del.textContent = 'Couldn’t delete'; return; }
+      delete LOGS[l.id]; closeSheet(); render();
+    });
+  });
+}
+function defaultSport(p){
+  if (!p) return 'hiking';
+  if (p.cat === 'run' || p.cat === 'lift' || p.cat === 'ski') return 'skiing';
+  if (p.cat === 'climb') return 'climbing';
+  if (p.cat === 'bike' || (p.cat === 'trail' && (p.f === 'b' || ((p.f || '').indexOf('b') !== -1 && (p.t['mtb:scale:imba'] || p.t['mtb:scale']))))) return 'mtb';
+  if (p.cat === 'launch' || p.cat === 'beach') return 'paddling';
+  if (p.cat === 'hotspring') return 'swimming';
+  return 'hiking';
+}
+function openLogForm(p){
+  if (!ME) { openSignIn(function(){ openLogForm(p); }); return; }
+  var sport = defaultSport(p), rating = 0, conds = {}, haz = {}, priv = 'public';
+  var sh = document.getElementById('sheet');
+  function draw(){
+    sh.innerHTML = '<div class="cat" style="color:#f59e0b">📝 New field log</div><h3>' + esc(p ? (p.name || CATS[p.cat].label) : 'This spot') + '</h3>'
+      + '<div class="fsec">Activity</div><select class="fin" id="lf-sport">' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === sport ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
+      + '<div class="fsec">How was it?</div><div class="starpick" id="lf-stars">' + [1, 2, 3, 4, 5].map(function(n){ return '<span data-s="' + n + '" class="' + (n <= rating ? 'on' : '') + '">★</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Conditions</div><div class="chipset" id="lf-conds">' + (FL_CONDS[sport] || FL_CONDS.other).concat(FL_DOG).map(function(c){ return '<span class="c' + (conds[c] ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Hazards</div><div class="chipset" id="lf-haz">' + FL_HAZ.map(function(h){ return '<span class="c hz' + (haz[h[0]] ? ' on' : '') + '" data-h="' + h[0] + '">⚠ ' + esc(h[1]) + '</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Notes</div><textarea class="fin" id="lf-note" rows="4" maxlength="1000" placeholder="Trail conditions, what you saw, tips for the next person…"></textarea>'
+      + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone on ActionSync</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
+      + '<div id="lf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
+      + '<div class="acts"><button class="btn pri" id="lf-save">Post field log</button><button class="btn" id="lf-x">Cancel</button></div>'
+      + '<div class="note">Shows on this map and the ActionSync map. Your name is shown with it.</div>';
+  }
+  var note = '';
+  draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onclick = function(e){
+    var t = e.target;
+    if (t.id === 'lf-x') { sh.onclick = null; if (p) openPlace(p.id, true); else closeSheet(); return; }
+    if (t.dataset.s) { note = document.getElementById('lf-note').value; rating = +t.dataset.s; draw(); document.getElementById('lf-note').value = note; return; }
+    if (t.dataset.c) { conds[t.dataset.c] = !conds[t.dataset.c]; t.classList.toggle('on'); return; }
+    if (t.dataset.h) { haz[t.dataset.h] = !haz[t.dataset.h]; t.classList.toggle('on'); return; }
+    if (t.dataset.p) { priv = t.dataset.p; sh.querySelectorAll('[data-p]').forEach(function(x){ x.classList.toggle('on', x.dataset.p === priv); }); return; }
+    if (t.id === 'lf-save') save();
+  };
+  sh.onchange = function(e){ if (e.target.id === 'lf-sport') { note = document.getElementById('lf-note').value; sport = e.target.value; conds = {}; draw(); document.getElementById('lf-note').value = note; } };
+  function save(){
+    var txt = document.getElementById('lf-note').value.trim(), cl = Object.keys(conds).filter(function(k){ return conds[k]; }), hl = Object.keys(haz).filter(function(k){ return haz[k]; });
+    var err = document.getElementById('lf-err');
+    if (!txt && !cl.length && !hl.length) { err.textContent = 'Add a note, a condition or a hazard.'; return; }
+    var btn = document.getElementById('lf-save'); btn.disabled = true; btn.textContent = 'Posting…';
+    var at = p ? [p.lat, p.lng] : [CIRCLE.lat, CIRCLE.lng];
+    var rec = { user_id:ME.id, sport:sport, rating:rating || 3, conditions:cl, conditions_note:txt, hazards:hl, access:[], lat:at[0], lng:at[1],
+                privacy:priv, share_groups:[], place_id:p ? p.id : null, place_name:p ? (p.name || CATS[p.cat].label) : null };
+    sbc().from('field_logs').insert(rec).select('id, created_at').single().then(function(r){
+      if (r.error) {
+        btn.disabled = false; btn.textContent = 'Post field log';
+        err.textContent = /place_id|place_name/.test(r.error.message || '') ? 'Field logs need a quick database update first (section 81).' : 'Couldn’t post: ' + r.error.message;
+        return;
+      }
+      var l = Object.assign({}, rec, { id:r.data.id, created_at:r.data.created_at, mine:true, who:'You', photo_url:null });
+      LOGS[l.id] = l; sh.onclick = sh.onchange = null; render();
+      if (p) openPlace(p.id, true); else closeSheet();
+    });
+  }
+}
+// ---- Account: the same ActionSync / Friend Calendar sign-in ----
+function setMe(u){
+  ME = u || null;
+  var b = document.getElementById('me');
+  var prof = window.AS && AS.auth.profile && AS.auth.profile();
+  var nm = prof && (prof.first_name || prof.name || prof.display_name || prof.username) || '';
+  b.innerHTML = ME ? '<b style="font-size:14px;color:var(--cyan)">' + esc((nm || 'Me').charAt(0).toUpperCase()) + '</b>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+  if (ME) { _logBox = null; loadLogs(); } else { LOGS = {}; render(); }
+}
+function openSignIn(after){
+  var sh = document.getElementById('sheet');
+  sh.onclick = sh.onchange = null;
+  sh.innerHTML = '<div class="cat" style="color:var(--cyan)">ActionSync account</div><h3>Sign in</h3>'
+    + '<div style="font-size:13px;color:var(--soft);margin-top:6px;line-height:1.45">Same account as ActionSync and Friend Calendar. Signed in, you can read and post field logs.</div>'
+    + '<div class="fsec">Email</div><input class="fin" id="si-e" type="email" autocomplete="email"/>'
+    + '<div class="fsec">Password</div><input class="fin" id="si-p" type="password" autocomplete="current-password"/>'
+    + '<div id="si-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
+    + '<div class="acts"><button class="btn pri" id="si-go">Sign in</button><button class="btn" id="si-x">Cancel</button></div>'
+    + '<div class="note">New here? <a href="/" style="color:var(--cyan)">Create a free account</a>, then come back.</div>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  document.getElementById('si-x').addEventListener('click', closeSheet);
+  document.getElementById('si-go').addEventListener('click', function(){
+    var btn = this; btn.disabled = true; btn.textContent = 'Signing in…';
+    AS.auth.signIn(document.getElementById('si-e').value, document.getElementById('si-p').value).then(function(r){
+      if (!r.ok) { btn.disabled = false; btn.textContent = 'Sign in'; document.getElementById('si-err').textContent = r.error || 'Couldn’t sign in'; return; }
+      setMe(r.user); closeSheet(); if (after) after();
+    });
+  });
+}
+function openAccount(){
+  if (!ME) { openSignIn(); return; }
+  var prof = AS.auth.profile && AS.auth.profile(), nm = prof && (prof.first_name || prof.name || prof.display_name) || 'Signed in';
+  var mine = Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){ return l.mine; });
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  sh.innerHTML = '<div class="cat" style="color:var(--cyan)">ActionSync account</div><h3>' + esc(nm) + '</h3>'
+    + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
+    + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  document.getElementById('ac-x').addEventListener('click', closeSheet);
+  sh.querySelectorAll('[data-log]').forEach(function(x){ x.addEventListener('click', function(){ openLog(x.dataset.log); }); });
+  document.getElementById('ac-out').addEventListener('click', function(){ (AS.auth.signOut ? AS.auth.signOut() : sbc().auth.signOut()); setMe(null); closeSheet(); });
+}
+document.getElementById('me').addEventListener('click', openAccount);
+document.getElementById('sheet').addEventListener('click', function(e){ var a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignIn(); } });
+if (window.AS && AS.auth) { AS.auth.ready().then(function(r){ setMe(r && r.user); }); AS.auth.onChange(function(u){ if (!!u !== !!ME) setMe(u); }); }
 
 // ---- Search (towns, parks) and location ----
 var _sq = null;
@@ -511,7 +806,7 @@ document.getElementById('locate').addEventListener('click', function(){ locate(f
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
-map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(ensureCells, 350); });
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); }, 350); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
   if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
