@@ -469,8 +469,13 @@ GUIDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dog_guide.tsv'
 TOWNS = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'towns.json')
 if os.path.exists(GUIDE):
     towns = json.load(open(TOWNS, encoding='utf-8')) if os.path.exists(TOWNS) else {}
-    AREA_TOWN = {'Boundary Country': 'Grand Forks', 'Comox Valley': 'Courtenay', 'Bowen Island': 'Snug Cove', 'Galiano Island': 'Sturdies Bay', 'Kelowna (Big White)': 'Big White'}
+    AREA_TOWN = {'Boundary Country': 'Grand Forks', 'Comox Valley': 'Courtenay', 'Bowen Island': 'Snug Cove', 'Kelowna (Big White)': 'Big White', 'Lakeside': 'Lake Country'}
+    # Islands and areas with no single town point in the map data (approximate centres).
+    AREA_AT = {'Galiano Island': (48.93, -123.43), 'Hornby Island': (49.52, -124.67), 'Denman Island': (49.55, -124.80), 'Salt Spring Island': (48.80, -123.50),
+               'Mayne Island': (48.84, -123.29), 'North Pender Island': (48.79, -123.28), 'South Pender Island': (48.75, -123.22), 'Saturna Island': (48.78, -123.16),
+               'Juan de Fuca': (48.42, -124.05), 'Jordan River': (48.42, -124.05), 'Highlands': (48.51, -123.50), 'Kelowna (Big White)': (49.72, -118.93)}
     def town_at(m):
+        if m in AREA_AT: return AREA_AT[m]
         for cand in (AREA_TOWN.get(m, m), m, _re.sub(r'\s*\(.*?\)', '', m).strip(), _re.sub(r'^(City|District|Village|Town) of ', '', m)):
             v = towns.get(cand)
             if v:
@@ -505,7 +510,7 @@ if os.path.exists(GUIDE):
         best = None
         for k in keys(site):
             c = [q for q in byname.get(k, []) if q['id'] not in used and (q['cat'] != 'trail' or TRAILY.search(site))]
-            if here: c = [q for q in c if dist(here, (q['lat'], q['lng'])) < (45000 if muni in AREA_TOWN else 25000)]
+            if here: c = [q for q in c if dist(here, (q['lat'], q['lng'])) < (45000 if muni in AREA_TOWN or muni in AREA_AT else 25000)]
             elif len(set(q['id'] for q in c)) > 1: c = []
             if not c: continue
             want_dog = bool(off) and _re.search(r'dog park|fenced|enclosure|off-leash (area|park)', site + ' ' + note, _re.I)
@@ -515,7 +520,7 @@ if os.path.exists(GUIDE):
             # Not on the map yet: add it from OpenStreetMap's named parks / beaches / trails near the town.
             g = None
             for k in keys(site):
-                c = [e for e in gaz.get(k, []) if id(e) not in gused and (e[1] != 'trail' or TRAILY.search(site)) and dist(here, (e[2], e[3])) < (45000 if muni in AREA_TOWN else 25000)]
+                c = [e for e in gaz.get(k, []) if id(e) not in gused and (e[1] != 'trail' or TRAILY.search(site)) and dist(here, (e[2], e[3])) < (45000 if muni in AREA_TOWN or muni in AREA_AT else 25000)]
                 if c:
                     pref = ('dog_park', 'park', 'beach', 'nature_reserve', 'protected', 'recreation_ground', 'common', 'trail', 'launch', 'marina', 'view', 'garden', 'pitch', 'sports_centre', 'playground', 'community_centre', 'animal_shelter')
                     c.sort(key=lambda e: (pref.index(e[1]) if e[1] in pref else 99, -e[4], dist(here, (e[2], e[3]))))
@@ -528,7 +533,8 @@ if os.path.exists(GUIDE):
                       else 'hike' if (g[1] == 'trail' or _re.search(r'\btrails?\b|greenway|dyke|dike', site, _re.I)) and off
                       else 'leash' if on == 'Yes' and not off else 'off')
                 n_gnew += 1; pid = 'asg' + hashlib.md5((site + '|' + muni).encode('utf-8')).hexdigest()[:8]   # stable, so updates stay attached across builds
-                best = {'id': pid, 'type': 'asg', 'osm': 0, 'lat': g[2], 'lng': g[3], 'cat': 'dog', 'dog': None, 'dsrc': None, 'name': site,
+                nodog = no == 'Yes' and not on and not off
+                best = {'id': pid, 'type': 'asg', 'osm': 0, 'lat': g[2], 'lng': g[3], 'cat': 'park' if nodog else 'dog', 'dog': None, 'dsrc': None, 'name': site,
                         't': {'dogkind': dk, 'leisure': 'dog_park' if dk == 'park' else 'park'}}
                 places.append(best)
         if not best: unmatched.append(site + ' (' + muni + ')'); continue
@@ -537,6 +543,7 @@ if os.path.exists(GUIDE):
         elif off == 'Yes': rule = 'park' if (best['cat'] == 'dog' and _re.search(FENCED, site + ' ' + note, _re.I)) else 'off'
         elif off == 'Ltd': rule = 'ltd'
         elif on == 'Yes': rule = 'leash'
+        elif no == 'Yes': rule = 'no'
         else: rule = None
         t = best['t']
         t['dg_note'] = note
