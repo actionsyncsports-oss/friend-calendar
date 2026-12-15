@@ -1,1 +1,1 @@
-[{"id":"r2237828","type":"relation","osm":2237828,"lat":52.86543,"lng":-127.98414,"cat":"park","name":"Fiordland Conservancy","t":{"name":"Fiordland Conservancy","website":"https://bcparks.ca/fiordland-conservancy/","leisure":"nature_reserve"}}]
+[{"id":"r2237828","type":"relation","osm":2237828,"lat":52.86543,"lng":-127.98414,"cat":"park","dog":"leash","name":"Fiordland Conservancy","t":{"name":"Fiordland Conservancy","website":"https://bcparks.ca/fiordland-conservancy/","leisure":"nature_reserve"},"dr":"bcp343"}]

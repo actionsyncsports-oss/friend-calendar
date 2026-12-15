@@ -99,104 +99,266 @@ def simplify(pts, eps=0.00015):
     return simplify(pts[:bi + 1], eps)[:-1] + simplify(pts[bi:], eps)
 
 t0 = time.time()
-# Pass 1: relations we want, and which ways they need.
-class Rels(osmium.SimpleHandler):
-    def __init__(s): super().__init__(); s.rels = {}; s.need = set()
-    def relation(s, r):
-        t = tags(r); c = classify(t)
-        if not c: return
-        ways = [m.ref for m in r.members if m.type == 'w']
-        if not ways: return
-        s.rels[r.id] = (c, t, ways); s.need.update(ways)
-R = Rels(); R.apply_file(SRC)
-print('relations', len(R.rels), 'member ways', len(R.need), round(time.time() - t0), 's', flush=True)
+import pickle
+STAGE = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'osm_stage.pkl')
+REUSE = '--reuse' in sys.argv and os.path.exists(STAGE)
+if REUSE:
+    places, shapes, parkgeo = pickle.load(open(STAGE, 'rb')); print('reusing OSM stage', len(places), flush=True)
+else:
+    # Pass 1: relations we want, and which ways they need.
+    class Rels(osmium.SimpleHandler):
+        def __init__(s): super().__init__(); s.rels = {}; s.need = set()
+        def relation(s, r):
+            t = tags(r); c = classify(t)
+            if not c: return
+            ways = [m.ref for m in r.members if m.type == 'w']
+            if not ways: return
+            s.rels[r.id] = (c, t, ways); s.need.update(ways)
+    R = Rels(); R.apply_file(SRC)
+    print('relations', len(R.rels), 'member ways', len(R.need), round(time.time() - t0), 's', flush=True)
 
-# Pass 2: nodes and ways (with node locations), and member-way geometry for those relations.
-places, shapes, wgeo, lin = [], {}, {}, {}
-class Main(osmium.SimpleHandler):
-    def node(s, n):
-        if not n.tags: return
-        t = tags(n); c = classify(t)
-        if not c: return
-        places.append({'id': 'n%d' % n.id, 'type': 'node', 'osm': n.id, 'lat': round(n.location.lat, 5), 'lng': round(n.location.lon, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
-    def way(s, w):
-        want = w.id in R.need
-        t = tags(w) if w.tags else {}
-        c = classify(t) if t else None
-        li = linear(t) if (t and not c) else None
-        if not c and not li and not want: return
-        try: pts = [(round(nd.location.lat, 5), round(nd.location.lon, 5)) for nd in w.nodes if nd.location.valid()]
-        except Exception: return
-        if not pts: return
-        if want: wgeo[w.id] = pts
-        if li:
-            mid = pts[len(pts) // 2]
-            key = (li[0], (t.get('name') or t.get('mtb:name')).strip().lower(), math.floor(mid[0] / 0.05), math.floor(mid[1] / 0.05))
-            lin.setdefault(key, []).append((w.id, [nd.ref for nd in w.nodes], None, pts, t, li[1]))
-        if c:
-            lat = sum(p[0] for p in pts) / len(pts); lng = sum(p[1] for p in pts) / len(pts)
-            pid = 'w%d' % w.id
-            places.append({'id': pid, 'type': 'way', 'osm': w.id, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
-            if c in ('trail', 'park', 'ski', 'dog', 'beach', 'camp', 'discgolf'): shapes[pid] = [simplify(pts)]
-Main().apply_file(SRC, locations=True, idx='flex_mem')
-print('nodes+ways done', len(places), round(time.time() - t0), 's', flush=True)
+    # Pass 2: nodes and ways (with node locations), and member-way geometry for those relations.
+    places, shapes, wgeo, lin, parkgeo = [], {}, {}, {}, {}
+    class Main(osmium.SimpleHandler):
+        def node(s, n):
+            if not n.tags: return
+            t = tags(n); c = classify(t)
+            if not c: return
+            places.append({'id': 'n%d' % n.id, 'type': 'node', 'osm': n.id, 'lat': round(n.location.lat, 5), 'lng': round(n.location.lon, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
+        def way(s, w):
+            want = w.id in R.need
+            t = tags(w) if w.tags else {}
+            c = classify(t) if t else None
+            li = linear(t) if (t and not c) else None
+            if not c and not li and not want: return
+            try: pts = [(round(nd.location.lat, 5), round(nd.location.lon, 5)) for nd in w.nodes if nd.location.valid()]
+            except Exception: return
+            if not pts: return
+            if want: wgeo[w.id] = pts
+            if li:
+                mid = pts[len(pts) // 2]
+                key = (li[0], (t.get('name') or t.get('mtb:name')).strip().lower(), math.floor(mid[0] / 0.05), math.floor(mid[1] / 0.05))
+                lin.setdefault(key, []).append((w.id, [nd.ref for nd in w.nodes], None, pts, t, li[1]))
+            if c:
+                lat = sum(p[0] for p in pts) / len(pts); lng = sum(p[1] for p in pts) / len(pts)
+                pid = 'w%d' % w.id
+                places.append({'id': pid, 'type': 'way', 'osm': w.id, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
+                if c in ('trail', 'park', 'ski', 'dog', 'beach', 'camp', 'discgolf'): shapes[pid] = [simplify(pts)]
+                if c == 'park' and len(pts) > 3 and pts[0] == pts[-1]: parkgeo[pid] = [pts]
+    Main().apply_file(SRC, locations=True, idx='flex_mem')
+    print('nodes+ways done', len(places), round(time.time() - t0), 's', flush=True)
 
-for rid, (c, t, ways) in R.rels.items():
-    lines = [wgeo[w] for w in ways if w in wgeo]
-    if not lines: continue
-    allp = [p for l in lines for p in l]
-    lat = (min(p[0] for p in allp) + max(p[0] for p in allp)) / 2; lng = (min(p[1] for p in allp) + max(p[1] for p in allp)) / 2
-    pid = 'r%d' % rid
-    places.append({'id': pid, 'type': 'relation', 'osm': rid, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
-    eps = 0.0003 if c == 'park' else 0.00015
-    shapes[pid] = [simplify(l, eps) for l in lines]
-    if c in ('trail', 'run'):
-        places[-1]['pts'] = samples(lines); places[-1]['len'] = round(sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1)))
+    for rid, (c, t, ways) in R.rels.items():
+        lines = [wgeo[w] for w in ways if w in wgeo]
+        if not lines: continue
+        allp = [p for l in lines for p in l]
+        lat = (min(p[0] for p in allp) + max(p[0] for p in allp)) / 2; lng = (min(p[1] for p in allp) + max(p[1] for p in allp)) / 2
+        pid = 'r%d' % rid
+        places.append({'id': pid, 'type': 'relation', 'osm': rid, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': c, 'dog': dogrule(t), 'name': t.get('name', ''), 't': slim(t)})
+        eps = 0.0003 if c == 'park' else 0.00015
+        shapes[pid] = [simplify(l, eps) for l in lines]
+        if c == 'park': parkgeo[pid] = lines
+        if c in ('trail', 'run'):
+            places[-1]['pts'] = samples(lines); places[-1]['len'] = round(sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1)))
 
-# Join same-named touching pieces into one trail / run / lift.
-def find(par, x):
-    while par[x] != x: par[x] = par[par[x]]; x = par[x]
-    return x
-ngroups = 0
-for (cat, _nm, _a, _b), segs in lin.items():
-    # Same-named pieces belong together if they share any node, or an end comes within ~150 m of the other
-    # (trails broken by a road crossing or a bridge).
-    par = list(range(len(segs)))
-    def join(i, j):
-        a, b = find(par, i), find(par, j)
-        if a != b: par[a] = b
-    owner = {}
-    for i, sg in enumerate(segs):
-        for ref in sg[1]:
-            if ref in owner: join(i, owner[ref])
-            else: owner[ref] = i
-    if len(segs) > 1 and len(segs) < 400:
-        for i, a in enumerate(segs):
-            for j in range(i + 1, len(segs)):
-                if find(par, i) == find(par, j): continue
-                b = segs[j]
-                if any(dist(e, q) < 150 for e in (a[3][0], a[3][-1]) for q in b[3][::3] + [b[3][-1]]) or any(dist(e, q) < 150 for e in (b[3][0], b[3][-1]) for q in a[3][::3] + [a[3][-1]]):
-                    join(i, j)
-    groups = {}
-    for i, sg in enumerate(segs): groups.setdefault(find(par, i), []).append(sg)
-    for gs in groups.values():
-        ngroups += 1
-        lines = [s[3] for s in gs]; allp = [p for l in lines for p in l]
-        clat = (min(p[0] for p in allp) + max(p[0] for p in allp)) / 2; clng = (min(p[1] for p in allp) + max(p[1] for p in allp)) / 2
-        pt = min(allp, key=lambda p: (p[0] - clat) ** 2 + ((p[1] - clng) * 0.65) ** 2)   # a point ON the line
-        main = max(gs, key=lambda s: len(s[3]))
-        length = sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1))
-        flags = ''.join(sorted(set(''.join(s[5] for s in gs))))
-        t = dict(main[4]); t['name'] = t.get('name') or t.get('mtb:name')
-        for s in gs:   # the first segment that has a rule fills a gap
-            for k in ('dog', 'sac_scale', 'mtb:scale', 'mtb:scale:imba', 'piste:difficulty', 'surface'):
-                if k not in t and k in s[4]: t[k] = s[4][k]
-        pid = 'w%d' % gs[0][0]
-        places.append({'id': pid, 'type': 'way', 'osm': gs[0][0], 'lat': pt[0], 'lng': pt[1], 'cat': cat, 'f': flags, 'len': round(length), 'pts': samples(lines), 'dog': dogrule(t), 'name': t['name'], 't': slim(t)})
-        shapes[pid] = [simplify(l, 0.00008) for l in lines]
-print('linear groups', ngroups, round(time.time() - t0), 's', flush=True)
+    # Join same-named touching pieces into one trail / run / lift.
+    def find(par, x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    ngroups = 0
+    for (cat, _nm, _a, _b), segs in lin.items():
+        # Same-named pieces belong together if they share any node, or an end comes within ~150 m of the other
+        # (trails broken by a road crossing or a bridge).
+        par = list(range(len(segs)))
+        def join(i, j):
+            a, b = find(par, i), find(par, j)
+            if a != b: par[a] = b
+        owner = {}
+        for i, sg in enumerate(segs):
+            for ref in sg[1]:
+                if ref in owner: join(i, owner[ref])
+                else: owner[ref] = i
+        if len(segs) > 1 and len(segs) < 400:
+            for i, a in enumerate(segs):
+                for j in range(i + 1, len(segs)):
+                    if find(par, i) == find(par, j): continue
+                    b = segs[j]
+                    if any(dist(e, q) < 150 for e in (a[3][0], a[3][-1]) for q in b[3][::3] + [b[3][-1]]) or any(dist(e, q) < 150 for e in (b[3][0], b[3][-1]) for q in a[3][::3] + [a[3][-1]]):
+                        join(i, j)
+        groups = {}
+        for i, sg in enumerate(segs): groups.setdefault(find(par, i), []).append(sg)
+        for gs in groups.values():
+            ngroups += 1
+            lines = [s[3] for s in gs]; allp = [p for l in lines for p in l]
+            clat = (min(p[0] for p in allp) + max(p[0] for p in allp)) / 2; clng = (min(p[1] for p in allp) + max(p[1] for p in allp)) / 2
+            pt = min(allp, key=lambda p: (p[0] - clat) ** 2 + ((p[1] - clng) * 0.65) ** 2)   # a point ON the line
+            main = max(gs, key=lambda s: len(s[3]))
+            length = sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1))
+            flags = ''.join(sorted(set(''.join(s[5] for s in gs))))
+            t = dict(main[4]); t['name'] = t.get('name') or t.get('mtb:name')
+            for s in gs:   # the first segment that has a rule fills a gap
+                for k in ('dog', 'sac_scale', 'mtb:scale', 'mtb:scale:imba', 'piste:difficulty', 'surface'):
+                    if k not in t and k in s[4]: t[k] = s[4][k]
+            pid = 'w%d' % gs[0][0]
+            places.append({'id': pid, 'type': 'way', 'osm': gs[0][0], 'lat': pt[0], 'lng': pt[1], 'cat': cat, 'f': flags, 'len': round(length), 'pts': samples(lines), 'dog': dogrule(t), 'name': t['name'], 't': slim(t)})
+            shapes[pid] = [simplify(l, 0.00008) for l in lines]
+    print('linear groups', ngroups, round(time.time() - t0), 's', flush=True)
+    for p in places:
+        if p['type'] == 'relation' and p['cat'] == 'trail': p['f'] = relflags(p['t']) or p.get('f', '')
+    pickle.dump((places, shapes, parkgeo), open(STAGE, 'wb'))
+
+# ---- Dog rules from official sources, where OpenStreetMap has none ----
+# BC Parks API (Open Government Licence - BC): each park's "Pets on leash" text. Parks Canada: leash rule
+# in national parks. City of Vancouver open data (OGL - Vancouver): off-leash parks with their details.
+# A place inside a park takes the park's rule; a tag on the place itself in OSM always wins.
+import urllib.request, re as _re, html as _html
+CACHE = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'dogsrc'); os.makedirs(CACHE, exist_ok=True)
+def getjson(url, name):
+    f = os.path.join(CACHE, name)
+    if not os.path.exists(f) or time.time() - os.path.getmtime(f) > 7 * 86400:
+        req = urllib.request.Request(url, headers={'User-Agent': 'ActionSync-Outdoors-build/1.0'})
+        open(f, 'wb').write(urllib.request.urlopen(req, timeout=60).read())
+    return json.load(open(f, encoding='utf-8'))
+def plain(h):
+    h = _re.sub(r'</(p|h\d|li|blockquote)>', '\n', h or ''); h = _re.sub(r'<[^>]+>', ' ', h)
+    return '\n'.join(_re.sub(r'\s+', ' ', _html.unescape(x)).strip() for x in h.split('\n') if x.strip())
+def nkey(n):
+    n = _html.unescape(n or '').lower().replace('’', "'")
+    n = _re.sub(r'\b(provincial|park|parks|protected area|ecological reserve|conservancy|recreation area|marine|site|the|and|&)\b', ' ', n)
+    return _re.sub(r'[^a-z0-9]+', '', n)
+RULES = {}
+try:
+    rows = []
+    for st in (0, 250, 500, 750):
+        rows += getjson('https://bcparks.api.gov.bc.ca/api/park-activities?filters%5BactivityType%5D%5BactivityCode%5D=pets-on-leash'
+                        '&populate%5BprotectedArea%5D%5Bfields%5D%5B0%5D=protectedAreaName&populate%5BprotectedArea%5D%5Bfields%5D%5B1%5D=orcs'
+                        '&populate%5BprotectedArea%5D%5Bfields%5D%5B2%5D=slug&pagination%5Bstart%5D=' + str(st) + '&pagination%5Blimit%5D=250', 'bcparks_pets_%d.json' % st)['data']
+    for r in rows:
+        pa = r.get('protectedArea')
+        if not pa or not r.get('isActive', True): continue
+        txt = plain(r.get('description'))
+        RULES['bcp%s' % pa['orcs']] = {'src': 'BC Parks', 'park': pa['protectedAreaName'], 'url': 'https://bcparks.ca/%s/' % pa['slug'], 'text': txt,
+                                       'rule': 'leash', 'beach': bool(_re.search(r'not (allowed|permitted)[^.]*beach', txt, _re.I)), '_k': nkey(pa['protectedAreaName'])}
+    print('BC Parks pet rules', len(RULES), flush=True)
+except Exception as e: print('BC Parks rules skipped:', e, flush=True)
+RULES['pc'] = {'src': 'Parks Canada', 'park': 'National parks', 'url': 'https://parks.canada.ca/voyage-travel/regles-rules/chien-dog',
+               'text': 'In Parks Canada places, dogs must be on a leash 3 metres or shorter and under control at all times — it’s the law. Some parks keep dogs off certain beaches or trails, seasonally or for wildlife; check the park’s page and posted signs.', 'rule': 'leash', 'beach': False, '_k': ''}
+bykey = {}
+for k, r in RULES.items():
+    if r['_k']: bykey.setdefault(r['_k'], k)
+def rule_for_park(p):
+    n = p.get('name') or ''
+    if _re.search(r'national park', n, _re.I): return 'pc'
+    return bykey.get(nkey(n))
+# Point-in-polygon by even-odd over all of a park's boundary pieces (they close up, so order doesn't matter).
+parks = []
 for p in places:
-    if p['type'] == 'relation' and p['cat'] == 'trail': p['f'] = relflags(p['t']) or p.get('f', '')
+    if p['cat'] != 'park' or p['id'] not in parkgeo: continue
+    rk = rule_for_park(p)
+    if not rk: continue
+    lines = [simplify(l, 0.0002) for l in parkgeo[p['id']]]
+    edges = [(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1)]
+    la = [q[0] for l in lines for q in l]; lo = [q[1] for l in lines for q in l]
+    parks.append((min(la), max(la), min(lo), max(lo), edges, rk, (max(la) - min(la)) * (max(lo) - min(lo))))
+    if not p.get('dog'): p['dog'] = RULES[rk]['rule']; p['dr'] = rk
+    elif p['cat'] == 'park': p['dr'] = rk
+parks.sort(key=lambda x: x[6])   # smallest first: a site inside a park inside a bigger one takes the closest rule
+def inside(lat, lng, edges):
+    c = False
+    for (a, b) in edges:
+        if (a[0] > lat) != (b[0] > lat):
+            x = a[1] + (lat - a[0]) * (b[1] - a[1]) / (b[0] - a[0])
+            if lng < x: c = not c
+    return c
+INHERIT = ('trail', 'trailhead', 'camp', 'cabin', 'view', 'beach', 'climb', 'launch', 'picnic', 'run')
+n_in = 0
+for p in places:
+    if p['cat'] not in INHERIT or p.get('dog'): continue
+    for (a, b, c, d, edges, rk, _) in parks:
+        if a <= p['lat'] <= b and c <= p['lng'] <= d and inside(p['lat'], p['lng'], edges):
+            r = RULES[rk]
+            p['dog'] = 'no' if (p['cat'] == 'beach' and r['beach']) else r['rule']; p['dr'] = rk; n_in += 1
+            break
+print('dog rules from parks', n_in, round(time.time() - t0), 's', flush=True)
+# City / regional open data. Each source: where, licence, and how to read a feature into
+# (name, kind, extra tags). kind: park = off-leash dog park, off = off-leash area, beach = dog beach,
+# leash = park where dogs are allowed on a leash, hike = dog hiking area.
+SRCS = {
+  'van':  {'name': 'City of Vancouver', 'lic': 'Open Government Licence – Vancouver', 'url': 'https://vancouver.ca/parks-recreation-culture/dogs-in-parks.aspx'},
+  'sur':  {'name': 'City of Surrey', 'lic': 'Open Government Licence – Surrey', 'url': 'https://www.surrey.ca/parks-recreation/parks/park-features-amenities/dog-off-leash-areas'},
+  'rdco': {'name': 'Regional District of Central Okanagan', 'lic': 'RDCO Open Data Licence', 'url': 'https://www.rdco.com/'},
+  'rmow': {'name': 'Resort Municipality of Whistler', 'lic': 'Open Government Licence – Whistler', 'url': 'https://www.whistler.ca/'},
+}
+def arcgis(url, name):
+    return getjson(url + '/query?where=1%3D1&outFields=*&returnGeometry=true&outSR=4326&f=json', name)['features']
+def esri_pts(g):
+    if not g: return []
+    if 'x' in g: return [(round(g['y'], 5), round(g['x'], 5))]
+    return [(round(q[1], 5), round(q[0], 5)) for r in g.get('rings', []) for q in r]
+def esri_rings(g): return [[(round(q[1], 5), round(q[0], 5)) for q in r] for r in (g or {}).get('rings', [])]
+feeds = []   # (src, name, kind, pts, rings, extra)
+try:
+    for v in getjson('https://opendata.vancouver.ca/api/explore/v2.1/catalog/datasets/dog-off-leash-parks/exports/json', 'vancouver_offleash.json'):
+        g = (v.get('geom') or {}).get('geometry') or {}
+        rings = g.get('coordinates') or []
+        if g.get('type') == 'MultiPolygon': rings = [r for poly in rings for r in poly]
+        rings = [[(round(q[1], 5), round(q[0], 5)) for q in r] for r in rings]
+        yes = lambda x: (v.get(x) or '').upper() == 'YES'
+        extra = {'opening_hours': v.get('hours'), 'fenced': 'yes' if yes('fenced') else None, 'surface': (v.get('surface_type') or '').lower() or None,
+                 'dog_water': 'yes' if yes('drinking_fountain_dogs') else None, 'drinking_water': 'yes' if yes('drinking_fountain_people') else None,
+                 'toilets': 'yes' if yes('washroom_nearby') else None, 'operator': 'City of Vancouver', 'description': v.get('comments')}
+        feeds.append(('van', (v.get('park_name') or '').strip(), 'off', [q for r in rings for q in r], rings, extra))
+except Exception as e: print('Vancouver skipped:', e, flush=True)
+try:
+    for f in arcgis('https://services5.arcgis.com/YRpe0VKTJytZSSIB/arcgis/rest/services/Park%20Dog%20Off%20Leash%20Areas/FeatureServer/0', 'surrey_offleash.json'):
+        a = f['attributes']
+        if (a.get('STATUS') or '').upper().startswith(('ABAND', 'INACT', 'REMOV')): continue
+        d = (a.get('DESCRIPTION') or '').split(';', 1)[-1].strip()
+        nm = _re.split(r'\s{2,}|\s\d', d)[0].strip() or 'Off-leash area'
+        feeds.append(('sur', nm, 'off', esri_pts(f.get('geometry')), esri_rings(f.get('geometry')),
+                      {'operator': 'City of Surrey', 'opening_hours': 'dawn to dusk', 'description': a.get('LOCATION') and ('Off-leash area: ' + a['LOCATION'])}))
+except Exception as e: print('Surrey skipped:', e, flush=True)
+try:
+    K = {'Dog Park': 'park', 'Dog Beach': 'beach', 'Hiking Area': 'hike', 'On Leash': 'leash', 'On Leash (Off Leash in Water only)': 'leash'}
+    for f in arcgis('https://www.rdcogis.com/arcgis/rest/services/ShelterPro/DogAreas/MapServer/0', 'rdco_dogs.json'):
+        a = f['attributes']; t = a.get('DogAreaDetails.OffLeashType'); kind = K.get(t)
+        if not kind: continue
+        note = '; '.join(x for x in [a.get('DogAreaDetails.LocationDescription'), 'Off-leash in the water only' if 'Water' in (t or '') else None] if x)
+        feeds.append(('rdco', (a.get('DogAreaDetails.ParkName') or '').strip(), kind, esri_pts(f.get('geometry')), [],
+                      {'operator': a.get('DogAreaDetails.Jurisdiction'), 'addr': a.get('DogAreaDetails.Address'), 'description': note or None}))
+except Exception as e: print('RDCO skipped:', e, flush=True)
+try:
+    for f in arcgis('https://webmap.whistler.ca/server/rest/services/OpenData/opParksRecreation/MapServer/17', 'whistler_offleash.json'):
+        a = f['attributes']
+        feeds.append(('rmow', (a.get('ASSETNAME') or 'Dog off-leash area').strip(), 'off', esri_pts(f.get('geometry')), [], {'operator': 'Resort Municipality of Whistler', 'description': (a.get('NOTES') or '').strip() or None}))
+except Exception as e: print('Whistler skipped:', e, flush=True)
+RULE_OF = {'park': 'park', 'off': 'off', 'beach': 'off', 'hike': 'off', 'leash': 'leash'}
+n_new = n_mat = 0
+for (src, nm, kind, pts, rings, extra) in feeds:
+    if not pts: continue
+    lat = sum(q[0] for q in pts) / len(pts); lng = sum(q[1] for q in pts) / len(pts)
+    extra = {k: x for k, x in extra.items() if x and x != '<Null>'}; extra['dogkind'] = kind
+    k = nkey(nm)
+    near = [p for p in places if p['cat'] in ('dog', 'beach', 'park') and abs(p['lat'] - lat) < 0.004 and abs(p['lng'] - lng) < 0.006
+            and (p['cat'] == 'dog' or (k and nkey(p.get('name')) == k))]
+    if near:
+        q = near[0]; n_mat += 1
+        for kk, x in extra.items(): q['t'].setdefault(kk, x)
+        q['dsrc'] = src
+        if q['cat'] != 'dog': q['dog'] = RULE_OF[kind]
+        elif kind in ('park', 'off'): q['dog'] = 'park' if (kind == 'park' or q['t'].get('leisure') == 'dog_park') else 'off'
+        elif kind == 'leash': q['dog'] = q.get('dog') or 'leash'
+        else: q['dog'] = 'off'
+        continue
+    n_new += 1
+    pid = '%s%d' % (src, n_new)
+    places.append({'id': pid, 'type': src, 'osm': 0, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': 'dog', 'dog': RULE_OF[kind], 'dsrc': src,
+                   'name': nm or {'beach': 'Dog beach', 'leash': 'Park', 'hike': 'Dog hiking area'}.get(kind, 'Off-leash area'), 't': dict(extra, leisure='dog_park' if kind in ('park', 'off') else 'park')})
+    if rings: shapes[pid] = rings
+print('city dog data', len(feeds), 'matched', n_mat, 'new', n_new, flush=True)
+for k, v in SRCS.items(): RULES['src:' + k] = dict(v, src=v['name'], park='', text='', rule='', beach=False, _k='')
+os.makedirs(OUT, exist_ok=True)
+json.dump({k: {x: y for x, y in r.items() if not x.startswith('_')} for k, r in RULES.items()}, open(OUT + '/dogrules.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
 # Write tiles.
 tiles, gtiles = {}, {}

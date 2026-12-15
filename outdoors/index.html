@@ -210,6 +210,7 @@ function rating(p){
   if (t['mtb:scale'] != null && t['mtb:scale'] !== '') return 'S' + String(t['mtb:scale']).replace(/[^0-6+-]/g, '');
   return '';
 }
+var DOGKIND = { park:'Off-leash dog park', off:'Off-leash area', beach:'Dog beach', leash:'Park — dogs on leash', hike:'Dog hiking area' };
 function lenKm(m){ return m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'; }
 
 // ---- Map + the circle (as on the main ActionSync map) ----
@@ -243,7 +244,8 @@ function drawCircle(){
 
 // ---- Data: our BC tiles, loaded as the circle reaches them ----
 var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
-var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0;
+var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, DOGRULES = null;
+fetch(DATA + 'dogrules.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ DOGRULES = j; }, function(){});
 function wide(){ return CIRCLE.r > MAX_FETCH_R; }
 fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
 function tilesForCircle(){
@@ -340,6 +342,7 @@ function render(){
       if (p.cat === 'trail') sub = trailUse(p) + ' trail';
       if (p.cat === 'lift' && LIFT[p.t.aerialway]) sub = LIFT[p.t.aerialway];
       if (p.cat === 'run' && p.t['piste:type'] === 'nordic') sub = 'Cross-country trail';
+      if (p.cat === 'dog' && p.t.dogkind) sub = DOGKIND[p.t.dogkind];
       if (p.len && /^(trail|run|lift)$/.test(p.cat)) sub += ' · ' + lenKm(p.len);
       if (r) tags.push('<span class="tg">' + esc(r) + '</span>');
       if (p.dog) tags.push('<span class="tg ' + DOG[p.dog].cls + '">' + DOG[p.dog].short + '</span>');
@@ -396,7 +399,8 @@ function openPlace(id, fromMap){
     : p.cat === 'trail' ? ({ h:'Hiking trail', b:'Bike trail', bh:'Hiking & biking trail' })[p.f || 'h'] || 'Trail'
     : p.cat === 'lift' ? (LIFT[t.aerialway] || 'Lift')
     : p.cat === 'run' ? (t['piste:type'] === 'nordic' ? 'Cross-country ski trail' : t['piste:type'] === 'skitour' ? 'Ski touring route' : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
-    : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park') : c.label;
+    : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park')
+    : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind] : c.label;
   add('Distance', km(d) + ' from the circle’s centre');
   if (p.len && /^(trail|run|lift)$/.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) add('Bike rating', esc(IMBA[t['mtb:scale:imba']][0] + ' — ' + IMBA[t['mtb:scale:imba']][1]));
@@ -426,12 +430,23 @@ function openPlace(id, fromMap){
   if (t.temperature) add('Water temp', esc(t.temperature) + ' °C');
   if ((t.access === 'private' || t.access === 'no') && /^(trail|run)$/.test(p.cat)) add('Access', 'Crosses private land — the owner allows ' + esc([p.f && p.f.indexOf('h') !== -1 ? 'hikers' : '', p.f && p.f.indexOf('b') !== -1 ? 'bikes' : ''].filter(Boolean).join(' and ') || 'use') + '. Stay on the trail.');
   else if (t.access && t.access !== 'yes') add('Access', esc(t.access));
+  if (t.addr) add('Address', esc(t.addr));
   if (t.operator) add('Run by', esc(t.operator));
   if (t.phone || t['contact:phone']) add('Phone', esc(t.phone || t['contact:phone']));
   var web = safeUrl(t.website || t['contact:website'] || t.url), book = safeUrl(t['reservation:website']);
   var dr = p.dog ? DOG[p.dog] : null;
+  // Where the dog rule came from: the place's own OSM tag, the park it's in (BC Parks / Parks Canada), or Vancouver's open data.
+  var rule = p.dr && DOGRULES && DOGRULES[p.dr], src;
+  if (rule) src = '<div style="margin-top:6px;font-size:12.5px;line-height:1.45">' + (p.cat === 'park' ? '' : 'Inside <b>' + esc(rule.park === 'National parks' ? 'a national park' : rule.park) + '</b>. ')
+      + (p.cat === 'beach' && p.dog === 'no' ? 'The park doesn’t allow pets on its beaches. ' : '') + 'The rule from ' + esc(rule.src) + ':</div>'
+      + '<div style="margin-top:4px;font-size:12.5px;line-height:1.45;white-space:pre-line">' + esc(rule.text) + '</div>'
+      + '<div style="margin-top:6px;font-size:12px"><a href="' + esc(safeUrl(rule.url)) + '" target="_blank" rel="noopener" style="color:var(--cyan)">' + esc(rule.src === 'BC Parks' ? rule.park + ' on bcparks.ca' : 'Parks Canada: dogs in parks') + '</a></div>'
+      + '<div style="margin-top:4px;color:var(--soft);font-size:11px">Contains information licensed under the Open Government Licence – ' + (rule.src === 'BC Parks' ? 'British Columbia' : 'Canada') + '.</div>';
+  else if (p.dsrc && DOGRULES && DOGRULES['src:' + p.dsrc]) { var sr = DOGRULES['src:' + p.dsrc];
+    src = '<div style="margin-top:4px;color:var(--soft);font-size:12px">From ' + esc(sr.src) + ' open data' + (sr.url ? ' (<a href="' + esc(safeUrl(sr.url)) + '" target="_blank" rel="noopener" style="color:var(--cyan)">their dog page</a>)' : '') + '. Contains information licensed under the ' + esc(sr.lic) + '.</div>'; }
+  else src = '<div style="margin-top:4px;color:var(--soft);font-size:12px">From OpenStreetMap. Seasonal closures (wildlife, beaches) may apply — check posted signs.</div>';
   var dogHtml = dr ? '<div class="dogbox ' + dr.cls + '"><b>🐕 ' + esc(dr.long) + '</b>' + (t['dog:conditional'] ? '<div style="margin-top:4px">Conditions: ' + esc(t['dog:conditional']) + '</div>' : '')
-      + (p.dog === 'park' && (t.fenced === 'yes' || t.barrier === 'fence') ? '<div style="margin-top:4px">Fenced</div>' : '') + '<div style="margin-top:4px;color:var(--soft);font-size:12px">From OpenStreetMap. Seasonal closures (wildlife, beaches) may apply — check posted signs.</div></div>'
+      + (p.dog === 'park' && (t.fenced === 'yes' || t.barrier === 'fence') ? '<div style="margin-top:4px">Fenced</div>' : '') + (t.dog_water === 'yes' ? '<div style="margin-top:4px">Water fountain for dogs</div>' : '') + src + '</div>'
     : '<div class="dogbox unk"><b>🐕 Dog rules not listed</b><div style="margin-top:4px;color:var(--soft);font-size:12px">That doesn’t mean dogs are allowed. Check posted signs or ' + (t.operator ? esc(t.operator) : 'the operator') + '.</div></div>';
   if (/^(lift|wc|water)$/.test(p.cat) && !dr) dogHtml = '';
   var html = '<div class="cat" style="color:' + colorOf(p) + '">' + glyphOf(p) + ' ' + esc(sub) + '</div>'
@@ -442,8 +457,8 @@ function openPlace(id, fromMap){
     + '<div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '">Directions</a>'
     + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
-    + ((p.type !== 'node' && /^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
-    + '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a></div>'
+    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="note">Details come from OpenStreetMap, edited by volunteers, and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
