@@ -4,7 +4,9 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>ActionSync · Outdoors</title>
-<link rel="icon" href="/actionsync-mark.png"/>
+<link rel="icon" type="image/png" href="/icons/actionsync-favicon.png"/>
+<link rel="apple-touch-icon" href="/icons/actionsync-favicon.png"/>
+<meta name="theme-color" content="#0d1320"/>
 <meta name="theme-color" content="#0a0d14"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;900&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
@@ -18,9 +20,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-famil
 button{font-family:inherit}
 .app{display:flex;flex-direction:column;height:100%;height:100dvh}
 .top{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:calc(env(safe-area-inset-top,0px) + 8px);background:var(--surface);border-bottom:1px solid var(--border)}
-.brand{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:20px;letter-spacing:.02em;white-space:nowrap}
-.brand span{color:var(--cyan)}.brand b{font-weight:inherit}
-@media (max-width:440px){.bfull{display:none}}
+.brand{display:flex;align-items:center;gap:7px;flex-shrink:0;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:21px;letter-spacing:.01em;white-space:nowrap;line-height:1}
+.brand .bmark{height:26px;aspect-ratio:240 / 130;background:url(/actionsync-mark-dark.png) center / contain no-repeat}
+.brand .bword{height:24px;aspect-ratio:800 / 175;background:url(/actionsync-logo-dark.png) center / contain no-repeat;display:none}
+.brand .o1{color:#4fb8e8}.brand .o2{color:#e2862a}
+@media (min-width:700px){.brand .bmark{display:none}.brand .bword{display:block}}
+@media (max-width:360px){.brand .btxt{display:none}}
+.sheetlogo{height:30px;aspect-ratio:800 / 175;background:url(/actionsync-logo-dark.png) left center / contain no-repeat;margin-bottom:10px}
 .search{flex:1;min-width:0;position:relative}
 .search input{width:100%;background:#0a1220;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 10px;font:14px inherit;font-family:inherit;outline:none}
 .search input:focus{border-color:var(--cyan)}
@@ -113,7 +119,7 @@ button{font-family:inherit}
 <body>
 <div class="app">
   <div class="top">
-    <div class="brand"><b class="bfull">ACTION<span>SYNC</span> · </b>OUTDOORS</div>
+    <div class="brand" role="img" aria-label="ActionSync Outdoors"><span class="bmark"></span><span class="bword"></span><span class="btxt"><span class="o1">Out</span><span class="o2">doors</span></span></div>
     <div class="search"><input id="q" type="search" placeholder="Go to a town or park" autocomplete="off"/><div class="sres" id="sres"></div></div>
     <button class="ibtn" id="me" title="Account" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
     <button class="ibtn" id="locate" title="My location" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
@@ -134,7 +140,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03c · outdoors</div>
+<div class="stamp">V03d · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -742,7 +748,7 @@ function setMe(u){
 function openSignIn(after){
   var sh = document.getElementById('sheet');
   sh.onclick = sh.onchange = null;
-  sh.innerHTML = '<div class="cat" style="color:var(--cyan)">ActionSync account</div><h3>Sign in</h3>'
+  sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>Sign in</h3>'
     + '<div style="font-size:13px;color:var(--soft);margin-top:6px;line-height:1.45">Same account as ActionSync and Friend Calendar. Signed in, you can read and post field logs.</div>'
     + '<div class="fsec">Email</div><input class="fin" id="si-e" type="email" autocomplete="email"/>'
     + '<div class="fsec">Password</div><input class="fin" id="si-p" type="password" autocomplete="current-password"/>'
@@ -764,7 +770,7 @@ function openAccount(){
   var prof = AS.auth.profile && AS.auth.profile(), nm = prof && (prof.first_name || prof.name || prof.display_name) || 'Signed in';
   var mine = Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){ return l.mine; });
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
-  sh.innerHTML = '<div class="cat" style="color:var(--cyan)">ActionSync account</div><h3>' + esc(nm) + '</h3>'
+  sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>' + esc(nm) + '</h3>'
     + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
     + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
