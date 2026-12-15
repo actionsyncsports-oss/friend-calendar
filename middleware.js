@@ -17,6 +17,8 @@ export default async function middleware(request) {
   // second app: on the main address, Chrome treats /admin as part of the already-installed Friend Calendar.
   // On an admin address, the bare address goes straight to the admin page.
   if (url.hostname.indexOf('admin') !== -1) return Response.redirect(new URL('/admin/', url), 302);
+  // Same for the Outdoors map (ActionSync's outdoor-rec map), which lives in /outdoors/ of this repo.
+  if (url.hostname.indexOf('outdoors') !== -1) return Response.redirect(new URL('/outdoors/', url), 302);
   const from = (url.searchParams.get('from') || '').trim().slice(0, 40);
   if (!from) return;
 

@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>ActionSync · Outdoors</title>
+<link rel="icon" href="/actionsync-mark.png"/>
+<meta name="theme-color" content="#0a0d14"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;900&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{--bg:#0a0d14;--surface:#0d1320;--card:#111a2b;--border:#1f2937;--text:#f9fafb;--soft:#9ca3af;--dim:#4b5563;--cyan:#22d3ee;--green:#22c55e;--amber:#fbbf24;--red:#ef4444}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'Instrument Sans',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit}
+.app{display:flex;flex-direction:column;height:100%;height:100dvh}
+.top{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:8px 10px;padding-top:calc(env(safe-area-inset-top,0px) + 8px);background:var(--surface);border-bottom:1px solid var(--border)}
+.brand{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:20px;letter-spacing:.02em;white-space:nowrap}
+.brand span{color:var(--cyan)}.brand b{font-weight:inherit}
+@media (max-width:440px){.bfull{display:none}}
+.search{flex:1;min-width:0;position:relative}
+.search input{width:100%;background:#0a1220;border:1px solid var(--border);color:var(--text);border-radius:10px;padding:8px 10px;font:14px inherit;font-family:inherit;outline:none}
+.search input:focus{border-color:var(--cyan)}
+.sres{position:absolute;top:100%;left:0;right:0;z-index:2000;background:var(--card);border:1px solid var(--border);border-radius:10px;margin-top:4px;overflow:hidden;display:none}
+.sres div{padding:9px 10px;font-size:13px;cursor:pointer;border-bottom:1px solid var(--border)}
+.sres div:last-child{border-bottom:none}
+.ibtn{flex-shrink:0;width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:#0a1220;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ibtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.body{flex:1;min-height:0;display:flex;flex-direction:column}
+.map-wrap{position:relative;height:52vh;flex-shrink:0;isolation:isolate}
+#map{position:absolute;inset:0;background:#0b1220}
+.feed-wrap{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--surface);border-top:1px solid var(--border)}
+.feed-tabs{flex-shrink:0;display:flex;overflow-x:auto;border-bottom:1px solid var(--border);background:var(--bg);scrollbar-width:none}
+.feed-tabs::-webkit-scrollbar{display:none}
+.feed-tab{flex:none;padding:10px 12px;font-size:10px;font-weight:700;color:var(--soft);cursor:pointer;border:none;border-bottom:2px solid transparent;background:none;text-transform:uppercase;letter-spacing:.07em;white-space:nowrap}
+.feed-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+.feed-tab .n{color:var(--dim);margin-left:4px}
+.feed-tab.active .n{color:var(--cyan);opacity:.7}
+.feed-head{flex-shrink:0;display:flex;justify-content:space-between;align-items:center;padding:8px 12px 0;font-size:11px;color:var(--soft)}
+.feed-scroll{flex:1;min-height:0;overflow-y:auto;padding:8px 12px 24px;-webkit-overflow-scrolling:touch}
+.row{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}
+.row.sel{border-color:var(--cyan)}
+.dot{flex-shrink:0;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;border:2px solid rgba(255,255,255,.85)}
+.row .nm{font-weight:700;font-size:14px;line-height:1.25}
+.row .mt{font-size:12px;color:var(--soft);margin-top:2px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.tg{font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;background:#1b2537;color:#cbd5e1}
+.tg.ok{background:rgba(34,197,94,.16);color:#86efac}
+.tg.lsh{background:rgba(251,191,36,.15);color:#fcd34d}
+.tg.no{background:rgba(239,68,68,.16);color:#fca5a5}
+.empty{font-size:13px;color:var(--soft);padding:18px 6px;text-align:center;line-height:1.5}
+.status{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:900;background:rgba(10,13,20,.88);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);display:none;white-space:nowrap}
+.basebar{position:absolute;right:10px;top:10px;z-index:900;display:flex;flex-direction:column;gap:4px}
+.basebar button{background:rgba(10,13,20,.88);border:1px solid var(--border);color:var(--soft);border-radius:8px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.basebar button.on{color:var(--cyan);border-color:var(--cyan)}
+.pin{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.pin.sel{width:34px;height:34px;font-size:17px;box-shadow:0 0 0 4px rgba(34,211,238,.55)}
+.leaflet-container{font-family:inherit}
+.leaflet-control-attribution{background:rgba(10,13,20,.75)!important;color:#9ca3af!important;font-size:10px!important}
+.leaflet-control-attribution a{color:#cbd5e1!important}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:none}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:3001;background:var(--surface);border-top:1px solid var(--border);border-radius:18px 18px 0 0;max-height:78vh;overflow-y:auto;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateY(105%);transition:transform .2s}
+.sheet.on{transform:none}
+.sheet h3{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:700;line-height:1.1}
+.sheet .cat{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13px;margin:12px 0}
+.kv b{color:var(--soft);font-weight:600}
+.dogbox{border-radius:12px;padding:10px 12px;margin-top:12px;font-size:13px;line-height:1.4}
+.dogbox.ok{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.35)}
+.dogbox.lsh{background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.35)}
+.dogbox.no{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.35)}
+.dogbox.unk{background:#111a2b;border:1px solid var(--border)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{flex:1;min-width:120px;text-align:center;text-decoration:none;padding:11px 10px;border-radius:11px;font-size:13px;font-weight:700;border:1px solid var(--border);background:#0a1220;color:var(--text);cursor:pointer}
+.btn.pri{background:var(--cyan);border-color:var(--cyan);color:#06222a}
+.note{font-size:11.5px;color:var(--soft);margin-top:12px;line-height:1.45}
+.stamp{position:fixed;right:6px;bottom:4px;font:10px 'DM Mono',monospace;color:var(--dim);z-index:10;pointer-events:none}
+@media (min-aspect-ratio:1/1) and (min-width:700px){
+  .body{flex-direction:row}
+  .map-wrap{height:auto;flex:1 1 auto;min-width:0}
+  .feed-wrap{flex:0 0 400px;max-width:46vw;min-width:300px;border-top:none;border-left:1px solid var(--border)}
+  .sheet{left:auto;right:0;width:420px;max-height:100vh;top:0;border-radius:0;border-top:none;border-left:1px solid var(--border);transform:translateX(105%)}
+  .sheet.on{transform:none}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand"><b class="bfull">ACTION<span>SYNC</span> · </b>OUTDOORS</div>
+    <div class="search"><input id="q" type="search" placeholder="Go to a town or park" autocomplete="off"/><div class="sres" id="sres"></div></div>
+    <button class="ibtn" id="locate" title="My location" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
+  </div>
+  <div class="body">
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="status" id="status"></div>
+      <div class="basebar" id="basebar"></div>
+    </div>
+    <div class="feed-wrap">
+      <div class="feed-tabs" id="tabs"></div>
+      <div class="feed-head"><span id="fh-l"></span><span id="fh-r"></span></div>
+      <div class="feed-scroll" id="feed"></div>
+    </div>
+  </div>
+</div>
+<div class="sheet-bg" id="sheet-bg"></div>
+<div class="sheet" id="sheet"></div>
+<div class="stamp">V03a · outdoors</div>
+
+<script>
+// ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, trails, dog areas,
+// campsites, hot springs, cabins and huts, ski hills, climbing, beaches, viewpoints and more.
+// Same model as the main map: a circle in the middle of the view, and the feed lists what's in it.
+//
+// Data is OpenStreetMap (ODbL: the attribution must stay on the map), extracted for all of BC into our
+// own static files (data/p/<tile>.json, 0.5-degree tiles; data/g/ holds trail and park shapes, loaded
+// on tap). Built from the Geofabrik BC extract by build_outdoors.py; rebuild monthly. The public
+// Overpass servers were tried first and are not usable from an app: busy, and refusing automated use.
+//
+// Absence of data must never read as permission: a place with no dog tag says "not listed", never
+// "dogs OK". Rules change seasonally (wildlife closures, beach bans); the details always point to
+// the operator or posted signs.
+
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function safeUrl(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^\/+/, ''); try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } }
+function haversine(a, b, c, d){ var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r, h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
+function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
+
+// ---- Categories: one place each, colour + glyph for the marker. ----
+var CATS = {
+  dog:       { label:'Dog area',      plural:'Dog areas',     color:'#f59e0b', g:'🐕' },
+  trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🥾' },
+  trail:     { label:'Trail',         plural:'Trails',        color:'#16a34a', g:'〰' },
+  camp:      { label:'Campsite',      plural:'Camping',       color:'#f97316', g:'⛺' },
+  hotspring: { label:'Hot spring',    plural:'Hot springs',   color:'#ec4899', g:'♨' },
+  cabin:     { label:'Cabin / hut',   plural:'Cabins & huts', color:'#a16207', g:'🛖' },
+  ski:       { label:'Ski hill',      plural:'Ski hills',     color:'#38bdf8', g:'⛷' },
+  climb:     { label:'Climbing',      plural:'Climbing',      color:'#a78bfa', g:'🧗' },
+  beach:     { label:'Beach',         plural:'Beaches',       color:'#eab308', g:'🏖' },
+  launch:    { label:'Boat launch',   plural:'Boat launches', color:'#0ea5e9', g:'🛶' },
+  view:      { label:'Viewpoint',     plural:'Viewpoints',    color:'#14b8a6', g:'👁' },
+  picnic:    { label:'Picnic site',   plural:'Picnic',        color:'#84cc16', g:'🧺' },
+  discgolf:  { label:'Disc golf',     plural:'Disc golf',     color:'#e879f9', g:'🥏' },
+  park:      { label:'Park / reserve',plural:'Parks',         color:'#4ade80', g:'🌲' }
+};
+var TABS = ['all', 'dog', 'trailhead', 'trail', 'camp', 'hotspring', 'cabin', 'ski', 'climb', 'beach', 'launch', 'view', 'picnic', 'discgolf', 'park'];
+
+// OSM tags -> our category. Order matters: a hut with a dog tag is a hut that allows dogs.
+function classify(t){
+  if (t.leisure === 'dog_park') return 'dog';
+  if (t.natural === 'hot_spring') return 'hotspring';
+  if (t.tourism === 'alpine_hut' || t.tourism === 'wilderness_hut' || (t.amenity === 'shelter' && /hut|lean_to/.test(t.shelter_type || ''))) return 'cabin';
+  if (t.tourism === 'camp_site' || t.tourism === 'caravan_site') return 'camp';
+  if (t.landuse === 'winter_sports') return 'ski';
+  // Climbers map every single route and boulder problem; the feed wants the crag or the gym.
+  if (/^(route|route_bottom|route_top|boulder)$/.test(t.climbing || '')) return null;
+  if (t.sport === 'climbing' || t.climbing) return 'climb';
+  if (t.highway === 'trailhead') return 'trailhead';
+  if (t.route === 'hiking' || t.route === 'foot' || t.route === 'mtb') return 'trail';
+  if (t.leisure === 'slipway') return 'launch';
+  if (t.natural === 'beach') return 'beach';
+  if (t.tourism === 'viewpoint') return 'view';
+  if (t.tourism === 'picnic_site') return 'picnic';
+  if (t.leisure === 'disc_golf_course') return 'discgolf';
+  if (t.boundary === 'protected_area' || t.boundary === 'national_park' || t.leisure === 'nature_reserve') return 'park';
+  if (t.highway) return 'trail';                 // a named path that carries a dog rule
+  if (t.dog) return 'dog';                       // e.g. a town park tagged with its dog rule
+  return null;
+}
+// Dog rule from the tags. null = not listed (never "allowed").
+function dogRule(t){
+  if (t.leisure === 'dog_park') return 'park';
+  var d = t.dog; if (!d) return null;
+  if (d === 'unleashed' || d === 'designated') return 'off';
+  if (d === 'leashed') return 'leash';
+  if (d === 'yes') return 'yes';
+  if (d === 'no') return 'no';
+  return null;
+}
+var DOG = {
+  park:  { cls:'ok',  short:'Dog park',       long:'Off-leash dog park' },
+  off:   { cls:'ok',  short:'Off-leash',      long:'Dogs allowed off-leash' },
+  leash: { cls:'lsh', short:'Dogs on leash',  long:'Dogs allowed on a leash' },
+  yes:   { cls:'ok',  short:'Dogs allowed',   long:'Dogs allowed (leash rule not listed — assume on leash)' },
+  no:    { cls:'no',  short:'No dogs',        long:'No dogs' }
+};
+function inDogTab(p){ return p.cat === 'dog' || (p.dog && p.dog !== 'no'); }
+var SAC = { hiking:'T1 easy hiking', mountain_hiking:'T2 mountain hiking', demanding_mountain_hiking:'T3 demanding', alpine_hiking:'T4 alpine', demanding_alpine_hiking:'T5 demanding alpine', difficult_alpine_hiking:'T6 difficult alpine' };
+
+// ---- Map + the circle (as on the main ActionSync map) ----
+var map = L.map('map', { zoomControl:false, preferCanvas:false }).setView([49.70, -123.15], 11);   // until we know where you are
+L.control.zoom({ position:'bottomright' }).addTo(map);
+var BASES = {
+  satellite: { label:'Satellite', layer:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' }) },
+  topo:      { label:'Topo',      layer:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom:17, attribution:'© OpenTopoMap (CC-BY-SA)' }) },
+  street:    { label:'Street',    layer:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'' }) }
+};
+map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors');
+var _base = null;
+function setBase(k){
+  if (_base) map.removeLayer(BASES[_base].layer);
+  _base = k; BASES[k].layer.addTo(map);
+  try { localStorage.setItem('aso_base', k); } catch (e) {}
+  document.getElementById('basebar').innerHTML = Object.keys(BASES).map(function(b){ return '<button data-base="' + b + '" class="' + (b === k ? 'on' : '') + '">' + BASES[b].label + '</button>'; }).join('');
+}
+document.getElementById('basebar').addEventListener('click', function(e){ var b = e.target.closest('[data-base]'); if (b) setBase(b.dataset.base); });
+setBase((function(){ try { return localStorage.getItem('aso_base'); } catch (e) { return null; } })() || 'satellite');
+
+var _circle = null, CIRCLE = { lat:0, lng:0, r:0 };
+function drawCircle(){
+  if (_circle) map.removeLayer(_circle);
+  var sz = map.getSize(), ctr = map.containerPointToLatLng(L.point(sz.x / 2, sz.y / 2));
+  var top = map.containerPointToLatLng(L.point(sz.x / 2, sz.y * 0.125)), side = map.containerPointToLatLng(L.point(sz.x * 0.875, sz.y / 2));
+  var r = Math.min(haversine(ctr.lat, ctr.lng, top.lat, top.lng), haversine(ctr.lat, ctr.lng, side.lat, side.lng), 100000);
+  CIRCLE = { lat:ctr.lat, lng:ctr.lng, r:r };
+  _circle = L.circle(ctr, { radius:r, color:'rgba(34,211,238,0.55)', fillColor:'rgba(34,211,238,0.05)', weight:1.5, fillOpacity:1, interactive:false }).addTo(map);
+}
+
+// ---- Data: our BC tiles, loaded as the circle reaches them ----
+var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
+var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {};
+fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
+function tilesForCircle(){
+  var dLat = CIRCLE.r / 111320, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)), out = [];
+  for (var i = Math.floor((CIRCLE.lat - dLat) / TILE); i <= Math.floor((CIRCLE.lat + dLat) / TILE); i++)
+    for (var j = Math.floor((CIRCLE.lng - dLng) / TILE); j <= Math.floor((CIRCLE.lng + dLng) / TILE); j++) out.push(i + '_' + j);
+  return out;
+}
+var CELLS = TILES;   // (the feed asks whether anything is still loading)
+function ensureCells(){
+  if (!INDEX) return;
+  if (CIRCLE.r > MAX_FETCH_R) { setStatus('Zoom in to load places here'); return; }
+  var have = {}; INDEX.tiles.forEach(function(k){ have[k] = 1; });
+  var todo = tilesForCircle().filter(function(k){ return have[k] && !TILES[k]; });
+  if (!todo.length) { setStatus(''); return; }
+  setStatus('Loading places…');
+  todo.forEach(function(k){
+    TILES[k] = 'loading';
+    fetch(DATA + 'p/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
+      list.forEach(function(p){ p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; });
+      TILES[k] = 'ok';
+    }, function(){ delete TILES[k]; }).then(function(){
+      if (!Object.keys(TILES).some(function(x){ return TILES[x] === 'loading'; })) setStatus('');
+      render();
+    });
+  });
+}
+function tileOf(p){ return Math.floor(p.lat / TILE) + '_' + Math.floor(p.lng / TILE); }
+function setStatus(s){ var el = document.getElementById('status'); el.textContent = s; el.style.display = s ? 'block' : 'none'; }
+
+// ---- Feed + markers ----
+var TAB = (function(){ try { return localStorage.getItem('aso_tab') || 'all'; } catch (e) { return 'all'; } })();
+var SEL = null, _layer = L.layerGroup().addTo(map), _markers = {}, _geom = null, MAX_SHOWN = 400;
+function inCircle(){
+  var out = [], seen = {};
+  Object.keys(PLACES).forEach(function(id){
+    var p = PLACES[id], d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng);
+    if (d > CIRCLE.r) return;
+    // Long trails come back in pieces: one entry per name + category within ~3 km.
+    if (p.name && (p.cat === 'trail' || p.cat === 'dog')) {
+      var key = p.cat + '|' + p.name.toLowerCase() + '|' + Math.round(p.lat * 30) + '|' + Math.round(p.lng * 20);
+      if (seen[key]) return; seen[key] = 1;
+    }
+    out.push({ p:p, d:d });
+  });
+  return out.sort(function(a, b){ return a.d - b.d; });
+}
+function matchTab(p, tab){ return tab === 'all' ? true : tab === 'dog' ? inDogTab(p) : p.cat === tab; }
+function pinHtml(p, sel){ var c = CATS[p.cat]; return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + c.color + '">' + c.g + '</div>'; }
+function render(){
+  var all = inCircle(), counts = { all:all.length };
+  all.forEach(function(x){ TABS.forEach(function(t){ if (t !== 'all' && matchTab(x.p, t)) counts[t] = (counts[t] || 0) + 1; }); });
+  document.getElementById('tabs').innerHTML = TABS.map(function(t){
+    if (t !== 'all' && t !== TAB && !counts[t]) return '';
+    return '<button class="feed-tab' + (t === TAB ? ' active' : '') + '" data-tab="' + t + '">' + (t === 'all' ? 'All' : CATS[t].plural) + '<span class="n">' + (counts[t] || 0) + '</span></button>';
+  }).join('');
+  var list = all.filter(function(x){ return matchTab(x.p, TAB); });
+  document.getElementById('fh-l').textContent = list.length + ' ' + (TAB === 'all' ? 'places' : CATS[TAB].plural.toLowerCase()) + ' in the circle';
+  document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
+  var feed = document.getElementById('feed');
+  if (!list.length) {
+    var loading = Object.keys(CELLS).some(function(k){ return CELLS[k] === 'loading'; });
+    feed.innerHTML = '<div class="empty">' + (CIRCLE.r > MAX_FETCH_R && !all.length ? 'Zoom in on an area to see its trails, campsites, dog areas and more.'
+      : loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (TAB === 'all' ? '' : ' for ' + esc(CATS[TAB].plural.toLowerCase())) + '. Move the map or zoom out.') + '</div>';
+  } else {
+    feed.innerHTML = list.slice(0, 200).map(function(x){
+      var p = x.p, c = CATS[p.cat], tags = [];
+      if (p.dog) tags.push('<span class="tg ' + DOG[p.dog].cls + '">' + DOG[p.dog].short + '</span>');
+      if (p.t.fee === 'yes') tags.push('<span class="tg">Fee</span>'); else if (p.t.fee === 'no') tags.push('<span class="tg">Free</span>');
+      if (p.t.sac_scale && SAC[p.t.sac_scale]) tags.push('<span class="tg">' + SAC[p.t.sac_scale].split(' ')[0] + '</span>');
+      if (p.cat === 'climb') tags.push('<span class="tg">' + (p.t.indoor === 'yes' || p.t.leisure === 'sports_centre' || p.t.building ? 'Gym' : 'Outdoor') + '</span>');
+      if (p.t.ele) tags.push('<span class="tg">' + esc(Math.round(parseFloat(p.t.ele)) || p.t.ele) + ' m</span>');
+      return '<div class="row' + (SEL === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div class="dot" style="background:' + c.color + '">' + c.g + '</div><div style="min-width:0;flex:1">'
+        + '<div class="nm">' + esc(p.name || c.label) + '</div><div class="mt">' + c.label + ' · ' + km(x.d) + ' away</div>'
+        + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div></div>';
+    }).join('') + (list.length > 200 ? '<div class="empty">Showing the nearest 200. Zoom in for the rest.</div>' : '');
+  }
+  // Markers: what the feed shows (nearest first), capped so a big circle stays smooth.
+  // Pins that would sit on top of each other are skipped (the feed still lists them); the rarer,
+  // more useful kinds win the spot. Zooming in brings the rest back.
+  var keep = {}, grid = {}, PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','beach','launch','trail','park','discgolf','view','picnic'];
+  var placed = list.slice(0, MAX_SHOWN * 2).slice().sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
+    if (x.p.id === SEL) return true;
+    var pt = map.latLngToContainerPoint([x.p.lat, x.p.lng]), gx = Math.floor(pt.x / 24), gy = Math.floor(pt.y / 24), k = gx + ',' + gy;
+    if (grid[k]) return false; grid[k] = 1; return true;
+  }).slice(0, MAX_SHOWN);
+  if (SEL && PLACES[SEL] && !placed.some(function(x){ return x.p.id === SEL; })) placed.push({ p:PLACES[SEL] });
+  placed.forEach(function(x){
+    var p = x.p; keep[p.id] = 1;
+    if (_markers[p.id]) { _markers[p.id].setIcon(L.divIcon({ className:'', html:pinHtml(p, SEL === p.id), iconSize:[34, 34], iconAnchor:[17, 17] })); return; }
+    var m = L.marker([p.lat, p.lng], { icon:L.divIcon({ className:'', html:pinHtml(p, SEL === p.id), iconSize:[34, 34], iconAnchor:[17, 17] }), title:p.name || CATS[p.cat].label, keyboard:false });
+    m.on('click', function(){ openPlace(p.id, true); });
+    _markers[p.id] = m.addTo(_layer);
+  });
+  Object.keys(_markers).forEach(function(id){ if (!keep[id] && id !== SEL) { _layer.removeLayer(_markers[id]); delete _markers[id]; } });
+}
+document.getElementById('tabs').addEventListener('click', function(e){
+  var b = e.target.closest('[data-tab]'); if (!b) return;
+  TAB = b.dataset.tab; try { localStorage.setItem('aso_tab', TAB); } catch (err) {}
+  render(); document.getElementById('feed').scrollTop = 0;
+});
+document.getElementById('feed').addEventListener('click', function(e){ var r = e.target.closest('[data-id]'); if (r) openPlace(r.dataset.id, false); });
+
+// ---- Details ----
+function openPlace(id, fromMap){
+  var p = PLACES[id]; if (!p) return;
+  SEL = id; render();
+  if (!fromMap) map.panTo([p.lat, p.lng]);
+  var c = CATS[p.cat], t = p.t, kv = [], d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng);
+  function add(k, v){ if (v != null && v !== '') kv.push('<b>' + k + '</b><span>' + v + '</span>'); }
+  var sub = p.cat === 'climb' ? (t.indoor === 'yes' || t.leisure === 'sports_centre' || t.building ? 'Climbing gym' : 'Outdoor climbing')
+    : p.cat === 'cabin' ? (t.tourism === 'alpine_hut' ? 'Alpine hut' : t.tourism === 'wilderness_hut' ? 'Wilderness hut' : 'Shelter')
+    : p.cat === 'park' ? (t.boundary === 'national_park' ? 'National park' : t.leisure === 'nature_reserve' ? 'Nature reserve' : 'Protected area')
+    : p.cat === 'trail' && t.route ? ({ hiking:'Hiking route', foot:'Walking route', mtb:'Mountain bike route' })[t.route] : c.label;
+  add('Distance', km(d) + ' from the circle’s centre');
+  if (t.sac_scale) add('Difficulty', esc(SAC[t.sac_scale] || t.sac_scale));
+  if (t.distance) add('Length', esc(t.distance) + (/[a-z]/i.test(t.distance) ? '' : ' km'));
+  if (t.ele) add('Elevation', esc(t.ele) + ' m');
+  if (t.surface) add('Surface', esc(t.surface.replace(/_/g, ' ')));
+  if (t.fee || t.charge) add('Fee', esc(t.charge || (t.fee === 'yes' ? 'Yes' : t.fee === 'no' ? 'Free' : t.fee)));
+  if (t.opening_hours) add('Hours', esc(t.opening_hours));
+  if (t.seasonal) add('Season', esc(t.seasonal === 'yes' ? 'Seasonal' : t.seasonal));
+  if (t.reservation) add('Booking', esc(t.reservation === 'required' ? 'Reservation required' : t.reservation === 'recommended' ? 'Reservation recommended' : t.reservation === 'no' ? 'First come, first served' : t.reservation));
+  if (t.capacity) add('Capacity', esc(t.capacity));
+  if (t.tents) add('Tents', esc(t.tents));
+  if (t.toilets) add('Toilets', esc(t.toilets));
+  if (t.drinking_water) add('Drinking water', esc(t.drinking_water));
+  if (t.fireplace || t.bbq) add('Fire pit / BBQ', esc(t.fireplace || t.bbq));
+  if (t['climbing:routes']) add('Routes', esc(t['climbing:routes']));
+  if (t['climbing:grade:yds_class:min'] || t['climbing:grade:yds_class:max']) add('Grades', esc([t['climbing:grade:yds_class:min'], t['climbing:grade:yds_class:max']].filter(Boolean).join(' – ')));
+  if (t.temperature) add('Water temp', esc(t.temperature) + ' °C');
+  if (t.access && t.access !== 'yes') add('Access', esc(t.access));
+  if (t.operator) add('Run by', esc(t.operator));
+  if (t.phone || t['contact:phone']) add('Phone', esc(t.phone || t['contact:phone']));
+  var web = safeUrl(t.website || t['contact:website'] || t.url), book = safeUrl(t['reservation:website']);
+  var dr = p.dog ? DOG[p.dog] : null;
+  var dogHtml = dr ? '<div class="dogbox ' + dr.cls + '"><b>🐕 ' + esc(dr.long) + '</b>' + (t['dog:conditional'] ? '<div style="margin-top:4px">Conditions: ' + esc(t['dog:conditional']) + '</div>' : '')
+      + (p.dog === 'park' && (t.fenced === 'yes' || t.barrier === 'fence') ? '<div style="margin-top:4px">Fenced</div>' : '') + '<div style="margin-top:4px;color:var(--soft);font-size:12px">From OpenStreetMap. Seasonal closures (wildlife, beaches) may apply — check posted signs.</div></div>'
+    : '<div class="dogbox unk"><b>🐕 Dog rules not listed</b><div style="margin-top:4px;color:var(--soft);font-size:12px">That doesn’t mean dogs are allowed. Check posted signs or ' + (t.operator ? esc(t.operator) : 'the operator') + '.</div></div>';
+  var html = '<div class="cat" style="color:' + c.color + '">' + c.g + ' ' + esc(sub) + '</div>'
+    + '<h3>' + esc(p.name || c.label) + '</h3>'
+    + (t.description ? '<div style="font-size:13px;margin-top:6px;line-height:1.45">' + esc(t.description) + '</div>' : '')
+    + dogHtml
+    + (kv.length ? '<div class="kv">' + kv.join('') + '</div>' : '')
+    + '<div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '">Directions</a>'
+    + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
+    + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
+    + ((p.type !== 'node' && /^(trail|park|ski|dog|beach|camp|discgolf)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a></div>'
+    + '<div class="note">Details come from OpenStreetMap, edited by volunteers, and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
+    + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
+  var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
+  sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  document.getElementById('pl-x').addEventListener('click', closeSheet);
+  var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
+}
+function closeSheet(){ document.getElementById('sheet').classList.remove('on'); document.getElementById('sheet-bg').style.display = 'none'; }
+document.getElementById('sheet-bg').addEventListener('click', closeSheet);
+// The line of a trail, or the outline of a park, fetched only when asked for.
+function showShape(p){
+  var btn = document.getElementById('pl-shape'), k = tileOf(p); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
+  (SHAPES[k] ? Promise.resolve(SHAPES[k]) : fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; return j; }))
+    .then(function(j){
+      var lines = j[p.id]; if (!lines || !lines.length) throw 0;
+      if (_geom) map.removeLayer(_geom);
+      _geom = L.polyline(lines, { color:CATS[p.cat].color, weight:4, opacity:.9 }).addTo(map);
+      closeSheet(); map.fitBounds(_geom.getBounds(), { padding:[30, 30], maxZoom:15 });
+    })
+    .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = 'No shape saved for this one'; } });
+}
+
+// ---- Search (towns, parks) and location ----
+var _sq = null;
+document.getElementById('q').addEventListener('input', function(){
+  var v = this.value.trim(), box = document.getElementById('sres');
+  clearTimeout(_sq); if (v.length < 3) { box.style.display = 'none'; return; }
+  _sq = setTimeout(function(){
+    fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=ca&q=' + encodeURIComponent(v))
+      .then(function(r){ return r.json(); }).then(function(rs){
+        box.innerHTML = (rs || []).map(function(r){ return '<div data-ll="' + r.lat + ',' + r.lon + '">' + esc(r.display_name.split(',').slice(0, 3).join(',')) + '</div>'; }).join('') || '<div>No match</div>';
+        box.style.display = 'block';
+      }, function(){ box.style.display = 'none'; });
+  }, 450);
+});
+document.getElementById('sres').addEventListener('click', function(e){
+  var d = e.target.closest('[data-ll]'); if (!d) return;
+  var ll = d.dataset.ll.split(','); map.setView([+ll[0], +ll[1]], 12);
+  this.style.display = 'none'; document.getElementById('q').blur();
+});
+function locate(quiet){
+  if (!navigator.geolocation) { if (!quiet) setStatus('Location isn’t available in this browser'); return; }
+  navigator.geolocation.getCurrentPosition(function(pos){ map.setView([pos.coords.latitude, pos.coords.longitude], 12); }, function(err){
+    if (quiet) return;
+    setStatus(err && err.code === 1 ? 'Location is blocked for this site — check your settings' : 'Couldn’t get your location');
+    setTimeout(function(){ setStatus(''); }, 4000);
+  }, { timeout:6000, maximumAge:60000 });
+}
+document.getElementById('locate').addEventListener('click', function(){ locate(false); });
+
+// Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
+var _mv = null;
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(ensureCells, 350); });
+(function start(){
+  var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
+  if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
+  map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('aso_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
+  drawCircle(); render(); ensureCells();
+})();
+</script>
+</body>
+</html>
