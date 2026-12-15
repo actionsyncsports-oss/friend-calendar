@@ -58,13 +58,37 @@ def linear(t):
     if hw == 'footway' and g('footway') in ('sidewalk', 'crossing', 'access_aisle', 'traffic_island'): return None
     mtb = any(k in t for k in ('mtb:scale', 'mtb:scale:imba', 'mtb:type', 'mtb:name'))
     # Named dirt tracks are often bike/hike trails (Rossland's "Pale Ale"); named forest roads are not.
-    if hw == 'track' and not (mtb or g('sac_scale') or g('foot') == 'designated' or g('bicycle') == 'designated' or g('trail_visibility')):
+    if hw == 'track' and not (mtb or g('sac_scale') or g('foot') == 'designated' or g('bicycle') == 'designated' or g('trail_visibility') or g('motor_vehicle') == 'no' or g('motorcar') == 'no'):
         if ROADY.search(n) or g('tracktype') == 'grade1' or g('motor_vehicle') in ('yes', 'designated', 'forestry'): return None
         return ('trail', 'bh') if not closed else None
     f = ''
     if (hw != 'cycleway' and g('foot') != 'no' and not closed) or g('foot') in OK: f += 'h'
     if ((hw == 'cycleway' or mtb) and g('bicycle') != 'no' and not closed) or g('bicycle') in OK: f += 'b'
     return ('trail', f) if f else None
+# Unnamed trails. They aren't places (nothing to list or name), but they're still trails, so they're drawn
+# as lines. Forest/logging roads (plain unnamed tracks), sidewalks and paved town paths are left out.
+NATSURF = ('dirt', 'ground', 'earth', 'gravel', 'fine_gravel', 'compacted', 'grass', 'mud', 'sand', 'rock', 'pebblestone', 'woodchips', 'unpaved', 'stone')
+PAVED = ('asphalt', 'concrete', 'paving_stones', 'sett', 'concrete:plates', 'concrete:lanes', 'paved', 'metal', 'bricks', 'unhewn_cobblestone', 'cobblestone')
+def minor(t):
+    g = t.get; hw = g('highway')
+    if hw not in ('path', 'footway', 'cycleway', 'bridleway', 'track'): return None
+    if g('area') == 'yes' or g('indoor') == 'yes' or g('piste:type'): return None
+    OK = ('yes', 'designated', 'permissive')
+    if g('access') in ('private', 'no') and g('foot') not in OK and g('bicycle') not in OK: return None
+    if g('footway') in ('sidewalk', 'crossing', 'access_aisle', 'traffic_island') or g('cycleway') in ('crossing', 'sidewalk'): return None
+    mtb = any(k in t for k in ('mtb:scale', 'mtb:scale:imba', 'mtb:type'))
+    hik = bool(g('sac_scale') or g('trail_visibility'))
+    nat = g('surface') in NATSURF
+    if hw == 'footway' and not (nat or mtb or hik): return None
+    if hw == 'cycleway' and not (nat or mtb): return None
+    if hw == 'path' and g('surface') in PAVED and not (mtb or hik): return None
+    if hw == 'track' and not (mtb or hik or g('motor_vehicle') == 'no' or g('motorcar') == 'no' or g('foot') == 'designated' or g('bicycle') == 'designated'): return None
+    f = ''
+    if g('foot') != 'no' and (hw != 'cycleway' or g('foot') in OK): f += 'h'
+    if g('bicycle') != 'no' and (hw in ('cycleway', 'track') or mtb or g('bicycle') in OK): f += 'b'
+    if not f: return None
+    return (f, g('mtb:scale:imba') or '')
+
 # Points along a line every ~150 m (max 60), so the app can tell a trail passes through a small circle
 # even when its middle is outside it. Flat [lat,lng,lat,lng...] at ~10 m precision.
 def samples(lines):
@@ -106,7 +130,9 @@ import pickle
 STAGE = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'osm_stage.pkl')
 REUSE = '--reuse' in sys.argv and os.path.exists(STAGE)
 if REUSE:
-    places, shapes, parkgeo = pickle.load(open(STAGE, 'rb')); print('reusing OSM stage', len(places), flush=True)
+    _st = pickle.load(open(STAGE, 'rb'))
+    places, shapes, parkgeo = _st[:3]; minors = _st[3] if len(_st) > 3 else []
+    print('reusing OSM stage', len(places), 'unnamed trail lines', len(minors), flush=True)
 else:
     # Pass 1: relations we want, and which ways they need.
     class Rels(osmium.SimpleHandler):
@@ -121,7 +147,8 @@ else:
     print('relations', len(R.rels), 'member ways', len(R.need), round(time.time() - t0), 's', flush=True)
 
     # Pass 2: nodes and ways (with node locations), and member-way geometry for those relations.
-    places, shapes, wgeo, lin, parkgeo = [], {}, {}, {}, {}
+    places, shapes, wgeo, lin, parkgeo, minors = [], {}, {}, {}, {}, []
+    trail_nodes, tracks = set(), []   # unnamed plain tracks count when they touch a trail (Rossland's double-track loops)
     class Main(osmium.SimpleHandler):
         def node(s, n):
             if not n.tags: return
@@ -133,11 +160,18 @@ else:
             t = tags(w) if w.tags else {}
             c = classify(t) if t else None
             li = linear(t) if (t and not c) else None
-            if not c and not li and not want: return
+            mi = minor(t) if (t and not c and not li and not (t.get('name') or t.get('mtb:name'))) else None
+            tk = (t.get('highway') == 'track' and not mi and not li and not c and not t.get('name') and (t.get('tracktype') not in ('grade1', 'grade2') or t.get('smoothness') in ('bad', 'very_bad', 'horrible', 'very_horrible', 'impassable'))
+                  and t.get('motor_vehicle') not in ('yes', 'designated', 'forestry', 'agricultural', 'destination') and t.get('access') not in ('private', 'no')
+                  and t.get('foot') != 'no')
+            if li and li[0] == 'trail' or mi: trail_nodes.update(nd.ref for nd in w.nodes)
+            if not c and not li and not mi and not tk and not want: return
             try: pts = [(round(nd.location.lat, 5), round(nd.location.lon, 5)) for nd in w.nodes if nd.location.valid()]
             except Exception: return
             if not pts: return
             if want: wgeo[w.id] = pts
+            if mi and len(pts) > 1: minors.append((mi[0], mi[1], simplify(pts, 0.00008)))
+            if tk and len(pts) > 1: tracks.append(([nd.ref for nd in w.nodes], pts))
             if li:
                 mid = pts[len(pts) // 2]
                 key = (li[0], (t.get('name') or t.get('mtb:name')).strip().lower(), math.floor(mid[0] / 0.05), math.floor(mid[1] / 0.05))
@@ -208,7 +242,13 @@ else:
     print('linear groups', ngroups, round(time.time() - t0), 's', flush=True)
     for p in places:
         if p['type'] == 'relation' and p['cat'] == 'trail': p['f'] = relflags(p['t']) or p.get('f', '')
-    pickle.dump((places, shapes, parkgeo), open(STAGE, 'wb'))
+    nt = 0
+    for refs, pts in tracks:
+        if any(r in trail_nodes for r in refs) and sum(dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)) < 3000:
+            minors.append(('bh', 't', simplify(pts, 0.00008))); nt += 1
+    del tracks, trail_nodes
+    print('unnamed trail lines', len(minors), 'incl. tracks touching trails', nt, flush=True)
+    pickle.dump((places, shapes, parkgeo, minors), open(STAGE, 'wb'))
 
 from collections import Counter
 # ---- Skiing kinds ----
@@ -546,6 +586,14 @@ for k, v in tiles.items():
     json.dump(v, open('%s/p/%s.json' % (OUT, k), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for k, v in gtiles.items():
     json.dump(v, open('%s/g/%s.json' % (OUT, k), 'w', encoding='utf-8'), separators=(',', ':'))
+mtiles = {}
+for f, r, pts in minors:
+    mid = pts[len(pts) // 2]
+    mtiles.setdefault('%d_%d' % (math.floor(mid[0] / TILE), math.floor(mid[1] / TILE)), []).append([f, r, [list(q) for q in pts]])
+os.makedirs(OUT + '/m', exist_ok=True)
+for k, v in mtiles.items():
+    json.dump(v, open('%s/m/%s.json' % (OUT, k), 'w', encoding='utf-8'), separators=(',', ':'))
+print('unnamed trail tiles', len(mtiles), sum(len(v) for v in mtiles.values()), flush=True)
 MAJOR = ('ski', 'hotspring', 'cabin', 'camp', 'trailhead', 'dog', 'climb', 'beach', 'park', 'discgolf', 'bike')
 MK = ('name', 'fee', 'website', 'contact:website', 'ele', 'operator', 'tourism', 'leisure', 'boundary', 'natural', 'sport', 'climbing', 'indoor', 'building', 'reservation', 'toilets', 'drinking_water', 'route')
 major = [dict({k: v for k, v in p.items() if k != 'pts'}, t={k: p['t'][k] for k in MK if k in p['t']}) for p in places if p['cat'] in MAJOR and (p.get('name') or p['cat'] in ('hotspring', 'cabin', 'ski'))]
@@ -553,5 +601,5 @@ json.dump(major, open(OUT + '/major.json', 'w', encoding='utf-8'), ensure_ascii=
 print('major', len(major))
 from collections import Counter
 cnt = Counter(p['cat'] for p in places)
-json.dump({'built': time.strftime('%Y-%m-%d'), 'tile': TILE, 'tiles': sorted(tiles), 'shapes': sorted(gtiles), 'counts': cnt}, open(OUT + '/index.json', 'w'), separators=(',', ':'))
+json.dump({'built': time.strftime('%Y-%m-%d'), 'tile': TILE, 'tiles': sorted(tiles), 'shapes': sorted(gtiles), 'minor': sorted(mtiles), 'counts': cnt}, open(OUT + '/index.json', 'w'), separators=(',', ':'))
 print('tiles', len(tiles), 'shape tiles', len(gtiles), 'places', len(places), dict(cnt), round(time.time() - t0), 's')

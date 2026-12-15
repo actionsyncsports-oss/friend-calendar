@@ -134,7 +134,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
-      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div>
+      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div>
     </div>
     <div class="feed-wrap">
       <div class="feed-tabs" id="tabs"></div>
@@ -145,7 +145,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03i · outdoors</div>
+<div class="stamp">V03j · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -663,10 +663,48 @@ function drawLines(){
     _lines[id] = L.layerGroup([halo, ln]).addTo(_lineLayer);
   });
   Object.keys(_lines).forEach(function(id){ if (!want[id]) { _lineLayer.removeLayer(_lines[id]); delete _lines[id]; } });
+  drawMinor(b);
   Object.keys(need).forEach(function(k){
     if (!INDEX || INDEX.shapes.indexOf(k) === -1) { SHAPES[k] = {}; return; }
     SHAPES[k] = 'loading';
     fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
+  });
+}
+
+// Unnamed trails: lines only (from m/ tiles). Same colours, a little thinner. They follow Hiking / Biking;
+// any other filter hides them.
+var MINOR = {}, _minorDrawn = {}, _minorSig = '';
+function minorPasses(f){
+  if (!FSEL.length) return true;
+  return (FSEL.indexOf('hike') !== -1 && f.indexOf('h') !== -1) || (FSEL.indexOf('bike') !== -1 && f.indexOf('b') !== -1);
+}
+function drawMinor(b){
+  var sig = FSEL.join(',');
+  if (sig !== _minorSig) { Object.keys(_minorDrawn).forEach(function(k){ _lineLayer.removeLayer(_minorDrawn[k]); }); _minorDrawn = {}; _minorSig = sig; }
+  var have = {}; ((INDEX && INDEX.minor) || []).forEach(function(k){ have[k] = 1; });
+  var vis = {};
+  for (var y = Math.floor(b.getSouth() / TILE); y <= Math.floor(b.getNorth() / TILE); y++)
+    for (var x = Math.floor(b.getWest() / TILE); x <= Math.floor(b.getEast() / TILE); x++) { var k = y + '_' + x; if (have[k]) vis[k] = 1; }
+  Object.keys(_minorDrawn).forEach(function(k){ if (!vis[k]) { _lineLayer.removeLayer(_minorDrawn[k]); delete _minorDrawn[k]; } });
+  Object.keys(vis).forEach(function(k){
+    if (_minorDrawn[k]) return;
+    if (MINOR[k] === 'loading') return;
+    if (!MINOR[k]) {
+      MINOR[k] = 'loading';
+      fetch(DATA + 'm/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ MINOR[k] = j; queueLines(); }, function(){ MINOR[k] = []; });
+      return;
+    }
+    var g = L.layerGroup();
+    MINOR[k].forEach(function(m){
+      if (!minorPasses(m[0])) return;
+      var trk = m[1] === 't', r = !trk && m[1] && IMBA[m[1]] ? IMBA[m[1]][0] : '';
+      var col = RATE_COL[r] || (m[0] === 'b' ? '#ef4444' : m[0] === 'bh' ? '#f97316' : '#eab308');
+      g.addLayer(L.polyline(m[2], { renderer:_rend, color:'#000', opacity:.3, weight:5, interactive:false }));
+      var ln = L.polyline(m[2], { renderer:_rend, color:col, weight:2.6, opacity:.9, dashArray:r === 'Double black' || trk ? '6 5' : null });
+      ln.bindPopup(trk ? '<b>Unnamed track (double-track)</b><br>Joins the trails here · check signs for access<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>' : '<b>Unnamed trail</b><br>' + (m[0] === 'h' ? 'Walking' : m[0] === 'b' ? 'Biking' : 'Walking & biking') + (r ? ' · ' + r : '') + '<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>');
+      g.addLayer(ln);
+    });
+    _minorDrawn[k] = g.addTo(_lineLayer);
   });
 }
 
