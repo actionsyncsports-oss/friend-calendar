@@ -134,7 +134,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
-      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div></div>
+      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div>
     </div>
     <div class="feed-wrap">
       <div class="feed-tabs" id="tabs"></div>
@@ -145,7 +145,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03g · outdoors</div>
+<div class="stamp">V03h · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -192,11 +192,31 @@ var CATS = {
 // The rest (trails, runs, lifts, washrooms, water, viewpoints, picnic spots) get pins once you zoom in.
 var MAJOR = { ski:1, hotspring:1, cabin:1, camp:1, trailhead:1, dog:1, climb:1, beach:1, park:1, discgolf:1, bike:1 };
 var PIN_ZOOM = 14;
-function isHike(p){ return (p.cat === 'trail' && (p.f || 'h').indexOf('h') !== -1) || p.cat === 'trailhead'; }
-function isBike(p){ return (p.cat === 'trail' && (p.f || '').indexOf('b') !== -1) || p.cat === 'bike'; }
+function isHike(p){ return (p.cat === 'trail' && (p.f || 'h').indexOf('h') !== -1) || p.cat === 'trailhead' || (p.cat === 'run' && (p.f || '').indexOf('h') !== -1); }
+function isBike(p){ return ((p.cat === 'trail' || p.cat === 'run') && (p.f || '').indexOf('b') !== -1) || p.cat === 'bike'; }
+// Skiing is an umbrella over four sports: alpine (resort runs, lifts, ski hills), cross-country (nordic),
+// ski touring (touring routes / skin tracks) and backcountry (ungroomed, off-piste lines). Snowshoeing is apart.
+// p.sk comes from the build; the fallback reads the tags for anything older.
+function skiKind(p){
+  if (p.sk) return p.sk;
+  if (p.cat === 'lift') return 'alpine';
+  if (p.cat === 'ski') return /nordic|cross[- ]?country|biathlon/i.test(p.name || '') ? 'xc' : 'alpine';
+  if (p.cat !== 'run') return null;
+  var pt = p.t['piste:type'];
+  return pt === 'nordic' ? 'xc' : pt === 'skitour' ? 'tour' : (pt === 'hike' || pt === 'snowshoe') ? 'shoe' : pt === 'sled' ? null
+    : (p.t['piste:grooming'] === 'backcountry' || /freeride|extreme/.test(p.t['piste:difficulty'] || '')) ? 'bc' : 'alpine';
+}
+var SKI = {
+  alpine: { label:'Alpine ski run',          area:'Ski hill',                 g:'⛷', color:'#3b82f6', chip:'Alpine' },
+  xc:     { label:'Cross-country ski trail', area:'Cross-country ski area',   g:'🎿', color:'#0891b2', chip:'Cross-country' },
+  tour:   { label:'Ski touring route',       area:'Ski touring area',         g:'🏔', color:'#9333ea', chip:'Ski touring' },
+  bc:     { label:'Backcountry ski line',    area:'Backcountry ski area',     g:'❄', color:'#475569', chip:'Backcountry' },
+  shoe:   { label:'Snowshoe trail',          area:'Snowshoe area',            g:'👣', color:'#a16207', chip:'Snowshoeing' }
+};
+function isSki(p){ var k = skiKind(p); return !!k && k !== 'shoe'; }
 var USE_G = { Snowmobile:['🛷', '#60a5fa'], Motorized:['🏍️', '#a78bfa'], 'Horse / hiking':['🐎', '#b45309'] };
-function glyphOf(p){ return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
-function colorOf(p){ return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][1] : p.cat === 'trail' && p.f === 'b' ? '#ef4444' : CATS[p.cat].color; }
+function glyphOf(p){ var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].g; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
+function colorOf(p){ var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].color; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][1] : p.cat === 'trail' && p.f === 'b' ? '#ef4444' : CATS[p.cat].color; }
 function trailUse(p){ return p.t.rs_use || (p.f === 'b' ? 'Bike' : p.f === 'bh' ? 'Hike & bike' : 'Hike'); }
 
 // Filters. Pick any number: places matching any of them are listed. "Dog friendly" narrows the
@@ -208,7 +228,12 @@ var FILTERS = [
   ['camp',      'Camping',           function(p){ return p.cat === 'camp'; }],
   ['wc',        'Washrooms',         function(p){ return p.cat === 'wc' || (p.cat !== 'trail' && p.t.toilets === 'yes'); }],
   ['water',     'Drinking water',    function(p){ return p.cat === 'water' || (p.cat !== 'trail' && p.t.drinking_water === 'yes'); }],
-  ['ski',       'Skiing',            function(p){ return p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift'; }],
+  ['ski',       'Skiing',            isSki],
+  ['ski_alpine','⛷ Alpine',           function(p){ return skiKind(p) === 'alpine'; }],
+  ['ski_xc',    '🎿 Cross-country',   function(p){ return skiKind(p) === 'xc'; }],
+  ['ski_tour',  '🏔 Ski touring',     function(p){ return skiKind(p) === 'tour'; }],
+  ['ski_bc',    '❄ Backcountry',      function(p){ return skiKind(p) === 'bc'; }],
+  ['shoe',      'Snowshoeing',       function(p){ return skiKind(p) === 'shoe'; }],
   ['hotspring', 'Hot springs',       function(p){ return p.cat === 'hotspring'; }],
   ['cabin',     'Cabins & huts',     function(p){ return p.cat === 'cabin'; }],
   ['climb',     'Climbing',          function(p){ return p.cat === 'climb'; }],
@@ -358,6 +383,7 @@ function render(){
     + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>'
     + FILTERS.map(function(f){
       var on = FSEL.indexOf(f[0]) !== -1, n = 0;
+      if (/^ski_/.test(f[0]) && !FSEL.some(function(k){ return k === 'ski' || /^ski_/.test(k); })) return '';
       if (on) n = list.filter(function(x){ return f[0] === 'dog' ? inDogTab(x.p) : f[2](x.p); }).length;
       else { var trial = FSEL.concat([f[0]]); all.forEach(function(x){ if (passes(x.p, trial) && (f[0] === 'dog' || f[2](x.p))) n++; }); }
       if (!n && !on) return '';
@@ -383,7 +409,7 @@ function render(){
       var p = x.p, c = CATS[p.cat], tags = [], r = rating(p), sub = c.label;
       if (p.cat === 'trail') sub = trailUse(p) + ' trail';
       if (p.cat === 'lift' && LIFT[p.t.aerialway]) sub = LIFT[p.t.aerialway];
-      if (p.cat === 'run' && p.t['piste:type'] === 'nordic') sub = 'Cross-country trail';
+      if ((p.cat === 'run' || p.cat === 'ski') && skiKind(p)) sub = p.cat === 'ski' ? SKI[skiKind(p)].area : SKI[skiKind(p)].label;
       if (p.cat === 'dog' && p.t.dogkind) sub = DOGKIND[p.t.dogkind];
       if (p.len && /^(trail|run|lift)$/.test(p.cat)) sub += ' · ' + lenKm(p.len);
       if (p.t.rs_closed) tags.push('<span class="tg hz">Closure</span>');
@@ -425,7 +451,11 @@ function render(){
 document.getElementById('tabs').addEventListener('click', function(e){
   var b = e.target.closest('[data-f]'); if (!b) return;
   var k = b.dataset.f;
-  if (!k) FSEL = []; else if (FSEL.indexOf(k) !== -1) FSEL = FSEL.filter(function(x){ return x !== k; }); else FSEL = FSEL.concat([k]);
+  if (!k) FSEL = [];
+  else if (FSEL.indexOf(k) !== -1) FSEL = FSEL.filter(function(x){ return x !== k; });
+  else if (k === 'ski') FSEL = FSEL.filter(function(x){ return !/^ski_/.test(x); }).concat(['ski']);           // the whole umbrella
+  else if (/^ski_/.test(k)) FSEL = FSEL.filter(function(x){ return x !== 'ski'; }).concat([k]);                // one skiing sport
+  else FSEL = FSEL.concat([k]);
   try { localStorage.setItem('aso_f', JSON.stringify(FSEL)); } catch (err) {}
   render(); document.getElementById('feed').scrollTop = 0;
 });
@@ -452,7 +482,8 @@ function openPlace(id, fromMap){
     : p.cat === 'trail' && t.route ? ({ hiking:'Hiking route', foot:'Walking route', mtb:'Mountain bike route', bicycle:'Cycling route' })[t.route]
     : p.cat === 'trail' ? (t.rs_use ? t.rs_use + ' trail' : ({ h:'Hiking trail', b:'Bike trail', bh:'Hiking & biking trail' })[p.f || 'h'] || 'Trail')
     : p.cat === 'lift' ? (LIFT[t.aerialway] || 'Lift')
-    : p.cat === 'run' ? (t['piste:type'] === 'nordic' ? 'Cross-country ski trail' : t['piste:type'] === 'skitour' ? 'Ski touring route' : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
+    : p.cat === 'run' ? (skiKind(p) ? SKI[skiKind(p)].label : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
+    : p.cat === 'ski' ? SKI[skiKind(p) || 'alpine'].area
     : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park')
     : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind] : c.label;
   add('Distance', km(d) + ' from the circle’s centre');
@@ -596,6 +627,11 @@ function lineStyle(p){
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) r = IMBA[t['mtb:scale:imba']][0];
   else if (t['piste:difficulty'] && PISTE[t['piste:difficulty']]) r = PISTE[t['piste:difficulty']][0];
   if (RATE_COL[r]) return { color:RATE_COL[r], dash:r === 'Double black' ? '6 5' : null };
+  var sk = skiKind(p);
+  if (sk === 'xc') return { color:SKI.xc.color, dash:'8 4' };
+  if (sk === 'tour') return { color:SKI.tour.color, dash:'8 4' };
+  if (sk === 'bc') return { color:'#cbd5e1', dash:'3 5' };
+  if (sk === 'shoe') return { color:SKI.shoe.color, dash:'2 5' };
   if (p.cat === 'run') return { color:'#60a5fa', dash:'2 6' };
   if (USE_G[t.rs_use]) return { color:USE_G[t.rs_use][1], dash:'4 4' };
   if (p.f === 'b') return { color:'#ef4444' };
@@ -636,7 +672,7 @@ function drawLines(){
 
 // ---- Field logs (same table as the ActionSync map: a log posted here shows there too) ----
 var ME = null, LOGS = {}, _logQ = null, _logBox = null, _logLayer = L.layerGroup().addTo(map), _logMarkers = {};
-var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['swimming','Swimming'],['other','Other']];
+var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['swimming','Swimming'],['other','Other']];
 var FL_CONDS = {
   hiking:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Snow covered','Icy','Well-flagged','Overgrown'],
   running:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Icy','Overgrown'],
@@ -644,6 +680,9 @@ var FL_CONDS = {
   gravel:['Gravel - dry','Gravel - loose','Muddy','Washboard','Paved - dry','Paved - wet'],
   skiing:['Powder','Packed powder','Groomed','Variable','Wind slab','Breakable crust','Icy','Spring corn','Wet heavy'],
   snowshoeing:['Powder','Packed','Breakable crust','Icy','Wet heavy','Well-tracked'],
+  xc_skiing:['Freshly groomed','Classic tracks set','Skate lane groomed','Fast','Slow / sticky','Icy','Wet','Not groomed'],
+  ski_touring:['Powder','Good skinning','Skin track in','Wind affected','Crust','Icy','Wet heavy','Spring corn'],
+  backcountry_skiing:['Powder','Wind slab','Wind affected','Crust','Facets','Cornices','Wet slides','Spring corn'],
   climbing:['Dry','Seeping','Wet','Polished','Sharp','Loose','Newly cleaned','Lichen'],
   paddling:['Glassy','Choppy','Swiftwater','High and pushy','Low and technical','Wind'],
   swimming:['Warm','Cold','Clear','Murky','Calm','Choppy'],
@@ -743,7 +782,8 @@ function openLog(id){
 }
 function defaultSport(p){
   if (!p) return 'hiking';
-  if (p.cat === 'run' || p.cat === 'lift' || p.cat === 'ski') return 'skiing';
+  var sk = skiKind(p);
+  if (sk) return { alpine:'skiing', xc:'xc_skiing', tour:'ski_touring', bc:'backcountry_skiing', shoe:'snowshoeing' }[sk];
   if (p.cat === 'climb') return 'climbing';
   if (p.cat === 'bike' || (p.cat === 'trail' && (p.f === 'b' || ((p.f || '').indexOf('b') !== -1 && (p.t['mtb:scale:imba'] || p.t['mtb:scale']))))) return 'mtb';
   if (p.cat === 'launch' || p.cat === 'beach') return 'paddling';

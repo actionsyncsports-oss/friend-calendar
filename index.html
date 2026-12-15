@@ -6860,7 +6860,7 @@ function ascalDayHtml(date){
  * as_process_overdue_trip_logs() whenever the filer or a listed contact opens the app.
  * ---------------------------------------------------------------- */
 var EXP = { mine:[], logs:[], loaded:false };
-var EXP_SPORTS = [['hiking','Hiking / backpacking'],['mountaineering','Mountaineering'],['skiing','Ski touring'],['snowshoeing','Snowshoeing'],['paddling','Paddling (canoe / kayak)'],['mtb','Mountain biking'],['gravel','Bikepacking / gravel'],['climbing','Climbing'],['fishing','Fishing'],['hunting','Hunting'],['horseback','Horse packing'],['sledding','Snowmobiling'],['other','Other']];
+var EXP_SPORTS = [['hiking','Hiking / backpacking'],['mountaineering','Mountaineering'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['paddling','Paddling (canoe / kayak)'],['mtb','Mountain biking'],['gravel','Bikepacking / gravel'],['climbing','Climbing'],['fishing','Fishing'],['hunting','Hunting'],['horseback','Horse packing'],['sledding','Snowmobiling'],['other','Other']];
 var EXP_PRIV = [['crew','All my friends'],['private','Just me (still planning)'],['public','Everyone on ActionSync']];
 var EXP_LOGCOLS = 'id,user_id,title,area,plan_notes,party,depart_at,return_by,contact_ids,status,returned_at';
 function expSb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }

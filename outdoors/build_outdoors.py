@@ -48,7 +48,10 @@ def linear(t):
     if not n: return None
     if g('aerialway') in LIFTS: return ('lift', '')
     hw = g('highway')
-    if g('piste:type') in ('downhill', 'nordic', 'skitour', 'sled') and hw not in PATHS: return ('run', '')
+    if g('piste:type') in ('downhill', 'nordic', 'skitour', 'sled', 'hike', 'snowshoe'):
+        if hw not in PATHS: return ('run', '')
+        OK0 = ('yes', 'designated', 'permissive')
+        return ('run', ('h' if g('foot') in OK0 else '') + ('b' if g('bicycle') in OK0 or any(k in t for k in ('mtb:scale', 'mtb:scale:imba')) else ''))
     OK = ('yes', 'designated', 'permissive')
     closed = g('access') in ('private', 'no')   # private land is still in if the owner lets walkers or bikes through (Rossland's KCTS trails)
     if hw not in PATHS or (closed and g('foot') not in OK and g('bicycle') not in OK): return None
@@ -206,6 +209,49 @@ else:
     for p in places:
         if p['type'] == 'relation' and p['cat'] == 'trail': p['f'] = relflags(p['t']) or p.get('f', '')
     pickle.dump((places, shapes, parkgeo), open(STAGE, 'wb'))
+
+from collections import Counter
+# ---- Skiing kinds ----
+# Skiing is an umbrella: alpine (resort runs and lifts), cross-country (nordic), ski touring (skin tracks /
+# touring routes) and backcountry (ungroomed, off-piste descents). Snowshoeing is its own thing. A trail
+# that's really a ski trail (mapped with piste:type, or named "Nordic", "XC Ski", "Cross Country Ski")
+# is a ski trail -- it stays under Hiking / Biking only when walkers or bikes are explicitly allowed.
+XC_NAME = re.compile(r'\b(nordic|x-?c ski|cross[- ]?country ski|cross[- ]?country trail|ski trails?|ski loop|biathlon)\b', re.I)
+NOT_XC = re.compile(r'\b(ski (jump|out|in|hill|road|lodge|village)|road)\b', re.I)
+SHOE_NAME = re.compile(r'\bsnow ?shoe', re.I)
+OKU = ('yes', 'designated', 'permissive')
+def explicit_flags(t):
+    return ('h' if t.get('foot') in OKU else '') + ('b' if t.get('bicycle') in OKU or any(k in t for k in ('mtb:scale', 'mtb:scale:imba')) else '')
+def ski_kind(p):
+    t = p['t']; pt = t.get('piste:type'); n = p.get('name') or ''
+    if p['cat'] == 'lift': return 'alpine'
+    if p['cat'] == 'ski':
+        if re.search(r'nordic|cross[- ]?country|biathlon|\bxc\b', n + ' ' + (t.get('sport') or ''), re.I): return 'xc'
+        return 'alpine'
+    if p['cat'] != 'run': return None
+    if pt in ('hike', 'snowshoe'): return 'shoe'
+    if pt == 'nordic': return 'xc'
+    if pt == 'skitour': return 'tour'
+    if pt == 'sled': return None
+    if t.get('piste:grooming') == 'backcountry' or t.get('piste:difficulty') in ('freeride', 'extreme'): return 'bc'
+    return 'alpine'
+n_re = 0
+for p in places:
+    t = p['t']; n = p.get('name') or ''
+    if p['cat'] == 'trail' and not t.get('route'):
+        pt = t.get('piste:type')
+        if pt in ('nordic', 'skitour', 'downhill', 'hike', 'snowshoe') or (XC_NAME.search(n) and not NOT_XC.search(n) and not t.get('mtb:scale') and not t.get('mtb:scale:imba')):
+            if not pt: t['piste:type'] = 'nordic'
+            p['cat'] = 'run'; p['f'] = explicit_flags(t); n_re += 1
+        elif SHOE_NAME.search(n):
+            t['piste:type'] = 'snowshoe'; p['cat'] = 'run'; p['f'] = explicit_flags(t); n_re += 1
+    elif p['cat'] == 'park' and re.search(r'nordic|cross[- ]?country (ski|trails?)', n, re.I):
+        p['cat'] = 'ski'; n_re += 1
+for p in places:
+    k = ski_kind(p)
+    if k: p['sk'] = k
+    else: p.pop('sk', None)
+print('ski reclass', n_re, Counter(p.get('sk') for p in places if p.get('sk')), flush=True)
 
 # ---- Dog rules from official sources, where OpenStreetMap has none ----
 # BC Parks API (Open Government Licence - BC): each park's "Pets on leash" text. Parks Canada: leash rule
@@ -390,7 +436,8 @@ try:
         fac = [nice for key, nice in FAC if any(key in x for x in structs)]
         acc = [ACC.get(a.get('SUB_ACCESS_DESC%d' % i)) or (a.get('ACCESS_DESC%d' % i) or '').split(' (')[0] for i in (1, 2, 3) if a.get('ACCESS_DESC%d' % i)]
         ncamp = a.get('NUM_CAMP_SITES') or 0
-        if ncamp or 'Camping' in acts: cat = 'camp'
+        if _re.search(r'nordic|cross[- ]?country|\bski (area|hill|trails?)\b', a.get('PROJECT_NAME') or '', _re.I) and not ncamp: cat = 'ski'
+        elif ncamp or 'Camping' in acts: cat = 'camp'
         elif 'Cabin / shelter' in fac: cat = 'cabin'
         elif 'Hiking' in acts or any(x.startswith('Trail') for x in acc): cat = 'trailhead'
         elif 'Boat launch' in fac or 'Boating' in acts: cat = 'launch'
@@ -412,7 +459,7 @@ try:
             q['name'] = q.get('name') or nm
             continue
         n_rs_new += 1
-        places.append({'id': 'rs' + rid, 'type': 'rstbc', 'osm': 0, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': cat, 'dog': None, 'name': nm or 'Recreation site', 't': t})
+        places.append({'id': 'rs' + rid, 'type': 'rstbc', 'osm': 0, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': cat, 'dog': None, 'name': nm or 'Recreation site', 't': t, 'sk': 'xc' if cat == 'ski' else None})
     print('Rec Sites BC', len(sites), 'matched', n_rs_mat, 'new', n_rs_new, flush=True)
 except Exception as e: print('Rec Sites skipped:', e, flush=True)
 try:
@@ -444,6 +491,7 @@ try:
         cat, f, use = 'trail', '', None
         if _re.search(r'snowmobil|sled', low): f, use = 'x', 'Snowmobile'
         elif _re.search(r'\b(atv|ohv|orv|4x4|motori[sz]ed|dirt ?bike|trail bike|quad|jeep)\b', low): f, use = 'x', 'Motorized'
+        elif _re.search(r'snow ?shoe', low): cat, use = 'run', 'Snowshoe'
         elif _re.search(r'\b(nordic|x-?c|cross[- ]country|ski)\b', low) and not _re.search(r'hik|bike', low): cat, use = 'run', 'Cross-country ski'
         elif _re.search(r'equestrian|horse|riding', low): f, use = 'h', 'Horse / hiking'
         elif _re.search(r'\b(mtb|mountain bike|bike|biking|cycl)', low): f = 'bh'
@@ -451,9 +499,10 @@ try:
         pt = min(allp, key=lambda q: (q[0] - clat) ** 2 + ((q[1] - clng) * 0.65) ** 2)
         t = {'rs': rid, 'rs_type': pr['type']}
         if use: t['rs_use'] = use
-        if cat == 'run': t['piste:type'] = 'nordic'
+        if cat == 'run': t['piste:type'] = 'snowshoe' if use == 'Snowshoe' else 'nordic'
         pid = 'rt' + rid; n_lt_new += 1
-        places.append({'id': pid, 'type': 'rstbc', 'osm': 0, 'lat': pt[0], 'lng': pt[1], 'cat': cat, 'f': f, 'dog': None, 'name': nm or 'Recreation trail',
+        if cat == 'run': f = ''
+        places.append({'id': pid, 'type': 'rstbc', 'osm': 0, 'lat': pt[0], 'lng': pt[1], 'cat': cat, 'f': f, 'dog': None, 'name': nm or 'Recreation trail', 'sk': ('shoe' if use == 'Snowshoe' else 'xc') if cat == 'run' else None,
                        'len': round(sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1))), 'pts': samples(lines), 't': t})
         shapes[pid] = [simplify(l, 0.00008) for l in lines]
     print('Rec Trails BC', len(rows), 'segments', len(proj), 'trails, matched', n_lt_mat, 'new', n_lt_new, flush=True)
@@ -475,6 +524,7 @@ for k, v in tiles.items():
         if not p['dog']: del p['dog']
         if not p['name']: del p['name']
         if not p.get('f'): p.pop('f', None)
+        if not p.get('sk'): p.pop('sk', None)
         if not p.get('pts') or len(p['pts']) <= 2: p.pop('pts', None)
     json.dump(v, open('%s/p/%s.json' % (OUT, k), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 for k, v in gtiles.items():
