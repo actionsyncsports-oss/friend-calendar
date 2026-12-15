@@ -357,6 +357,109 @@ for (src, nm, kind, pts, rings, extra) in feeds:
     if rings: shapes[pid] = rings
 print('city dog data', len(feeds), 'matched', n_mat, 'new', n_new, flush=True)
 for k, v in SRCS.items(): RULES['src:' + k] = dict(v, src=v['name'], park='', text='', rule='', beach=False, _k='')
+
+# ---- Recreation Sites and Trails BC (DataBC, Open Government Licence - British Columbia) ----
+# Recreation sites (FTEN_REC_SITE_POINTS_SVW): campsites, day-use, launches, huts, with the official description,
+# directions, closures, number of campsites and facilities. Recreation lines (FTEN_RECREATION_LINES_SVW, active
+# only): the official trails. A site or trail OSM already has (same name, close by) is enriched, not duplicated.
+# Operator names and phone numbers are deliberately left out.
+WFS = 'https://openmaps.gov.bc.ca/geo/pub/wfs?service=WFS&version=2.0.0&request=GetFeature&outputFormat=json&srsName=EPSG:4326&typeName='
+def rkey(n):
+    n = _html.unescape(n or '').lower().replace('’', "'")
+    n = _re.sub(r'\b(recreation|rec|site|sites|campground|campsite|camp|trails?|network|system|area|the|and|&|loop|route|ski|snowmobile|provincial|park)\b', ' ', n)
+    return _re.sub(r'[^a-z0-9]+', '', n)
+def tcase(n):
+    n = (n or '').strip()
+    if n.isupper() or n.islower(): n = _re.sub(r"[A-Za-z]+('[A-Za-z]+)?", lambda m: m.group(0).capitalize(), n.lower())
+    return _re.sub(r'\s+', ' ', n)
+def cap(txt, n):
+    txt = (txt or '').strip()
+    return txt if len(txt) <= n else txt[:n].rsplit(' ', 1)[0] + '…'
+FAC = [('Toilet', 'Toilets'), ('Table', 'Picnic tables'), ('Fire Ring', 'Fire rings'), ('Boat Launch', 'Boat launch'), ('Dock', 'Dock'),
+       ('Shelter (Cabins', 'Cabin / shelter'), ('Wheelchair', 'Wheelchair-accessible toilet'), ('Bridge - Foot', 'Footbridge'), ('Corral', 'Horse corral'), ('Bear', 'Bear-proof food cache')]
+ACC = {'2 Wheel Drive': '2WD road', '4 Wheel Drive': '4WD road', 'Motorhome': 'RV / motorhome', 'Non-Motorized': 'Trail (non-motorized)', 'Multi-Use': 'Trail (multi-use)', 'Motorized': 'Boat-in (motorboat)', 'Fly-in': 'Fly-in'}
+n_rs_new = n_rs_mat = 0
+try:
+    sites = getjson(WFS + 'WHSE_FOREST_TENURE.FTEN_REC_SITE_POINTS_SVW', 'rstbc_sites.json')['features']
+    for f in sites:
+        a = f['properties']; g = f.get('geometry') or {}
+        if g.get('type') != 'Point': continue
+        lng, lat = g['coordinates'][:2]; rid = a['FOREST_FILE_ID']
+        acts = [a.get('ACTIVITY_DESC%d' % i) for i in (1, 2, 3) if a.get('ACTIVITY_DESC%d' % i)]
+        structs = [a.get('STRUCTURE_DESC%d' % i) or '' for i in range(1, 11)]
+        fac = [nice for key, nice in FAC if any(key in x for x in structs)]
+        acc = [ACC.get(a.get('SUB_ACCESS_DESC%d' % i)) or (a.get('ACCESS_DESC%d' % i) or '').split(' (')[0] for i in (1, 2, 3) if a.get('ACCESS_DESC%d' % i)]
+        ncamp = a.get('NUM_CAMP_SITES') or 0
+        if ncamp or 'Camping' in acts: cat = 'camp'
+        elif 'Cabin / shelter' in fac: cat = 'cabin'
+        elif 'Hiking' in acts or any(x.startswith('Trail') for x in acc): cat = 'trailhead'
+        elif 'Boat launch' in fac or 'Boating' in acts: cat = 'launch'
+        elif 'Picnicking' in acts: cat = 'picnic'
+        elif 'Viewing' in acts: cat = 'view'
+        else: cat = 'camp'
+        closed = plain(a.get('CLOSURE_DESCRIPTION'))
+        t = {k: v for k, v in {
+            'rs': rid, 'rs_desc': cap(plain(a.get('PROJECT_DESCRIPTION')), 700), 'rs_dir': cap(plain(a.get('DRIVING_DIRECTIONS')), 600),
+            'rs_closed': cap(closed, 300), 'rs_maint': a.get('MAINTAIN_STD_DESC'), 'rs_act': ', '.join(acts), 'rs_fac': ', '.join(fac),
+            'rs_access': ', '.join(dict.fromkeys(x for x in acc if x)), 'capacity': str(ncamp) if ncamp else None,
+            'toilets': 'yes' if 'Toilets' in fac else None}.items() if v}
+        nm = tcase(a.get('PROJECT_NAME')); k = rkey(nm)
+        near = [p for p in places if p['cat'] in ('camp', 'picnic', 'launch', 'trailhead', 'cabin', 'view', 'beach', 'park') and abs(p['lat'] - lat) < 0.005 and abs(p['lng'] - lng) < 0.007
+                and ((k and rkey(p.get('name')) == k) or (p['cat'] == cat == 'camp' and dist((p['lat'], p['lng']), (lat, lng)) < 200))]
+        if near:
+            q = min(near, key=lambda p: dist((p['lat'], p['lng']), (lat, lng))); n_rs_mat += 1
+            for kk, x in t.items(): q['t'].setdefault(kk, x)
+            q['name'] = q.get('name') or nm
+            continue
+        n_rs_new += 1
+        places.append({'id': 'rs' + rid, 'type': 'rstbc', 'osm': 0, 'lat': round(lat, 5), 'lng': round(lng, 5), 'cat': cat, 'dog': None, 'name': nm or 'Recreation site', 't': t})
+    print('Rec Sites BC', len(sites), 'matched', n_rs_mat, 'new', n_rs_new, flush=True)
+except Exception as e: print('Rec Sites skipped:', e, flush=True)
+try:
+    rows = []
+    for st in range(0, 30000, 5000):
+        got = getjson(WFS + 'WHSE_FOREST_TENURE.FTEN_RECREATION_LINES_SVW&CQL_FILTER=LIFE_CYCLE_STATUS_CODE%3D%27ACTIVE%27&sortBy=OBJECTID&count=5000&startIndex=' + str(st), 'rstbc_lines_%d.json' % st)['features']
+        rows += got
+        if len(got) < 5000: break
+    proj = {}
+    for f in rows:
+        a = f['properties']; g = f.get('geometry') or {}
+        cs = g.get('coordinates') or []
+        ls = [cs] if g.get('type') == 'LineString' else cs if g.get('type') == 'MultiLineString' else []
+        pr = proj.setdefault(a['FOREST_FILE_ID'], {'name': tcase(a.get('PROJECT_NAME')), 'type': a.get('PROJECT_TYPE'), 'lines': []})
+        for l in ls:
+            if len(l) > 1: pr['lines'].append([(round(q[1], 5), round(q[0], 5)) for q in l])
+    n_lt_new = n_lt_mat = 0
+    trails = [p for p in places if p['cat'] in ('trail', 'run') and p.get('name')]
+    for rid, pr in proj.items():
+        lines = pr['lines']
+        if not lines: continue
+        allp = [q for l in lines for q in l]
+        la0, la1 = min(q[0] for q in allp), max(q[0] for q in allp); lo0, lo1 = min(q[1] for q in allp), max(q[1] for q in allp)
+        nm = pr['name']; k = rkey(nm); low = nm.lower()
+        mats = [p for p in trails if k and len(k) > 3 and la0 - 0.01 < p['lat'] < la1 + 0.01 and lo0 - 0.015 < p['lng'] < lo1 + 0.015 and (rkey(p['name']) == k or (len(k) > 6 and k in rkey(p['name'])))]
+        if mats:
+            for p in mats: p['t'].setdefault('rs', rid)
+            n_lt_mat += 1; continue
+        cat, f, use = 'trail', '', None
+        if _re.search(r'snowmobil|sled', low): f, use = 'x', 'Snowmobile'
+        elif _re.search(r'\b(atv|ohv|orv|4x4|motori[sz]ed|dirt ?bike|trail bike|quad|jeep)\b', low): f, use = 'x', 'Motorized'
+        elif _re.search(r'\b(nordic|x-?c|cross[- ]country|ski)\b', low) and not _re.search(r'hik|bike', low): cat, use = 'run', 'Cross-country ski'
+        elif _re.search(r'equestrian|horse|riding', low): f, use = 'h', 'Horse / hiking'
+        elif _re.search(r'\b(mtb|mountain bike|bike|biking|cycl)', low): f = 'bh'
+        clat = (la0 + la1) / 2; clng = (lo0 + lo1) / 2
+        pt = min(allp, key=lambda q: (q[0] - clat) ** 2 + ((q[1] - clng) * 0.65) ** 2)
+        t = {'rs': rid, 'rs_type': pr['type']}
+        if use: t['rs_use'] = use
+        if cat == 'run': t['piste:type'] = 'nordic'
+        pid = 'rt' + rid; n_lt_new += 1
+        places.append({'id': pid, 'type': 'rstbc', 'osm': 0, 'lat': pt[0], 'lng': pt[1], 'cat': cat, 'f': f, 'dog': None, 'name': nm or 'Recreation trail',
+                       'len': round(sum(dist(l[i], l[i + 1]) for l in lines for i in range(len(l) - 1))), 'pts': samples(lines), 't': t})
+        shapes[pid] = [simplify(l, 0.00008) for l in lines]
+    print('Rec Trails BC', len(rows), 'segments', len(proj), 'trails, matched', n_lt_mat, 'new', n_lt_new, flush=True)
+except Exception as e: print('Rec Trails skipped:', e, flush=True)
+RULES['src:rstbc'] = {'src': 'Recreation Sites and Trails BC', 'name': 'Recreation Sites and Trails BC', 'lic': 'Open Government Licence – British Columbia',
+                      'url': 'https://www.sitesandtrailsbc.ca/', 'park': '', 'text': '', 'rule': '', 'beach': False, '_k': ''}
 os.makedirs(OUT, exist_ok=True)
 json.dump({k: {x: y for x, y in r.items() if not x.startswith('_')} for k, r in RULES.items()}, open(OUT + '/dogrules.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 
