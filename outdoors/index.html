@@ -145,7 +145,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03e · outdoors</div>
+<div class="stamp">V03g · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -344,7 +344,7 @@ function inCircle(){
 }
 function passes(p, sel){
   var types = sel.filter(function(k){ return k !== 'dog' && k !== 'logs'; }), dog = sel.indexOf('dog') !== -1;
-  if (sel.length && !types.length && !dog) return false;   // only "Field logs" picked: no places
+  if (sel.length && !types.length && !dog) return false;   // only "Conditions" picked: no places
   if (dog && !inDogTab(p)) return false;
   return !types.length || types.some(function(k){ return FBY[k][2](p); });
 }
@@ -353,9 +353,9 @@ function render(){
   var all = inCircle(), w = wide();
   var list = all.filter(function(x){ return passes(x.p, FSEL); });
   // Counts: what you'd get by adding each filter to what's on now.
-  var logsIn = logsInCircle(), showLogs = FSEL.indexOf('logs') !== -1;
+  var logsAll = logsInCircle(), logsIn = logsAll.filter(function(l){ return !COND_AGE || Date.now() - Date.parse(l.created_at) <= COND_AGE * 86400000; }), showLogs = FSEL.indexOf('logs') !== -1;
   document.getElementById('tabs').innerHTML = (FSEL.length ? '<button class="fchip clear" data-f="">Clear</button>' : '<button class="fchip on" data-f="">All<span class="n">' + all.length + '</span></button>')
-    + (logsIn.length || showLogs ? '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">📝 Field logs<span class="n">' + logsIn.length + '</span></button>' : '')
+    + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>'
     + FILTERS.map(function(f){
       var on = FSEL.indexOf(f[0]) !== -1, n = 0;
       if (on) n = list.filter(function(x){ return f[0] === 'dog' ? inDogTab(x.p) : f[2](x.p); }).length;
@@ -364,12 +364,15 @@ function render(){
       return '<button class="fchip' + (on ? ' on' : '') + '" data-f="' + f[0] + '">' + f[1] + '<span class="n">' + n + '</span></button>';
     }).join('');
   var onlyLogs = showLogs && FSEL.length === 1;
-  document.getElementById('fh-l').textContent = onlyLogs ? logsIn.length + ' field log' + (logsIn.length === 1 ? '' : 's') + ' in the circle'
+  document.getElementById('fh-l').textContent = onlyLogs && !ME ? 'Conditions' : onlyLogs ? logsIn.length + ' conditions report' + (logsIn.length === 1 ? '' : 's') + ' · newest first'
     : list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
   var feed = document.getElementById('feed');
-  var logHtml = showLogs ? (logsIn.length ? logsIn.slice(0, 100).map(logRowHtml).join('') : '<div class="empty">' + (ME ? 'No field logs in the circle yet. Open a trail or place and add one.' : 'Sign in to see and add field logs.') + '</div>')
-      : (logsIn.length ? '<div class="logbar" data-showlogs="1">📝 <b>' + logsIn.length + ' field log' + (logsIn.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsIn[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var ageBar = '<div class="chipset" id="cond-age" style="margin-bottom:8px">' + [[0, 'Any time'], [1, 'Last 24 h'], [7, 'Last 7 days'], [30, 'Last 30 days']].map(function(a){
+      return '<span class="c' + (COND_AGE === a[0] ? ' on' : '') + '" data-age="' + a[0] + '">' + a[1] + '</span>'; }).join('') + '</div>';
+  var logHtml = showLogs ? (!ME ? '<div class="empty">Conditions come from field logs people post — trail state, snow, water, hazards. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see them.</div>'
+        : ageBar + (logsIn.length ? logsIn.slice(0, 150).map(logRowHtml).join('') : '<div class="empty">No conditions reported in the circle' + (COND_AGE ? ' in that time' : ' yet') + '. Open a trail or place and report what you find.</div>'))
+      : (logsAll.length ? '<div class="logbar" data-showlogs="1">🌦 <b>' + logsAll.length + ' conditions report' + (logsAll.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsAll[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   var note = logHtml + (w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
   if (onlyLogs) feed.innerHTML = note;
   else if (!list.length) {
@@ -428,6 +431,8 @@ document.getElementById('tabs').addEventListener('click', function(e){
 });
 document.getElementById('feed').addEventListener('click', function(e){
   var lb = e.target.closest('[data-showlogs]'); if (lb) { FSEL = FSEL.concat(['logs']); render(); return; }
+  var ag = e.target.closest('[data-age]'); if (ag) { COND_AGE = +ag.dataset.age; try { localStorage.setItem('aso_cage', COND_AGE); } catch (err) {} render(); return; }
+  var si = e.target.closest('[data-signin]'); if (si) { e.preventDefault(); openSignIn(); return; }
   var lg = e.target.closest('[data-log]'); if (lg) { openLog(lg.dataset.log); return; }
   var r = e.target.closest('[data-id]'); if (r) openPlace(r.dataset.id, false);
 });
@@ -524,8 +529,8 @@ function openPlace(id, fromMap){
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
     + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
-    + '<div class="fsec">📝 Field logs</div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
-    + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Add a field log</button>'
+    + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
+    + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
     + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
@@ -655,6 +660,8 @@ function agoTxt(iso){
   var d = Math.round(m / 1440); if (d < 30) return d + ' day' + (d === 1 ? '' : 's') + ' ago';
   return new Date(iso).toLocaleDateString(undefined, { month:'short', day:'numeric', year:d > 300 ? 'numeric' : undefined });
 }
+var COND_AGE = 0; try { COND_AGE = +localStorage.getItem('aso_cage') || 0; } catch (e) {}
+function ageCol(iso){ var h = (Date.now() - Date.parse(iso)) / 3600000; return h < 24 ? '#4ade80' : h < 24 * 7 ? '#fbbf24' : '#9ca3af'; }
 function stars(n){ n = Math.max(0, Math.min(5, n || 0)); return '<span class="stars">' + '★★★★★'.slice(0, n) + '<span style="color:#374151">' + '★★★★★'.slice(0, 5 - n) + '</span></span>'; }
 function arr(x){ return Array.isArray(x) ? x : []; }
 function logsInCircle(){
@@ -665,7 +672,7 @@ function logRowHtml(l){
   var tags = arr(l.conditions).slice(0, 4).map(function(c){ return '<span class="tg">' + esc(c) + '</span>'; })
     .concat(arr(l.hazards).map(function(h){ return '<span class="tg hz">⚠ ' + esc(HAZ_LABEL[h] || h) + '</span>'; }));
   return '<div class="logrow" data-log="' + esc(l.id) + '"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:13.5px;flex:1;min-width:0">' + esc(l.place_name || SPORT_LABEL[l.sport] || 'Field log') + '</b>' + stars(l.rating) + '</div>'
-    + '<div class="who">' + esc(l.mine ? 'You' : l.who) + ' · ' + esc(SPORT_LABEL[l.sport] || l.sport || '') + ' · ' + esc(agoTxt(l.created_at)) + (l.privacy === 'private' ? ' · only you' : '') + '</div>'
+    + '<div class="who"><b style="color:' + ageCol(l.created_at) + '">' + esc(agoTxt(l.created_at)) + '</b> · ' + esc(l.mine ? 'You' : l.who) + ' · ' + esc(SPORT_LABEL[l.sport] || l.sport || '') + (l.privacy === 'private' ? ' · only you' : '') + '</div>'
     + (l.conditions_note ? '<div class="tx">' + esc(l.conditions_note.length > 220 ? l.conditions_note.slice(0, 220) + '…' : l.conditions_note) + '</div>' : '')
     + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div>';
 }
@@ -679,9 +686,9 @@ function logsFor(p){
   }).sort(function(a, b){ return a.created_at < b.created_at ? 1 : -1; });
 }
 function placeLogsHtml(p){
-  if (!ME) return '<div class="note" style="margin-top:0">Sign in to read and add field logs — conditions, hazards and tips from people who were just there. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
+  if (!ME) return '<div class="note" style="margin-top:0">Sign in to see and report conditions — trail state, hazards and tips from people who were just there. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
   var ls = logsFor(p);
-  return ls.length ? ls.slice(0, 20).map(logRowHtml).join('') : '<div class="note" style="margin-top:0">No field logs here yet. Been here lately? Add one.</div>';
+  return ls.length ? ls.slice(0, 20).map(logRowHtml).join('') : '<div class="note" style="margin-top:0">No conditions reported here yet. Been here lately? Report what you found.</div>';
 }
 function drawLogMarkers(list){
   var keep = {};
@@ -748,7 +755,7 @@ function openLogForm(p){
   var sport = defaultSport(p), rating = 0, conds = {}, haz = {}, priv = 'public';
   var sh = document.getElementById('sheet');
   function draw(){
-    sh.innerHTML = '<div class="cat" style="color:#f59e0b">📝 New field log</div><h3>' + esc(p ? (p.name || CATS[p.cat].label) : 'This spot') + '</h3>'
+    sh.innerHTML = '<div class="cat" style="color:#f59e0b">🌦 Report conditions (field log)</div><h3>' + esc(p ? (p.name || CATS[p.cat].label) : 'This spot') + '</h3>'
       + '<div class="fsec">Activity</div><select class="fin" id="lf-sport">' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === sport ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
       + '<div class="fsec">How was it?</div><div class="starpick" id="lf-stars">' + [1, 2, 3, 4, 5].map(function(n){ return '<span data-s="' + n + '" class="' + (n <= rating ? 'on' : '') + '">★</span>'; }).join('') + '</div>'
       + '<div class="fsec">Conditions</div><div class="chipset" id="lf-conds">' + (FL_CONDS[sport] || FL_CONDS.other).concat(FL_DOG).map(function(c){ return '<span class="c' + (conds[c] ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>'
@@ -756,7 +763,7 @@ function openLogForm(p){
       + '<div class="fsec">Notes</div><textarea class="fin" id="lf-note" rows="4" maxlength="1000" placeholder="Trail conditions, what you saw, tips for the next person…"></textarea>'
       + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone on ActionSync</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
       + '<div id="lf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
-      + '<div class="acts"><button class="btn pri" id="lf-save">Post field log</button><button class="btn" id="lf-x">Cancel</button></div>'
+      + '<div class="acts"><button class="btn pri" id="lf-save">Post conditions</button><button class="btn" id="lf-x">Cancel</button></div>'
       + '<div class="note">Shows on this map and the ActionSync map. Your name is shown with it.</div>';
   }
   var note = '';
@@ -781,7 +788,7 @@ function openLogForm(p){
                 privacy:priv, share_groups:[], place_id:p ? p.id : null, place_name:p ? (p.name || CATS[p.cat].label) : null };
     sbc().from('field_logs').insert(rec).select('id, created_at').single().then(function(r){
       if (r.error) {
-        btn.disabled = false; btn.textContent = 'Post field log';
+        btn.disabled = false; btn.textContent = 'Post conditions';
         err.textContent = /place_id|place_name/.test(r.error.message || '') ? 'Field logs need a quick database update first (section 81).' : 'Couldn’t post: ' + r.error.message;
         return;
       }
