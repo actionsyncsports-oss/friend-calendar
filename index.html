@@ -7946,7 +7946,7 @@ var PRIV_TAB = 'privacy';
 // "who can see this" -- profiles.<section>_vis = private | crew | public, default private -- and the server
 // (as_view_profile / as_can_see) decides what another person gets, not this page.
 var profileTop = 'likes';
-var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['calendar', 'Calendar'], ['settings', 'Settings']];
+var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['settings', 'Settings']];
 var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇', Reptile:'🦎', Ferret:'🦡', Goat:'🐐', Pig:'🐖', Llama:'🦙' };
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], crew:['crew_vis', 'Crew'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
@@ -8078,13 +8078,9 @@ function renderProfileSection(card, me){
          ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]].map(function(r){
           return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
       + '<div class="pempty" style="padding-top:8px">Points for getting out, helping others and supporting local businesses. Your streak counts days in a row you got out.</div>');
-  } else if (t === 'calendar') {
-    h = '<div class="pempty">Your calendar is the main Friend Calendar screen. Friends only ever see the free times you publish — never your work, sleep or trips.</div>'
-      + '<button class="btn small" id="pf-to-cal">Back to my calendar</button>';
   }
   card.innerHTML = '<h4>My profile</h4>' + h + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
   document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
-  var tc = document.getElementById('pf-to-cal'); if (tc) tc.addEventListener('click', function(){ closeSheet(); renderAll(); });
   var af = document.getElementById('pf-add-friend'); if (af) af.addEventListener('click', function(){ openAddFriend(); });
   var ca = document.getElementById('cert-add'); if (ca) ca.addEventListener('click', function(){
     var name = document.getElementById('cert-name').value.trim(); if (!name) { document.getElementById('cert-name').focus(); return; }
