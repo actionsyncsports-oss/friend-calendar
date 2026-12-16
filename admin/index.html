@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Friend Calendar Admin</title>
+<title>ActionSync Admin</title>
 <meta name="robots" content="noindex"/>
 <link rel="manifest" href="/admin/manifest.webmanifest"/>
 <meta name="theme-color" content="#1f2a2e"/>
@@ -22,8 +22,8 @@
   header small{color:#b9c6c1;font-size:13px;display:block;font-family:var(--sans)}
   main{max-width:720px;margin:0 auto;padding:14px 14px 60px}
   h2{font:400 22px var(--serif);margin:18px 0 8px}
-  .tabs{display:flex;gap:6px;margin:4px 0 6px}
-  .tabs button{flex:1;min-height:44px;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;font:700 14px var(--sans);cursor:pointer}
+  .tabs{display:flex;gap:6px;margin:4px -14px 6px;padding:0 14px 4px;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;padding:0 14px;min-height:44px;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;font:700 14px var(--sans);cursor:pointer}
   .tabs button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
   .card{background:var(--card);border:1px solid var(--rule);border-radius:16px;padding:12px 14px;margin-bottom:10px}
   .t{font-weight:700;font-size:17px}.m{color:var(--soft);font-size:14px;margin-top:2px;overflow-wrap:anywhere}
@@ -53,11 +53,23 @@
   .offers button{border:1.5px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:999px;padding:6px 11px;font:500 14px var(--sans);cursor:pointer;min-height:36px}
   .offers button.odd{border-color:var(--busy);color:var(--busy);font-weight:700}
   .offers button.fl{background:var(--busy);border-color:var(--busy);color:#fff;font-weight:700}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+  .chips button{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer;min-height:36px}
+  .chips button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  .tile{text-align:left;background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:10px 12px;color:var(--ink);cursor:pointer;font:500 13px var(--sans);min-height:72px}
+  .tile b{display:block;font:400 26px var(--serif)}.tile span{color:var(--soft)}
+  .tile.hot{border-color:var(--busy)}.tile.hot b{color:var(--busy)}
+  .hotcard{border-color:var(--busy);border-width:1.5px}
+  .btn.sm{min-height:38px;padding:6px 12px;font-size:13px}.btn.x2{background:var(--busy);color:#fff}
+  .srch{display:flex;gap:6px;margin:8px 0}.srch input{margin:0}
+  .ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:9;padding:12px}
+  .ovl .sheet{background:var(--card);color:var(--ink);border-radius:18px;padding:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto}
   .ev{border-top:1px solid var(--rule);padding:8px 0;font-size:14px}.ev:first-child{border-top:none}
 </style>
 </head>
 <body>
-<header><b>Friend Calendar <span>Admin</span><small id="who">Not signed in</small></b><button class="btn" id="refresh" hidden>Refresh</button><button class="btn" id="out" hidden>Sign out</button></header>
+<header><b>ActionSync <span>Admin</span><small id="who">Not signed in</small></b><button class="btn" id="refresh" hidden>Refresh</button><button class="btn" id="out" hidden>Sign out</button></header>
 <main id="main"><div class="empty">Loading…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
 <script src="/catalog.js"></script>
@@ -69,7 +81,7 @@
   var sb = supabase.createClient('https://wtbgmzxnkraghdghdhjd.supabase.co', 'sb_publishable_a02VCZ_JkJnfBwULZvfziA_aGQPXUR_', {
     auth: { storageKey: 'fc-admin-auth', persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   });
-  var main = document.getElementById('main'), tab = 'apps', me = null, view = null, FLAGS = {};
+  var main = document.getElementById('main'), tab = (function(){ try { return localStorage.getItem('fc-admin-tab') || 'ov'; } catch (e) { return 'ov'; } })(), me = null, view = null, FLAGS = {};
   function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
   function safeUrl(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch(e){ return ''; } }
   function when(t){ return t ? new Date(t).toLocaleDateString('en-CA', { month:'short', day:'numeric', year:'numeric' }) : ''; }
@@ -78,7 +90,7 @@
     me = null;
     document.getElementById('who').textContent = 'Not signed in';
     document.getElementById('out').hidden = document.getElementById('refresh').hidden = true;
-    main.innerHTML = '<h2>Admin sign-in</h2><p class="hint">Use the admin account. This is separate from the main Friend Calendar app, so signing in here doesn’t sign you out there.</p>'
+    main.innerHTML = '<h2>Admin sign-in</h2><p class="hint">Use the admin account. This is separate from Friend Calendar, the Outdoors map and the ActionSync app, so signing in here doesn’t sign you out of them.</p>'
       + '<form id="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>'
       + '<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>'
       + '<div class="acts"><button class="btn">Sign in</button></div><div class="err" id="err">' + esc(msg || '') + '</div></form>';
@@ -113,11 +125,320 @@
     return sb.from('business_flags').select('user_id,flagged,note').then(function(r){ FLAGS = {}; (r.data || []).forEach(function(f){ if (f.flagged) FLAGS[f.user_id] = f; }); }, function(){});
   }
   function flagPill(uid){ return FLAGS[uid] ? '<span class="pill flagpill">🚩 Flagged</span>' : ''; }
+  // One admin app for every ActionSync app: Friend Calendar, the Outdoors map and the ActionSync app share one database.
+  var TABS = [['ov', 'Overview'], ['flags', 'Reports'], ['apps', 'Business apps'], ['biz', 'Businesses'], ['upd', 'Spot updates'], ['content', 'Map posts'], ['users', 'Users'], ['resp', 'Responders'], ['inc', 'Incidents'], ['set', 'Settings']];
   function draw(){
     if (view) return drawProfile();
-    main.innerHTML = '<div class="tabs"><button data-tab="apps" class="' + (tab === 'apps' ? 'on' : '') + '">Applications</button><button data-tab="biz" class="' + (tab === 'biz' ? 'on' : '') + '">Businesses</button></div><div id="list"><div class="empty">Loading…</div></div>';
-    (tab === 'apps' ? loadApps : loadBiz)();
+    main.innerHTML = '<nav class="tabs" aria-label="Sections">' + TABS.map(function(t){ return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav><div id="list"><div class="empty">Loading…</div></div>';
+    var on = main.querySelector('.tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline:'center', block:'nearest' });
+    try { localStorage.setItem('fc-admin-tab', tab); } catch (e) {}
+    ({ ov:loadOv, flags:loadFlagQ, apps:loadApps, biz:loadBiz, upd:loadUpd, content:loadMc, users:loadUsers, resp:loadResp, inc:loadInc, set:loadSet }[tab] || loadOv)();
   }
+  // ---------- Shared helpers for the ActionSync sections ----------
+  // A bottom sheet instead of prompt()/confirm(): those are clumsy on a phone and some browsers block them.
+  function ask(o){
+    return new Promise(function(res){
+      var d = document.createElement('div'); d.className = 'ovl';
+      d.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><div class="t">' + esc(o.title) + '</div>' + (o.text ? '<p class="hint">' + esc(o.text) + '</p>' : '')
+        + (o.input === false ? '' : '<textarea id="ask-in" rows="3" maxlength="400" placeholder="' + esc(o.ph || '') + '">' + esc(o.value || '') + '</textarea>')
+        + (o.check ? '<label style="font-weight:500;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="ask-ck" style="width:auto;margin-top:4px"> ' + esc(o.check) + '</label>' : '')
+        + '<div class="err" id="ask-err"></div><div class="acts"><button class="btn ' + (o.danger ? 'x2' : 'ok') + '" id="ask-ok">' + esc(o.ok || 'OK') + '</button><button class="btn g" id="ask-no">Cancel</button></div></div>';
+      document.body.appendChild(d);
+      var inp = d.querySelector('#ask-in'); if (inp) inp.focus();
+      d.querySelector('#ask-no').onclick = function(){ d.remove(); res(null); };
+      d.addEventListener('click', function(e){ if (e.target === d) { d.remove(); res(null); } });
+      d.querySelector('#ask-ok').onclick = function(){
+        var v = inp ? inp.value.trim() : '';
+        if (o.required && !v) { d.querySelector('#ask-err').textContent = o.required === true ? 'Give a reason — it goes in the admin log.' : o.required; return; }
+        var ck = d.querySelector('#ask-ck'); d.remove(); res(o.check ? { text:v, checked:!!(ck && ck.checked) } : v);
+      };
+    });
+  }
+  function fail(msg){ var el = document.getElementById('list'); if (el) el.insertAdjacentHTML('afterbegin', '<div class="warn">' + esc(msg || 'Didn’t save.') + '</div>'); window.scrollTo(0, 0); }
+  // Runs an admin action; the database re-checks as_is_admin() on every one of these.
+  function act(name, args, after){
+    return sb.rpc(name, args).then(function(r){
+      if (r.error) return fail(r.error.message);
+      if (r.data && r.data.ok === false) return fail(r.data.error);
+      after && after(r.data);
+    });
+  }
+  function listErr(r){ var el = document.getElementById('list'); if (el) el.innerHTML = '<div class="err">' + esc((r && r.error && r.error.message) || 'Couldn’t load this.') + '</div>'; }
+  function names(ids){
+    ids = ids.filter(function(v, i, a){ return v && a.indexOf(v) === i; });
+    if (!ids.length) return Promise.resolve({});
+    return sb.from('profiles').select('id,name,display_name').in('id', ids).then(function(r){ var m = {}; (r.data || []).forEach(function(p){ m[p.id] = p.name || p.display_name || 'Member'; }); return m; }, function(){ return {}; });
+  }
+  function ago(t){
+    if (!t) return ''; var s = (Date.now() - new Date(t)) / 1000;
+    return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : s < 86400 * 14 ? Math.round(s / 86400) + ' days ago' : when(t);
+  }
+  function mapLink(lat, lng, place){
+    if (typeof lat !== 'number' || typeof lng !== 'number') return '';
+    return '<a href="/outdoors/?at=' + lat + ',' + lng + ',16' + (place ? '&place=' + encodeURIComponent(place) : '') + '" target="_blank" rel="noopener">Open on map</a>';
+  }
+
+  // ---------- Overview ----------
+  function loadOv(){
+    var cnt = function(q){ return q.then(function(r){ return r.error ? null : r.count; }, function(){ return null; }); };
+    var since = new Date(Date.now() - 30 * 86400000).toISOString();
+    Promise.all([
+      sb.rpc('as_admin_overview'),
+      sb.rpc('as_flag_queue', { p_status:'open', p_limit:100 }),
+      cnt(sb.from('business_applications').select('id', { count:'exact', head:true }).in('status', ['pending', 'more_info'])),
+      cnt(sb.from('responder_applications').select('id', { count:'exact', head:true }).eq('status', 'pending')),
+      cnt(sb.from('sports_incident_reports').select('id', { count:'exact', head:true }).eq('status', 'submitted')),
+      cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).eq('status', 'active').in('kind', ['closed', 'fire', 'hazard']).gte('created_at', since)),
+      cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()))
+    ]).then(function(a){
+      var el = document.getElementById('list'); if (!el) return;
+      var o = (a[0].data && a[0].data.ok !== false) ? a[0].data : {}, flags = a[1].data || [], urgent = flags.filter(function(f){ return f.severity === 'dangerous'; }).length;
+      var v = function(x){ return x == null ? '—' : x; };
+      function tile(n, label, go, hot){ return '<button class="tile' + (hot && n ? ' hot' : '') + '" data-tab="' + go + '"><b>' + v(n) + '</b><span>' + esc(label) + '</span></button>'; }
+      el.innerHTML = '<h2>Needs you</h2><div class="tiles">'
+        + tile(a[1].error ? null : flags.length, 'Open reports' + (urgent ? ' · ' + urgent + ' urgent' : ''), 'flags', true)
+        + tile(a[2], 'Business applications', 'apps', true)
+        + tile(a[3], 'Responder applications', 'resp', true)
+        + tile(a[4], 'Incident reports', 'inc', true)
+        + tile(a[5], 'Closures, fire & hazards (30 days)', 'upd', true)
+        + '</div><h2>ActionSync</h2><div class="tiles">'
+        + tile(o.users, 'Accounts' + (o.users_this_week ? ' · +' + o.users_this_week + ' this week' : ''), 'users')
+        + tile(o.businesses, 'Business profiles', 'biz')
+        + tile(o.field_logs, 'Conditions reports', 'content')
+        + tile(a[6], 'Spot updates this week', 'upd')
+        + tile(o.sessions, 'Adventures recorded', 'ov')
+        + tile(o.areas, 'Areas mapped', 'ov')
+        + '</div>' + (o.admins != null ? '<p class="hint">' + o.admins + ' admin' + (o.admins === 1 ? '' : 's') + (o.trips_open != null ? ' · ' + o.trips_open + ' open trips' : '') + (o.bounties_open != null ? ' · ' + o.bounties_open + ' open bounties' : '') + '</p>' : '')
+        + (a[0].error ? '<div class="err">Counts: ' + esc(a[0].error.message) + '</div>' : '');
+    });
+  }
+
+  // ---------- Reports (flags from every ActionSync app) ----------
+  var FLAG_LABELS = { wrong_conditions:'Conditions wrong or out of date', hazard_missing:'Hazard missing or downplayed', dangerous:'Dangerous advice', wrong_location:'Wrong location',
+    private_info:'Reveals private information', abusive:'Abusive or harassing', spam:'Spam', impersonation:'Impersonation', other:'Other' };
+  var flagStatus = 'open', FLAGROWS = [];
+  function loadFlagQ(){
+    var el = document.getElementById('list');
+    el.innerHTML = '<div class="chips"><button data-fs="open" class="' + (flagStatus === 'open' ? 'on' : '') + '">Open</button><button data-fs="all" class="' + (flagStatus === 'all' ? 'on' : '') + '">All</button></div><div id="fl-body"><div class="empty">Loading…</div></div>';
+    sb.rpc('as_flag_queue', { p_status:flagStatus === 'open' ? 'open' : null, p_limit:100 }).then(function(r){
+      var b = document.getElementById('fl-body'); if (!b) return;
+      if (r.error) { b.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
+      FLAGROWS = r.data || [];
+      if (!FLAGROWS.length) { b.innerHTML = '<div class="empty">Nothing reported.</div>'; return; }
+      b.innerHTML = FLAGROWS.map(function(f){
+        var urgent = f.severity === 'dangerous', open = f.status === 'open', many = Number(f.report_count || 1) > 1;
+        return '<div class="card' + (urgent && open ? ' hotcard' : '') + '"><div class="t">' + esc(FLAG_LABELS[f.reason] || f.reason) + (urgent ? '<span class="pill rejected">Urgent</span>' : '') + '<span class="pill ' + (open ? 'pending' : f.status === 'actioned' ? 'approved' : 'more_info') + '">' + esc(f.status) + '</span></div>'
+          + '<div class="m">' + esc(f.target_type) + (f.owner_name && f.owner_name !== '—' ? ' · posted by ' + esc(f.owner_name) : '') + ' · reported by ' + esc(f.reporter || 'someone') + ' · ' + esc(when(f.created_at)) + '</div>'
+          + (many ? '<div class="m" style="color:var(--busy);font-weight:700">' + f.report_count + ' separate people reported this</div>' : '')
+          + (f.detail ? '<div style="margin-top:6px">“' + esc(f.detail) + '”</div>' : '')
+          + (f.resolver_note ? '<div class="m">Resolved: “' + esc(f.resolver_note) + '”</div>' : '')
+          + (open ? '<div class="acts">' + (['message', 'group_message'].indexOf(f.target_type) === -1 ? '<button class="btn g" data-flag="' + esc(f.id) + '" data-a="unpublish">Unpublish it</button>' : '')
+            + '<button class="btn g x" data-flag="' + esc(f.id) + '" data-a="delete">Delete it</button><button class="btn g" data-flag="' + esc(f.id) + '" data-a="dismiss">No action needed</button></div>' : '')
+          + '</div>';
+      }).join('');
+    });
+  }
+  function resolveFlag(id, action){
+    var f = FLAGROWS.filter(function(x){ return x.id === id; })[0] || {}, many = Number(f.report_count || 1) > 1;
+    ask({ title:{ unpublish:'Unpublish it', delete:'Delete it', dismiss:'No action needed' }[action], danger:action === 'delete',
+          text:(many ? 'This resolves all ' + f.report_count + ' reports about the same item. ' : '') + (action === 'dismiss' ? 'Why is no action needed? (recorded)' : 'Reason — recorded, and shown to the person who posted it.') + (action === 'delete' ? ' Deleting can’t be undone.' : ''),
+          ok:'Confirm', required:true }).then(function(note){ if (note != null) act('as_resolve_flag', { p_flag:id, p_action:action, p_note:note }, loadFlagQ); });
+  }
+
+  // ---------- Spot updates (Outdoors map) ----------
+  var UPD_KIND = { dogs:'🐕 Dogs', closed:'⛔ Closed', fire:'🔥 Fire', hazard:'⚠ Hazard', access:'🚗 Access / road', facilities:'🚻 Facilities', other:'📝 Other' };
+  var updFilter = 'active';
+  function loadUpd(){
+    var el = document.getElementById('list');
+    var F = [['active', 'Active'], ['urgent', 'Closures, fire & hazards'], ['resolved', 'No longer true'], ['removed', 'Removed'], ['all', 'All']];
+    el.innerHTML = '<p class="hint">Posted by members on the Outdoors map. “No longer true” keeps it visible, greyed, for 30 days; Remove hides it.</p><div class="chips">' + F.map(function(f){ return '<button data-uf="' + f[0] + '" class="' + (updFilter === f[0] ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</div><div id="up-body"><div class="empty">Loading…</div></div>';
+    var q = sb.from('place_updates').select('*').order('created_at', { ascending:false }).limit(300);
+    if (updFilter === 'active' || updFilter === 'urgent') q = q.eq('status', 'active');
+    if (updFilter === 'urgent') q = q.in('kind', ['closed', 'fire', 'hazard']);
+    if (updFilter === 'resolved' || updFilter === 'removed') q = q.eq('status', updFilter);
+    q.then(function(r){
+      var b = document.getElementById('up-body'); if (!b) return;
+      if (r.error) { b.innerHTML = '<div class="err">' + esc(/place_updates/.test(r.error.message) ? 'Spot updates need database section 82.' : r.error.message) + '</div>'; return; }
+      var rows = r.data || [];
+      names(rows.map(function(x){ return x.user_id; }).concat(rows.map(function(x){ return x.resolved_by; }))).then(function(N){
+        if (!rows.length) { b.innerHTML = '<div class="empty">Nothing here.</div>'; return; }
+        b.innerHTML = rows.map(function(u){
+          var hot = u.status === 'active' && /closed|fire|hazard/.test(u.kind);
+          return '<div class="card' + (hot ? ' hotcard' : '') + '"><div class="t">' + esc(UPD_KIND[u.kind] || u.kind) + (u.dog_rule ? ' · ' + esc({ off:'off-leash', leash:'on leash', no:'no dogs' }[u.dog_rule] || u.dog_rule) : '')
+            + '<span class="pill ' + (u.status === 'active' ? 'approved' : u.status === 'removed' ? 'rejected' : 'more_info') + '">' + esc({ active:'Active', resolved:'No longer true', removed:'Removed' }[u.status] || u.status) + '</span></div>'
+            + '<div class="m">' + esc(u.place_name || 'A spot') + ' · ' + mapLink(u.lat, u.lng, u.place_id) + '</div>'
+            + '<div style="margin-top:6px">' + esc(u.body) + '</div>'
+            + '<div class="m">Updated by ' + esc(N[u.user_id] || 'a member') + ' · ' + esc(ago(u.created_at)) + (u.resolved_at ? ' · marked no longer true by ' + esc(N[u.resolved_by] || 'a member') + ' ' + esc(ago(u.resolved_at)) : '') + '</div>'
+            + (u.status === 'active' ? '<div class="acts"><button class="btn g" data-upd="' + esc(u.id) + '" data-s="resolved">No longer true</button><button class="btn g x" data-upd="' + esc(u.id) + '" data-s="removed">Remove</button></div>'
+              : u.status === 'resolved' ? '<div class="acts"><button class="btn g x" data-upd="' + esc(u.id) + '" data-s="removed">Remove</button></div>' : '')
+            + '</div>';
+        }).join('');
+      });
+    });
+  }
+  function setUpd(id, st, b){
+    if (st === 'removed' && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; }
+    b.disabled = true;
+    sb.rpc('fc_place_update_set', { uid:id, new_status:st }).then(function(r){ if (r.error || r.data !== true) { b.disabled = false; return fail((r.error && r.error.message) || 'Didn’t save — it may already be changed.'); } loadUpd(); });
+  }
+
+  // ---------- Map posts (conditions reports, sightings, photos, meetups, bounties) ----------
+  var MC = [
+    { key:'field_log', table:'field_logs', label:'Conditions', title:function(r){ return (r.place_name ? r.place_name + ' · ' : '') + (r.sport || 'Conditions') + (r.conditions_note ? ' — ' + r.conditions_note : ''); } },
+    { key:'local', table:'locals', label:'Sightings', title:function(r){ return r.species || r.common_name || 'Sighting'; } },
+    { key:'photo', table:'profile_photos', label:'Photos', title:function(r){ return r.caption || 'Photo'; } },
+    { key:'event', table:'events', label:'Meetups', title:function(r){ return r.title || 'Meetup'; } },
+    { key:'bounty', table:'bounties', label:'Bounties', title:function(r){ return r.title || 'Bounty'; } }
+  ];
+  var mcFilter = 'all', MCROWS = [];
+  function loadMc(){
+    var el = document.getElementById('list');
+    el.innerHTML = '<p class="hint">Public posts on the maps. Unpublish takes it off the map but keeps the author’s copy; Delete is permanent. Every action goes in the admin log.</p><div class="chips">'
+      + [{ key:'all', label:'All' }].concat(MC).map(function(t){ return '<button data-mf="' + t.key + '" class="' + (mcFilter === t.key ? 'on' : '') + '">' + t.label + '</button>'; }).join('') + '</div><div id="mc-body"><div class="empty">Loading…</div></div>';
+    Promise.all(MC.map(function(t){
+      return sb.from(t.table).select('*').order('created_at', { ascending:false }).limit(100).then(function(r){
+        return r.error ? [] : (r.data || []).map(function(x){ return { type:t.key, label:t.label, id:x.id, title:t.title(x), privacy:x.privacy || 'public', lat:x.lat, lng:x.lng, when:x.created_at || x.date || '', place:x.place_id }; });
+      }, function(){ return []; });
+    })).then(function(sets){ MCROWS = [].concat.apply([], sets).sort(function(a, b){ return String(b.when).localeCompare(String(a.when)); }); drawMc(); });
+  }
+  function drawMc(){
+    var b = document.getElementById('mc-body'); if (!b) return;
+    var rows = mcFilter === 'all' ? MCROWS : MCROWS.filter(function(r){ return r.type === mcFilter; });
+    if (!rows.length) { b.innerHTML = '<div class="empty">Nothing here.</div>'; return; }
+    b.innerHTML = rows.slice(0, 200).map(function(r){
+      var pub = r.privacy === 'public';
+      return '<div class="card"><div class="t" style="font-size:15px">' + esc(r.title) + '</div><div class="m">' + esc(r.label) + ' · ' + esc(when(r.when) || 'no date') + ' · ' + (pub ? 'public' : esc(r.privacy)) + (typeof r.lat === 'number' ? ' · ' + mapLink(r.lat, r.lng, r.type === 'field_log' ? r.place : null) : '') + '</div>'
+        + '<div class="acts">' + (pub ? '<button class="btn g" data-mc="' + esc(r.id) + '" data-t="' + r.type + '" data-a="unpublish">Unpublish</button>' : '<button class="btn g" data-mc="' + esc(r.id) + '" data-t="' + r.type + '" data-a="republish">Republish</button>')
+        + '<button class="btn g x" data-mc="' + esc(r.id) + '" data-t="' + r.type + '" data-a="delete">Delete</button></div></div>';
+    }).join('');
+  }
+  function moderate(type, id, action){
+    ask({ title:action === 'delete' ? 'Permanently delete this?' : action === 'unpublish' ? 'Unpublish this?' : 'Republish this?', danger:action === 'delete',
+          text:(action === 'delete' ? 'This can’t be undone. Unpublishing is usually better — it keeps the author’s copy. ' : '') + 'Reason (recorded in the admin log):',
+          value:action === 'delete' ? 'Violates guidelines' : action === 'unpublish' ? 'Removed from public map' : '', ok:'Confirm', required:true })
+      .then(function(reason){ if (reason != null) act('as_moderate', { p_type:type, p_id:String(id), p_action:action, p_reason:reason }, loadMc); });
+  }
+
+  // ---------- Users ----------
+  var USERS = [], userQ = '';
+  function loadUsers(){
+    var el = document.getElementById('list');
+    el.innerHTML = '<form id="uq" class="srch"><input id="uq-in" type="search" placeholder="Name or email" aria-label="Search accounts" value="' + esc(userQ) + '"><button class="btn">Search</button></form><div id="us-body"><div class="empty">Loading…</div></div>';
+    document.getElementById('uq').addEventListener('submit', function(e){ e.preventDefault(); userQ = document.getElementById('uq-in').value.trim(); loadUsers(); });
+    sb.rpc('as_list_users', { p_q:userQ, p_limit:100 }).then(function(r){
+      var b = document.getElementById('us-body'); if (!b) return;
+      if (r.error) { b.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
+      USERS = r.data || [];
+      if (!USERS.length) { b.innerHTML = '<div class="empty">No accounts match.</div>'; return; }
+      var admins = USERS.filter(function(u){ return u.is_admin; }).length;
+      b.innerHTML = '<p class="hint">' + USERS.length + ' account' + (USERS.length === 1 ? '' : 's') + ' shown · ' + admins + ' admin' + (admins === 1 ? '' : 's') + '</p>'
+        + (admins === 1 && !userQ ? '<div class="warn">You’re the only admin. Appoint a second before you need one — the last admin can’t be removed, and there’s no other way back in.</div>' : '')
+        + USERS.map(function(u){
+          var mine = me && u.id === me.id;
+          var kind = u.kind === 'business' ? 'Business' : u.kind === 'responder' ? 'Responder' : 'Member';
+          return '<div class="card"><div class="t" style="font-size:16px">' + esc(u.name || 'No name') + (mine ? ' <span class="hint">(you)</span>' : '') + (u.is_admin ? '<span class="pill approved">Admin</span>' : '') + '</div>'
+            + '<div class="m">' + esc(u.email || '') + ' · ' + kind + (u.verified ? ' ✓ verified' : '') + ' · ' + esc(u.tier || 'free') + '</div>'
+            + '<div class="acts">'
+            + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="ver">' + (u.verified ? 'Remove ✓' : 'Verify') + '</button>'
+            + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="tier">' + (u.tier === 'pro' ? 'Set to Adventurer' : 'Make Pro') + '</button>'
+            + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="resp">' + (u.kind === 'responder' ? 'Remove responder' : 'Make responder') + '</button>'
+            + '<button class="btn g sm' + (u.is_admin ? ' x' : '') + '" data-u="' + esc(u.id) + '" data-do="admin">' + (u.is_admin ? 'Remove admin' : 'Make admin') + '</button>'
+            + '</div></div>';
+        }).join('');
+    });
+  }
+  function userAct(id, what){
+    var u = USERS.filter(function(x){ return x.id === id; })[0]; if (!u) return;
+    var who = u.name || 'this account', o;
+    if (what === 'ver') o = { title:(u.verified ? 'Remove verification from ' : 'Verify ') + who, rpc:'as_set_verified', args:{ p_user:id, p_verified:!u.verified } };
+    if (what === 'tier') o = { title:'Set ' + who + ' to ' + (u.tier === 'pro' ? 'Adventurer' : 'Pro'), rpc:'as_set_tier', args:{ p_user:id, p_tier:u.tier === 'pro' ? 'adventurer' : 'pro' } };
+    if (what === 'resp') o = { title:u.kind === 'responder' ? 'Remove responder status from ' + who : 'Make ' + who + ' a verified responder', text:u.kind === 'responder' ? 'They go back to a plain member and lose ✓.' : 'This also verifies them and lets them post emergency plans.', rpc:'as_set_responder', args:{ p_user:id, p_is_responder:u.kind !== 'responder' } };
+    if (what === 'admin') o = { title:u.is_admin ? 'Remove admin from ' + who + '?' : 'Make ' + who + ' an admin?', text:u.is_admin ? '' : 'They’ll be able to moderate everything, approve businesses, change platform settings and appoint more admins.', danger:u.is_admin, rpc:'as_set_admin', args:{ p_user:id, p_admin:!u.is_admin } };
+    ask({ title:o.title, text:(o.text ? o.text + ' ' : '') + 'Why? (recorded in the admin log)', danger:o.danger, ok:'Confirm', required:true }).then(function(reason){
+      if (reason == null) return; o.args.p_reason = reason; act(o.rpc, o.args, loadUsers);
+    });
+  }
+
+  // ---------- Responder applications ----------
+  function loadResp(){
+    sb.from('responder_applications').select('*').order('submitted_at', { ascending:false }).limit(100).then(function(r){
+      var el = document.getElementById('list'); if (!el) return;
+      if (r.error) return listErr(r);
+      var rows = r.data || [], open = rows.filter(function(a){ return a.status === 'pending'; }), done = rows.filter(function(a){ return a.status !== 'pending'; });
+      function card(a){
+        return '<div class="card"><div class="t">' + esc(a.org_name) + '<span class="pill ' + esc(a.status) + '">' + esc(ST[a.status] || a.status) + '</span></div>'
+          + '<div class="m">' + esc(a.responder_type || 'unspecified') + (a.service_area ? ' · serves ' + esc(a.service_area) : '') + ' · sent ' + esc(when(a.submitted_at)) + '</div>'
+          + (a.description ? '<div style="margin-top:6px">' + esc(a.description) + '</div>' : '')
+          + (a.certifications ? '<div class="info"><b>Certifications to verify:</b> ' + esc(a.certifications) + '</div>' : '')
+          + (a.contact_email || a.contact_phone ? '<div class="m">' + esc([a.contact_email, a.contact_phone].filter(Boolean).join(' · ')) + '</div>' : '')
+          + (a.reviewer_note ? '<div class="m">Note: “' + esc(a.reviewer_note) + '”</div>' : '')
+          + (a.status === 'pending' ? '<div class="acts"><button class="btn ok" data-ra="' + esc(a.id) + '" data-d="approved">Approve</button><button class="btn g" data-ra="' + esc(a.id) + '" data-d="more_info">Ask for more</button><button class="btn g x" data-ra="' + esc(a.id) + '" data-d="rejected">Turn down</button></div>' : '')
+          + '</div>';
+      }
+      el.innerHTML = '<h2>Waiting on you (' + open.length + ')</h2>' + (open.length ? open.map(card).join('') : '<div class="empty">Nothing waiting.</div>') + (done.length ? '<h2>Decided</h2>' + done.map(card).join('') : '');
+    });
+  }
+  function reviewResp(id, d){
+    ask({ title:{ approved:'Approve', more_info:'Ask for more', rejected:'Turn down' }[d], text:d === 'approved' ? 'Anything to tell them? (optional)' : 'Why? They’ll see this.', required:d === 'approved' ? false : 'Give a reason — they’ll see it.',
+          check:'I’ve checked their certifications (leave unticked to approve without vouching for their quals)', ok:'Confirm', danger:d === 'rejected' })
+      .then(function(r){ if (r) act('as_review_responder', { p_app:id, p_decision:d, p_note:r.text || null, p_certs_verified:r.checked }, loadResp); });
+  }
+
+  // ---------- Incident reports (never public: only the reporter and admins can read them) ----------
+  var SEV = { near_miss:'Near miss', minor_injury:'Minor injury', serious_injury:'Serious injury', fatality:'Fatality' };
+  function loadInc(){
+    sb.from('sports_incident_reports').select('*').order('created_at', { ascending:false }).limit(100).then(function(r){
+      if (r.error) return listErr(r);
+      var rows = r.data || [];
+      names(rows.map(function(x){ return x.user_id; })).then(function(N){
+        var el = document.getElementById('list'); if (!el) return;
+        var open = rows.filter(function(x){ return x.status === 'submitted'; }), done = rows.filter(function(x){ return x.status !== 'submitted'; });
+        function card(x){
+          var d = x.details && typeof x.details === 'object' ? Object.keys(x.details).filter(function(k){ return x.details[k] != null && x.details[k] !== ''; }).map(function(k){ return esc(k) + ': ' + esc(String(x.details[k])); }).join(' · ') : '';
+          var bad = x.severity === 'fatality' || x.severity === 'serious_injury';
+          return '<div class="card' + (bad && x.status === 'submitted' ? ' hotcard' : '') + '"><div class="t">' + esc(x.sport) + ' · ' + esc(N[x.user_id] || 'Member') + '<span class="pill ' + (bad ? 'rejected' : 'pending') + '">' + esc(SEV[x.severity] || x.severity) + '</span></div>'
+            + '<div class="m">' + esc((x.occurred_at || '').slice(0, 10)) + (x.area_name ? ' · ' + esc(x.area_name) : '') + (typeof x.lat === 'number' ? ' · ' + mapLink(x.lat, x.lng) : '') + '</div>'
+            + '<div style="margin-top:6px">' + esc(x.description) + '</div>'
+            + (x.injuries_count ? '<div class="m">' + esc(x.injuries_count) + ' injured' + (x.injuries_note ? ' — ' + esc(x.injuries_note) : '') + '</div>' : '')
+            + (x.actions_taken ? '<div class="m">Actions: ' + esc(x.actions_taken) + '</div>' : '')
+            + (Array.isArray(x.contributing_factors) && x.contributing_factors.length ? '<div class="m">Factors: ' + esc(x.contributing_factors.join(', ')) + '</div>' : '')
+            + (x.equipment_failure ? '<div class="m">Equipment failure' + (x.equipment_note ? ': ' + esc(x.equipment_note) : '') + '</div>' : '')
+            + (d ? '<div class="info">' + d + '</div>' : '')
+            + (x.admin_note ? '<div class="m">Note: “' + esc(x.admin_note) + '”</div>' : '')
+            + (x.status === 'submitted' ? '<div class="acts"><button class="btn ok" data-ir="' + esc(x.id) + '" data-d="reviewed">Mark reviewed</button><button class="btn g" data-ir="' + esc(x.id) + '" data-d="closed">Close</button></div>' : '')
+            + '</div>';
+        }
+        el.innerHTML = '<p class="hint">Private: only the person who filed it and admins can see these.</p><h2>Waiting on you (' + open.length + ')</h2>' + (open.length ? open.map(card).join('') : '<div class="empty">Nothing waiting.</div>') + (done.length ? '<h2>Reviewed</h2>' + done.map(card).join('') : '');
+      });
+    });
+  }
+  function reviewInc(id, d){
+    ask({ title:d === 'reviewed' ? 'Mark reviewed' : 'Close report', text:d === 'reviewed' ? 'Anything to tell the reporter? (optional)' : 'Why are you closing it? (optional)', ok:'Confirm' })
+      .then(function(note){ if (note != null) act('as_review_incident_report', { p_id:id, p_status:d, p_note:note || null }, loadInc); });
+  }
+
+  // ---------- Platform settings ----------
+  function loadSet(){
+    Promise.all([sb.rpc('as_affiliates_enabled'), sb.rpc('as_sponsored_enabled'), sb.rpc('as_video_enabled')]).then(function(r){
+      var el = document.getElementById('list'); if (!el) return;
+      if (r[0].error) return listErr(r[0]);
+      function sw(key, on, name, text){
+        return '<div class="card"><div style="display:flex;gap:12px;align-items:flex-start"><div style="flex:1"><div class="t" style="font-size:16px">' + name + '</div><div class="m">' + text + '</div></div>'
+          + '<button class="btn ' + (on ? 'ok' : 'g') + '" data-sw="' + key + '" data-on="' + (on ? '0' : '1') + '" aria-pressed="' + on + '">' + (on ? 'ON' : 'OFF') + '</button></div></div>';
+      }
+      el.innerHTML = '<h2>Platform switches</h2>'
+        + sw('aff', r[0].data === true, 'Affiliate links', 'Members can attach affiliate links to gear on their profile. While off, the server strips them from every response.')
+        + sw('spon', r[1].data === true, 'Sponsored placement', 'Lifts sponsored events and bounties in the feed — within each person’s chosen sports, never over them. Always labelled.')
+        + sw('vid', r[2].data === true, 'Video', 'Clips up to 60 seconds. Off because of bandwidth: every view comes out of the same monthly allowance as map tiles and photos. Turning it off hides clips but deletes nothing.');
+    });
+  }
+  function toggle(key, on){
+    var rpc = { aff:'as_set_affiliates', spon:'as_set_sponsored', vid:'as_set_video' }[key];
+    var go = function(){ act(rpc, { p_on:on }, loadSet); };
+    if (key === 'vid' && on) ask({ title:'Turn video on?', text:'Every view uses bandwidth from the same allowance as map tiles and photos. Watch usage after you do.', input:false, ok:'Turn on' }).then(function(v){ if (v != null) go(); });
+    else go();
+  }
+
 
   var ST = { pending:'Waiting', more_info:'Asked for more info', approved:'Approved', rejected:'Turned down' };
   function loadApps(){
@@ -299,7 +620,18 @@
   function drawProfileKeep(y){ view.keepY = y; drawProfile(); }
 
   document.addEventListener('click', function(e){
-    var t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; view = null; draw(); }
+    var t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; view = null; draw(); if (t.classList.contains('tile')) window.scrollTo(0, 0); return; }
+    var x;
+    if ((x = e.target.closest('[data-fs]'))) { flagStatus = x.dataset.fs; loadFlagQ(); }
+    else if ((x = e.target.closest('[data-flag]'))) resolveFlag(x.dataset.flag, x.dataset.a);
+    else if ((x = e.target.closest('[data-uf]'))) { updFilter = x.dataset.uf; loadUpd(); }
+    else if ((x = e.target.closest('[data-upd]'))) setUpd(x.dataset.upd, x.dataset.s, x);
+    else if ((x = e.target.closest('[data-mf]'))) { mcFilter = x.dataset.mf; document.querySelectorAll('[data-mf]').forEach(function(b){ b.classList.toggle('on', b === x); }); drawMc(); }
+    else if ((x = e.target.closest('[data-mc]'))) moderate(x.dataset.t, x.dataset.mc, x.dataset.a);
+    else if ((x = e.target.closest('[data-u]'))) userAct(x.dataset.u, x.dataset.do);
+    else if ((x = e.target.closest('[data-ra]'))) reviewResp(x.dataset.ra, x.dataset.d);
+    else if ((x = e.target.closest('[data-ir]'))) reviewInc(x.dataset.ir, x.dataset.d);
+    else if ((x = e.target.closest('[data-sw]'))) toggle(x.dataset.sw, x.dataset.on === '1');
     var pf = e.target.closest('[data-prof]'); if (pf) { view = { user:pf.dataset.prof, picked:null }; window.scrollTo(0, 0); draw(); }
   });
   document.getElementById('refresh').addEventListener('click', function(){ if (me) draw(); });

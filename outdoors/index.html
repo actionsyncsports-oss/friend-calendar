@@ -147,7 +147,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03n · outdoors</div>
+<div class="stamp">V03o · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1091,7 +1091,12 @@ var _mv = null;
 map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); }, 350); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
-  if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
+  // A link like /outdoors/?at=49.1,-123.2&place=<id> (from the admin app) opens that spot.
+  var q = new URLSearchParams(location.search), at = (q.get('at') || '').split(',').map(Number), want = q.get('place');
+  if (at.length >= 2 && isFinite(at[0]) && isFinite(at[1]) && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) {
+    map.setView([at[0], at[1]], at[2] > 0 && at[2] < 20 ? at[2] : 15);
+    if (want) { var tries = 0, iv = setInterval(function(){ if (PLACES[want]) { clearInterval(iv); openPlace(want, false); } else if (++tries > 40) clearInterval(iv); }, 250); }
+  } else if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
   map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('aso_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
   drawCircle(); render(); ensureCells();
 })();
