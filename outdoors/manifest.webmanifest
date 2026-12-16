@@ -1,0 +1,17 @@
+{
+  "id": "/outdoors/",
+  "name": "ActionSync Outdoors",
+  "short_name": "AS Outdoors",
+  "description": "Trails, dog areas, camping, ski areas, parking and live spot updates across BC.",
+  "start_url": "/outdoors/?source=app",
+  "scope": "/outdoors/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0d14",
+  "theme_color": "#0a0d14",
+  "icons": [
+    { "src": "/icons/outdoors-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/outdoors-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/outdoors-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

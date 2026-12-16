@@ -5,8 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
 <title>ActionSync · Outdoors</title>
 <link rel="icon" type="image/png" href="/icons/actionsync-favicon.png"/>
-<link rel="apple-touch-icon" href="/icons/actionsync-favicon.png"/>
-<meta name="theme-color" content="#0d1320"/>
+<link rel="apple-touch-icon" href="/icons/outdoors-apple-180.png"/>
+<link rel="manifest" href="/outdoors/manifest.webmanifest"/>
+<meta name="apple-mobile-web-app-title" content="AS Outdoors"/>
+<meta name="mobile-web-app-capable" content="yes"/>
 <meta name="theme-color" content="#0a0d14"/>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;900&family=Instrument+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
@@ -145,7 +147,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03m · outdoors</div>
+<div class="stamp">V03n · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1094,5 +1096,6 @@ map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv);
   drawCircle(); render(); ensureCells();
 })();
 </script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});</script>
 </body>
 </html>
