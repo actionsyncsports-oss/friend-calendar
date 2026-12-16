@@ -427,6 +427,12 @@
   #group-prompt .gp .x{margin-left:2px;border:none;background:none;color:var(--soft);font-size:18px;cursor:pointer;padding:4px 6px}
   .grplink{font-size:12px;word-break:break-all;color:var(--soft);background:var(--card);border:1.5px solid var(--rule);border-radius:10px;padding:8px 10px;margin:8px 0}
   .daynav{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .daywho{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;scrollbar-width:none}
+  .daywho::-webkit-scrollbar{display:none}
+  .daywho button{flex:none;display:flex;align-items:center;gap:5px;border:none;border-radius:999px;padding:4px 10px 4px 4px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--rule);color:var(--soft);font:700 12.5px var(--sans);cursor:pointer}
+  .daywho button.grp{padding:5px 11px}
+  .daywho button.on{background:var(--ink);color:var(--paper);box-shadow:none}
+  .daywho button.off .av{opacity:.4;filter:grayscale(1)}
   .daynav h4{margin:0 !important;flex:1;text-align:center}
   .daynav button{flex:none;width:38px;height:38px;border-radius:50%;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);font:400 22px/1 var(--sans);cursor:pointer;padding:0}
   .daynav button:hover{border-color:var(--ink)}
@@ -1941,7 +1947,7 @@ function bindSwipe(el, onNext, onPrev, ignore){
   }, { passive:true });
   el.addEventListener('touchcancel', function(){ active = false; }, { passive:true });
 }
-function notSwipable(t){ return !!(t && t.closest && t.closest('input, select, textarea, #people-chips, #avail-bar')); }
+function notSwipable(t){ return !!(t && t.closest && t.closest('input, select, textarea, #people-chips, #avail-bar, #day-who')); }
 bindSwipe(document.getElementById('calwrap'), function(){ stepCal(1); }, function(){ stepCal(-1); }, notSwipable);
 bindSwipe(document.getElementById('sheet-card'), function(){ goDay(1); }, function(){ goDay(-1); }, function(t){
   return !document.getElementById('day-prev') || notSwipable(t);   // only on the day sheet itself, never on a form
@@ -1997,12 +2003,38 @@ function audienceLabel(b){
   if (!b.visibleTo || b.visibleTo === 'all') return 'seen by all friends';
   return 'seen by ' + b.visibleTo.map(function(id){ var q = personById(id); return q ? esc(q.name) : ''; }).filter(Boolean).join(', ');
 }
+// Who's shown, right in the day view (the filter row at the top is behind the sheet): Everyone, your groups,
+// then each friend to turn on or off. Same selection as the month and week views.
+function dayWhoHtml(){
+  var pool = othersOrdered(), g = activeGroupId ? GROUPS.filter(function(x){ return x.id === activeGroupId; })[0] : null;
+  if (g) pool = pool.filter(function(p){ return g.memberIds.indexOf(p.id) !== -1; });
+  if (!pool.length && !GROUPS.length) return '';
+  return '<div class="daywho" id="day-who"><button class="grp' + (activeGroupId ? '' : ' on') + '" data-dw-all="1">Everyone</button>'
+    + GROUPS.map(function(x){ return '<button class="grp' + (x.id === activeGroupId ? ' on' : '') + '" data-dw-group="' + x.id + '">' + esc(x.name) + '</button>'; }).join('')
+    + pool.map(function(p){
+        var on = selectedIds.indexOf(p.id) !== -1;
+        return '<button class="' + (on ? '' : 'off') + '" data-dw-person="' + p.id + '" aria-pressed="' + on + '">' + avatarHtml(p, 20) + esc((p.name || '').trim().split(/\s+/)[0]) + '</button>';
+      }).join('') + '</div>';
+}
+function bindDayWho(){
+  var el = document.getElementById('day-who'); if (!el) return;
+  var keep = el.scrollLeft;
+  el.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.dwAll) { activeGroupId = null; selectedIds = PEOPLE.map(function(p){ return p.id; }); }
+    else if (b.dataset.dwGroup) { var g = GROUPS.filter(function(x){ return x.id === b.dataset.dwGroup; })[0]; if (!g) return; activeGroupId = g.id; selectedIds = g.memberIds.slice(); }
+    else if (b.dataset.dwPerson) { var i = selectedIds.indexOf(b.dataset.dwPerson); if (i === -1) selectedIds.push(b.dataset.dwPerson); else selectedIds.splice(i, 1); }
+    var x = el.scrollLeft; renderAll(); renderDaySheet();
+    var n = document.getElementById('day-who'); if (n) n.scrollLeft = x;
+  });
+}
 function renderDaySheet(){
   var date = openDate;
   var ids = activeIds();
   var an = dayAnalysis(date, ids);
   var viewer = personById(viewerId);
   var html = '<div class="daynav"><button id="day-prev" aria-label="Previous day">‹</button><h4>' + longDate(date) + '</h4><button id="day-next" aria-label="Next day">›</button></div>';
+  html += dayWhoHtml();
   var dtrip = tripOn(date);
   if (dtrip) {
     var dAhead = hoursAhead(tzOf(viewerId), date, 12);
@@ -2106,6 +2138,7 @@ function renderDaySheet(){
   card.innerHTML = '<div class="day-body">' + html + '</div>';
   if (_dayDir) { var db = card.querySelector('.day-body'); db.classList.add(_dayDir > 0 ? 'slide-r' : 'slide-l'); _dayDir = 0; }
   document.getElementById('day-prev').addEventListener('click', function(){ goDay(-1); });
+  bindDayWho();
   document.getElementById('day-next').addEventListener('click', function(){ goDay(1); });
 
   document.getElementById('sheet-close').addEventListener('click', closeSheet);
@@ -6859,7 +6892,7 @@ function ascalDayHtml(date){
   var meetups = ASCAL.meetups.filter(function(e){ return e.event_date === date; });
   var trips = ASCAL.expeditions.filter(function(t){ return t.start_date <= date && t.end_date >= date; });
   if (!meetups.length && !trips.length) return '';
-  var h = '<div class="sec" style="margin-top:6px">Also on ActionSync</div>';
+  var h = '<div class="sec" style="margin-top:6px">Trips &amp; meetups</div>';
   meetups.forEach(function(e){
     h += '<div class="evrow"><div class="et">' + esc(e.title) + '</div><div class="em">' + esc(e.event_time || '')
       + (e.location ? ', ' + esc(e.location) : '') + '. Hosted by ' + esc(ascalHostName(e.host_id)) + '</div></div>';
@@ -8122,7 +8155,7 @@ function withText(s){
   var pets = (Array.isArray(s.with_pets) ? s.with_pets : []).map(function(n){ var pt = ((PDATA && PDATA.prof.pets) || []).filter(function(x){ return x.name === n; })[0]; return (PET_ICON[pt && pt.kind] || '🐾') + ' ' + n; });
   return who.concat(pets).join(', ');
 }
-function sportLabel(x){ return ({ mtb:'Biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing', trail_running:'Running', dog_walking:'Dog walk', soaking:'Hot spring soak', fat_biking:'Fat biking' })[x]
+function sportLabel(x){ return ({ mtb:'Biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing', trail_running:'Running', dog_walking:'Dog walk', soaking:'Hot spring soak', fat_biking:'Fat biking', sup:'Paddleboarding', whitewater_kayaking:'Whitewater kayaking', kitesurfing:'Kitesurfing', windsurfing:'Windsurfing' })[x]
   || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
 function prettyDay(ds){ if (!ds) return ''; var d = parseDate(ds); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
 function saveCerts(list){ saveProfField('certs', list); }
