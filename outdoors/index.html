@@ -171,7 +171,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03y · outdoors</div>
+<div class="stamp">V03z · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1023,7 +1023,7 @@ function loadWith(){
   var pets = sb.from('profiles').select('pets').eq('id', ME.id).maybeSingle().then(function(r){ return r.error || !r.data || !Array.isArray(r.data.pets) ? [] : r.data.pets; }, function(){ return []; });
   return Promise.all([crew, pets]).then(function(rs){ WITH = { friends:rs[0], pets:rs[1] }; return WITH; });
 }
-var PET_ICON = { Dog:'🐕', Cat:'🐈', Horse:'🐎' };
+var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇', Reptile:'🦎', Ferret:'🦡', Goat:'🐐', Pig:'🐖', Llama:'🦙' };
 // "I did this today": a pop-up for the sport and who you were with (friends and pets), then the database adds it
 // to your Activity and Trace (as_checkin, sections 83/84).
 function checkIn(p){

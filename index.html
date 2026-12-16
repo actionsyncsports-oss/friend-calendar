@@ -7947,7 +7947,7 @@ var PRIV_TAB = 'privacy';
 // (as_view_profile / as_can_see) decides what another person gets, not this page.
 var profileTop = 'likes';
 var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['calendar', 'Calendar'], ['settings', 'Settings']];
-var PET_ICON = { Dog:'🐕', Cat:'🐈', Horse:'🐎' };
+var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇', Reptile:'🦎', Ferret:'🦡', Goat:'🐐', Pig:'🐖', Llama:'🦙' };
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], crew:['crew_vis', 'Crew'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
 var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
@@ -8053,8 +8053,8 @@ function renderProfileSection(card, me){
       }).join('') : '<div class="pempty">No pets yet. Add them and you can tag them when you tap “I did this today” on the map.</div>')
       + '<div class="sec">Add a pet</div>'
       + '<div class="row2"><div class="field"><input type="text" id="pet-name" maxlength="40" placeholder="Name (e.g. Max)"/></div>'
-      + '<div class="field"><select id="pet-kind">' + ['Dog', 'Cat', 'Horse', 'Other'].map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></div></div>'
-      + '<div class="field"><input type="text" id="pet-note" maxlength="80" placeholder="Note (optional, e.g. reactive on leash, loves water)"/></div>'
+      + '<div class="field"><select id="pet-kind">' + ['Dog', 'Cat', 'Bird', 'Horse', 'Rabbit', 'Reptile', 'Ferret', 'Goat', 'Pig', 'Llama', 'Other'].map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></div></div>'
+      + '<div class="field"><input type="text" id="pet-note" maxlength="80" placeholder="Note (optional, e.g. African grey, reactive on leash, loves water)"/></div>'
       + '<button class="btn small" id="pet-add">Add it</button>');
   } else if (t === 'crew') {
     var crew = PEOPLE.filter(function(p){ return p.id !== viewerId; });
