@@ -84,6 +84,10 @@ button{font-family:inherit}
 .fin:focus{border-color:var(--cyan)}
 .starpick{font-size:26px;color:#374151;cursor:pointer;letter-spacing:4px}.starpick .on{color:#fbbf24}
 .legend{position:absolute;left:10px;bottom:22px;z-index:900;background:rgba(10,13,20,.88);border:1px solid var(--border);border-radius:10px;padding:6px 8px;font-size:10.5px;color:var(--soft);display:none;line-height:1.6}
+.legend .lg-h{font-weight:700;color:var(--text,#e5e7eb);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
+.legend .lg-x{margin-left:auto;padding-left:8px;transition:transform .15s}
+.legend.min .lg-b{display:none}
+.legend.min .lg-x{transform:rotate(-90deg)}
 .legend i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .rsbox{margin-top:10px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.07);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45}
 .closed{margin-top:10px;border:1px solid rgba(239,68,68,.5);background:rgba(239,68,68,.12);color:#fecaca;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
@@ -154,7 +158,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
-      <div class="legend" id="legend"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div>
+      <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div></div>
     </div>
     <div class="feed-wrap">
       <div class="feed-tabs" id="tabs"></div>
@@ -167,7 +171,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03u · outdoors</div>
+<div class="stamp">V03v · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -396,6 +400,10 @@ function setStatus(s){ var el = document.getElementById('status'); el.textConten
 
 // ---- Feed + markers ----
 var FCOUNT = {}, SHOWKEY = true; try { SHOWKEY = localStorage.getItem('aso_key') !== '0'; } catch (e) {}
+// The trail key can be folded down to its title; remembered between visits.
+(function(){ var lg = document.getElementById('legend'); try { if (localStorage.getItem('aso_keymin') === '1') lg.classList.add('min'); } catch (e) {}
+  if (window.L) { L.DomEvent.disableClickPropagation(lg); L.DomEvent.disableScrollPropagation(lg); }
+  lg.querySelector('.lg-h').addEventListener('click', function(){ var m = lg.classList.toggle('min'); try { localStorage.setItem('aso_keymin', m ? '1' : '0'); } catch (e) {} }); })();
 var FSEL = (function(){ try { return (JSON.parse(localStorage.getItem('aso_f') || '[]') || []).filter(function(k){ return FBY[k]; }); } catch (e) { return []; } })();
 var SEL = null, _layer = L.layerGroup().addTo(map), _markers = {}, _geom = null, MAX_SHOWN = 400;
 function inCircle(){
