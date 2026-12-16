@@ -7956,14 +7956,24 @@ function loadProfileData(force){
   if (PDATA_LOADING || (PDATA && !force && Date.now() - PDATA_AT < 60000)) return Promise.resolve(PDATA);
   PDATA_LOADING = true;
   return Promise.all([
-    withTimeout(sb.from('sessions').select('id,sport,date,distance_km,duration_min,trace_total,area_name,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(1000), 15000),
+    withTimeout(mySessions(sb, true), 15000),
     withTimeout(sb.from('profiles').select('*').eq('id', viewerId).maybeSingle(), 15000),
-    withTimeout(sb.from('profile_photos').select('id,caption,image_url,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60), 15000)
+    withTimeout(sb.from('profile_photos').select('id,caption,image_url,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60), 15000),
+    // Points for reports, helpful reports, meetups, check-ins, events and QR scans (section 83; none until it's run).
+    withTimeout(sb.from('trace_points').select('kind,ref,points,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(5000), 15000)
   ]).then(function(rs){
-    PDATA = { sessions:(rs[0] && rs[0].data) || [], prof:(rs[1] && rs[1].data) || {}, photos:(rs[2] && rs[2].data) || [] };
+    PDATA = { sessions:(rs[0] && rs[0].data) || [],
+              prof:(rs[1] && rs[1].data) || {}, photos:(rs[2] && rs[2].data) || [], points:(rs[3] && rs[3].data) || [] };
     return PDATA;
   }, function(){ PDATA = PDATA || { sessions:[], prof:{}, photos:[], failed:true }; return PDATA; })
   .then(function(d){ PDATA_LOADING = false; PDATA_AT = Date.now(); return d; });
+}
+// Trips, without the GPS tracks. source/place_id mark "I did this today" check-ins (section 83); before that SQL
+// runs those columns don't exist, so ask again without them.
+var SESS_COLS = 'id,sport,date,distance_km,duration_min,trace_total,area_name,created_at';
+function mySessions(sb, withNew){
+  return sb.from('sessions').select(SESS_COLS + (withNew ? ',source,place_id' : '')).eq('user_id', viewerId).order('created_at', { ascending:false }).limit(1000)
+    .then(function(r){ return r.error && withNew ? mySessions(sb, false) : r; });
 }
 function profileOpen(){ return document.getElementById('sheet-bg').classList.contains('on') && !!document.querySelector('#sheet-card .ptabs'); }
 function sessDay(s){ return /^\d{4}-\d\d-\d\d/.test(s.date || '') ? s.date.slice(0, 10) : s.created_at ? dstrFromDate(new Date(s.created_at)) : ''; }
@@ -7971,6 +7981,7 @@ function profileStats(){
   if (!PDATA) return null;
   var ss = PDATA.sessions, days = {}, trace = 0, km = 0, week = 0, wk = addDaysStr(TODAY, -7);
   ss.forEach(function(s){ var d = sessDay(s); days[d] = 1; trace += s.trace_total || 0; km += s.distance_km || 0; if (d >= wk) week += s.trace_total || 0; });
+  (PDATA.points || []).forEach(function(x){ trace += x.points || 0; if (dstrFromDate(new Date(x.created_at)) >= wk) week += x.points || 0; });
   var streak = 0;
   for (var i = 0; i < 366; i++) { if (days[addDaysStr(TODAY, -i)]) streak++; else if (i > 0) break; }
   return { trace:trace, trips:ss.length, km:Math.round(km), streak:streak, week:week, days:days };
@@ -7997,11 +8008,13 @@ function asLink(text){ return '<a class="btn small" href="' + AS_PROFILE_URL + '
 function renderProfileSection(card, me){
   var t = profileTop, d = PDATA, h = '';
   if (t === 'activity') {
-    h = visRowHtml('activity') + (!d ? profileLoadingHtml() : d.sessions.length ? d.sessions.slice(0, 100).map(function(s){
+    h = visRowHtml('activity') + (!d ? profileLoadingHtml() : d.sessions.length ? d.sessions.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 100).map(function(s){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
-      return '<div class="pitem"><b>' + esc(String(s.sport || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); })) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
-        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + '</div></div>';
-    }).join('') : '<div class="pempty">No trips yet. Trips you record with GPS in the ActionSync app show up here.</div>' + asLink('Open ActionSync'));
+      var ci = s.source === 'checkin';
+      return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
+        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : ' · GPS') + '</div></div>'
+        + (ci ? '<button class="btn danger small" data-sess-del="' + esc(s.id) + '" aria-label="Remove">×</button>' : '') + '</div>';
+    }).join('') : '<div class="pempty">Nothing yet. On the <a href="/outdoors/" style="color:inherit">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here. Trips you record with GPS in ActionSync show here too.</div>');
   } else if (t === 'certs') {
     var certs = d && Array.isArray(d.prof.certs) ? d.prof.certs : [];
     h = visRowHtml('certs') + (!d ? profileLoadingHtml() : (certs.length ? certs.map(function(c, i){
@@ -8038,7 +8051,14 @@ function renderProfileSection(card, me){
     var st = profileStats();
     h = visRowHtml('trace') + (!st ? profileLoadingHtml() : '<div class="pitem"><b style="font-size:22px">' + st.trace.toLocaleString() + '</b> trace<div class="s">+' + st.week.toLocaleString() + ' this week · ' + st.streak + ' day streak</div></div>'
       + '<div class="sec">Last 14 days</div><div class="pstreak">' + [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function(i){ var dd = addDaysStr(TODAY, -i); return '<i class="' + (st.days[dd] ? 'out' : '') + '" title="' + esc(dd) + '"></i>'; }).join('') + '</div>'
-      + '<div class="pempty">Trace is ActionSync’s activity score — it adds up from the trips you record. Your streak counts days in a row you got out.</div>');
+      + (d.points && d.points.length ? '<div class="sec">Recent</div>' + d.points.slice(0, 15).map(function(x){
+          return '<div class="pitem" style="display:flex;align-items:center"><span style="flex:1">' + esc(TRACE_KINDS[x.kind] || x.kind) + '<div class="s">' + esc(prettyDay(dstrFromDate(new Date(x.created_at)))) + '</div></span><b>+' + x.points + '</b></div>';
+        }).join('') : '')
+      + '<div class="sec">How to earn Trace</div>'
+      + [['Post a conditions report on the map', 20], ['Someone finds your report helpful', 10], ['Set up a meetup with friends', 15], ['“I did this today” on a trail', 10],
+         ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]].map(function(r){
+          return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
+      + '<div class="pempty" style="padding-top:8px">Points for getting out, helping others and supporting local businesses. Trips recorded with GPS in ActionSync add their own Trace. Your streak counts days in a row you got out.</div>');
   } else if (t === 'calendar') {
     h = '<div class="pempty">Your calendar is the main Friend Calendar screen. Friends only ever see the free times you publish — never your work, sleep or trips.</div>'
       + '<button class="btn small" id="pf-to-cal">Back to my calendar</button>';
@@ -8051,10 +8071,25 @@ function renderProfileSection(card, me){
     var name = document.getElementById('cert-name').value.trim(); if (!name) { document.getElementById('cert-name').focus(); return; }
     saveCerts((PDATA.prof.certs || []).concat([{ name:name, body:document.getElementById('cert-body').value.trim(), expiry:document.getElementById('cert-exp').value || '' }]));
   });
+  card.querySelectorAll('[data-sess-del]').forEach(function(b){ b.addEventListener('click', function(){
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove?'; return; }
+    var sb = AS.auth.client(), id = b.dataset.sessDel;
+    PDATA.sessions = PDATA.sessions.filter(function(s){ return String(s.id) !== id; });
+    if (!sb) { renderProfile(); return; }
+    sb.from('sessions').delete().eq('id', id).eq('user_id', viewerId).then(function(r){
+      if (r.error) showToast('Couldn’t remove: ' + r.error.message);
+      loadProfileData(true).then(function(){ if (profileOpen()) renderProfile(); });   // points come back off too
+    });
+    renderProfile();
+  }); });
   card.querySelectorAll('[data-cert-del]').forEach(function(b){ b.addEventListener('click', function(){
     var list = (PDATA.prof.certs || []).slice(); list.splice(+b.dataset.certDel, 1); saveCerts(list);
   }); });
 }
+var TRACE_KINDS = { report:'Conditions report', helpful:'Your report was helpful', meetup:'Meetup with friends', checkin:'I did this today',
+  going:'Going to a local event', scan:'Scanned an event QR code', scan_biz:'Scanned a business QR code' };
+function sportLabel(x){ return ({ mtb:'Mountain biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing' })[x]
+  || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
 function prettyDay(ds){ if (!ds) return ''; var d = parseDate(ds); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
 function saveCerts(list){
   if (!PDATA) return;
@@ -9146,7 +9181,11 @@ function seedDemoData(){
       { id:'d1', sport:'ski_touring', date:addDaysStr(TODAY, 0), distance_km:11.4, duration_min:245, trace_total:180, area_name:'Kootenay Pass' },
       { id:'d2', sport:'hiking', date:addDaysStr(TODAY, -1), distance_km:7.2, duration_min:130, trace_total:95, area_name:'Pulpit Rock' },
       { id:'d3', sport:'mountain_biking', date:addDaysStr(TODAY, -2), distance_km:18.9, duration_min:96, trace_total:140, area_name:'Mountain Station' },
-      { id:'d4', sport:'cross_country_ski', date:addDaysStr(TODAY, -9), distance_km:14, duration_min:88, trace_total:110, area_name:'Whitewater Nordic' } ],
+      { id:'d4', sport:'cross_country_ski', date:addDaysStr(TODAY, -9), distance_km:14, duration_min:88, trace_total:110, area_name:'Whitewater Nordic' },
+      { id:'d5', sport:'hiking', date:addDaysStr(TODAY, -3), distance_km:4.1, trace_total:0, area_name:'Gyro Park Trail', source:'checkin' } ],
+    points:[{ kind:'report', ref:'x1', points:20, created_at:new Date().toISOString() }, { kind:'helpful', ref:'x1:y', points:10, created_at:new Date().toISOString() },
+      { kind:'checkin', ref:'w1', points:10, created_at:new Date(Date.now() - 3 * 864e5).toISOString() }, { kind:'scan_biz', ref:'b1', points:10, created_at:new Date(Date.now() - 5 * 864e5).toISOString() },
+      { kind:'meetup', ref:'p1', points:15, created_at:new Date(Date.now() - 12 * 864e5).toISOString() }],
     prof:{ certs:[{ name:'AST 1', body:'Avalanche Canada', expiry:'' }, { name:'Wilderness First Aid', body:'Red Cross', expiry:addDaysStr(TODAY, 40) }],
       gear:[{ cat:'Ski', brand:'Black Diamond', name:'Helio 95', note:'Touring setup' }, { cat:'Safety', brand:'Mammut', name:'Barryvox S' }],
       activity_vis:'crew', stats_vis:'crew', certs_vis:'public', gear_vis:'private', crew_vis:'private', photos_vis:'private' },

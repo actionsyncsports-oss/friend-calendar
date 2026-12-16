@@ -171,7 +171,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03v · outdoors</div>
+<div class="stamp">V03w · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -691,6 +691,8 @@ function openPlace(id, fromMap){
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
     + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
+    + (CHECKIN_CATS.test(p.cat) ? '<button class="btn" id="pl-did" style="width:100%;margin-top:8px">' + (DID[p.id + '|' + todayStr()] ? '✅ In your Activity for today' : '✅ I did this today') + '</button>'
+        + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px;text-align:center">Adds it to your Activity and Trace (+10). GPS recording is coming.</div>' : '')
     + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
@@ -698,6 +700,7 @@ function openPlace(id, fromMap){
   document.getElementById('pl-x').addEventListener('click', function(){ closeSheet(); if (!FOCUS) deselect(); });
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
+  var did = document.getElementById('pl-did'); if (did) did.addEventListener('click', function(){ checkIn(p, did); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
   document.getElementById('pl-upd').addEventListener('click', function(e){
     var a = e.target.closest('[data-upd-res],[data-upd-del]'); if (!a) return; e.preventDefault();
@@ -920,7 +923,8 @@ function logRowHtml(l){
   return '<div class="logrow" data-log="' + esc(l.id) + '"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:13.5px;flex:1;min-width:0">' + esc(l.place_name || SPORT_LABEL[l.sport] || 'Field log') + '</b>' + stars(l.rating) + '</div>'
     + '<div class="who"><b style="color:' + ageCol(l.created_at) + '">' + esc(agoTxt(l.created_at)) + '</b> · ' + esc(l.mine ? 'You' : l.who) + ' · ' + esc(SPORT_LABEL[l.sport] || l.sport || '') + (l.privacy === 'private' ? ' · only you' : '') + '</div>'
     + (l.conditions_note ? '<div class="tx">' + esc(l.conditions_note.length > 220 ? l.conditions_note.slice(0, 220) + '…' : l.conditions_note) + '</div>' : '')
-    + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div>';
+    + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '')
+    + (HELP[l.id] && HELP[l.id].n ? '<div class="who" style="margin-top:4px">👍 ' + HELP[l.id].n + ' found this helpful</div>' : '') + '</div>';
 }
 // Logs for a place: tied to it, or (older logs from the main map) within ~200 m of it.
 function logsFor(p){
@@ -956,7 +960,50 @@ function loadLogs(){
   sb.rpc('fc_outdoor_logs', { s:big[0], w:big[1], n:big[2], e:big[3] }).then(function(r){
     if (r.error) { if (!/fc_outdoor_logs/.test(r.error.message || '')) console.warn('[outdoors] logs:', r.error.message); return; }
     _logBox = big; (r.data || []).forEach(function(l){ LOGS[l.id] = l; }); render();
+    loadHelpful((r.data || []).map(function(l){ return l.id; }));
   });
+}
+// "It was helpful" counts for reports (section 83). Missing SQL just means no counts.
+var HELP = {};
+function loadHelpful(ids){
+  var sb = sbc(); ids = ids.filter(function(id){ return !HELP[id]; }); if (!sb || !ids.length) return;
+  ids.forEach(function(id){ HELP[id] = { n:0, mine:false }; });
+  sb.rpc('fc_log_helpful', { p_ids:ids }).then(function(r){
+    if (r.error) return;
+    (r.data || []).forEach(function(x){ HELP[x.log_id] = { n:x.n, mine:x.mine }; }); render();
+  });
+}
+function toggleHelpful(l, btn){
+  var sb = sbc(); if (!sb || !ME || l.mine) return;
+  var h = HELP[l.id] || (HELP[l.id] = { n:0, mine:false }), was = h.mine;
+  h.mine = !was; h.n = Math.max(0, h.n + (was ? -1 : 1)); btn.outerHTML = helpfulBtnHtml(l); bindHelpful(l);
+  var q = was ? sb.from('field_log_helpful').delete().eq('log_id', l.id).eq('user_id', ME.id) : sb.from('field_log_helpful').insert({ log_id:l.id, user_id:ME.id });
+  q.then(function(r){
+    if (!r.error) { render(); return; }
+    h.mine = was; h.n = Math.max(0, h.n + (was ? 1 : -1));
+    var b = document.getElementById('lg-help'); if (b) { b.outerHTML = helpfulBtnHtml(l); bindHelpful(l); }
+    var n = document.getElementById('lg-help-err'); if (n) n.textContent = /field_log_helpful/.test(r.error.message || '') ? 'This needs a quick database update first (section 83).' : 'Couldn’t save: ' + r.error.message;
+  });
+}
+function helpfulBtnHtml(l){ var h = HELP[l.id] || { n:0, mine:false }; return '<button class="btn' + (h.mine ? ' pri' : '') + '" id="lg-help">👍 ' + (h.mine ? 'You found this helpful' : 'It was helpful') + (h.n ? ' · ' + h.n : '') + '</button>'; }
+function bindHelpful(l){ var b = document.getElementById('lg-help'); if (b) b.addEventListener('click', function(){ toggleHelpful(l, b); }); }
+
+// "I did this today" (until GPS recording): adds the trail to your Activity and gives +10 trace, once per trail a day.
+// Distance only counts for trails up to 30 km -- on a long route you rarely did all of it.
+// The database does both (as_checkin, section 83) so the points can't be faked from the phone.
+var CHECKIN_CATS = /^(trail|run|ski|bike|climb|discgolf|dog|park|beach|hotspring|launch)$/, DID = {};
+function todayStr(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function checkIn(p, btn){
+  if (!ME) { openSignIn(function(){ openPlace(p.id, true); }); return; }
+  var key = p.id + '|' + todayStr(); if (DID[key]) return;
+  btn.disabled = true; btn.textContent = 'Adding…';
+  sbc().rpc('as_checkin', { p_place_id:p.id, p_place_name:p.name || CATS[p.cat].label, p_sport:defaultSport(p),
+    p_km:/^(trail|run)$/.test(p.cat) && p.len && p.len <= 30000 ? Math.round(p.len / 100) / 10 : null, p_lat:p.lat, p_lng:p.lng, p_day:todayStr() }).then(function(r){
+    btn.disabled = false;
+    if (r.error) { btn.textContent = /as_checkin|sessions\.(place_id|source)|function/.test(r.error.message || '') ? 'Needs a quick database update first (section 83)' : 'Couldn’t add it — ' + r.error.message; return; }
+    DID[key] = 1;
+    btn.textContent = r.data && r.data.already ? '✅ Already in your Activity for today' : '✅ Added to your Activity' + (r.data && r.data.points ? ' · +' + r.data.points + ' trace' : '');
+  }, function(){ btn.disabled = false; btn.textContent = 'Couldn’t add it — check your connection'; });
 }
 function openLog(id){
   var l = LOGS[id]; if (!l) return;
@@ -972,12 +1019,15 @@ function openLog(id){
     + '<div class="acts">' + (p ? '<button class="btn pri" id="lg-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
     + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + l.lat + ',' + l.lng + '">Directions</a>'
     + (l.mine ? '<button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
+    + (!l.mine && ME ? '<div style="margin-top:8px">' + helpfulBtnHtml(l) + '<div id="lg-help-err" style="font-size:12px;color:#fca5a5;margin-top:4px"></div></div>'
+       : l.mine && HELP[l.id] && HELP[l.id].n ? '<div style="font-size:13px;margin-top:8px">👍 ' + HELP[l.id].n + (HELP[l.id].n === 1 ? ' person' : ' people') + ' found this helpful — +' + HELP[l.id].n * 10 + ' trace for you</div>' : '')
     + '<div class="note">Field logs are posted by people using ActionSync. Conditions change fast — use your own judgement.</div>'
     + '<button class="btn" id="lg-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   map.panTo([l.lat, l.lng]);
   document.getElementById('lg-x').addEventListener('click', closeSheet);
+  bindHelpful(l);
   var op = document.getElementById('lg-place'); if (op) op.addEventListener('click', function(){ openPlace(p.id, false); });
   var del = document.getElementById('lg-del'); if (del) del.addEventListener('click', function(){
     if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
@@ -1011,6 +1061,7 @@ function openLogForm(p){
       + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone on ActionSync</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
       + '<div id="lf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
       + '<div class="acts"><button class="btn pri" id="lf-save">Post conditions</button><button class="btn" id="lf-x">Cancel</button></div>'
+      + '<div style="font-size:11.5px;color:var(--soft);margin-top:6px">+20 trace for each report, and +10 every time someone finds it helpful.</div>'
       + '<div class="note">Shows on this map and the ActionSync map. Your name is shown with it.</div>';
   }
   var note = '';
@@ -1040,7 +1091,7 @@ function openLogForm(p){
         return;
       }
       var l = Object.assign({}, rec, { id:r.data.id, created_at:r.data.created_at, mine:true, who:'You', photo_url:null });
-      LOGS[l.id] = l; sh.onclick = sh.onchange = null; render();
+      LOGS[l.id] = l; HELP[l.id] = { n:0, mine:false }; sh.onclick = sh.onchange = null; render();
       if (p) openPlace(p.id, true); else closeSheet();
     });
   }
