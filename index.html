@@ -189,6 +189,25 @@
   .avs{display:grid;grid-template-columns:repeat(3,minmax(0,22px));gap:3px;margin-top:5px;justify-content:start}
   .avs .av{width:100%;height:auto;aspect-ratio:1/1;font-size:8px}
   .chip .av{--s:18px}
+  /* Profile: stats strip + section tabs (shared with the ActionSync profile) */
+  .pstats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:4px 0 10px}
+  .pstats div{border:1.5px solid var(--rule);border-radius:10px;padding:6px 4px;text-align:center;background:var(--card)}
+  .pstats b{display:block;font:800 17px var(--sans);color:var(--ink)}
+  .pstats span{font-size:11px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+  .ptabs{display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;box-shadow:inset 0 -1.5px 0 var(--rule);margin:0 -2px 10px;-webkit-overflow-scrolling:touch}
+  .ptabs::-webkit-scrollbar{display:none}
+  .ptabs button{flex:none;border:none;background:none;padding:8px 10px;font:600 14px var(--sans);color:var(--soft);border-bottom:2.5px solid transparent;cursor:pointer}
+  .ptabs button.on{color:var(--ink);font-weight:800;border-bottom-color:var(--ink)}
+  .pvis{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin:0 0 10px}
+  .pvis select,#sheet-card .lv select{font:600 13px var(--sans);padding:4px 8px;border-radius:8px;border:1.5px solid var(--rule);background:var(--card);color:var(--ink)}
+  .pitem{border:1.5px solid var(--rule);border-radius:10px;padding:8px 10px;margin-bottom:6px;font-size:14px;line-height:1.4}
+  .pitem .s{font-size:12px;color:var(--soft)}
+  .pempty{font-size:14px;color:var(--soft);padding:6px 0 10px;line-height:1.45}
+  .pphotos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .pphotos div{aspect-ratio:1/1;border-radius:8px;background:var(--rule) center/cover no-repeat;font-size:11px;color:var(--soft);display:flex;align-items:flex-end;padding:4px;overflow:hidden}
+  .pstreak{display:flex;gap:3px;margin:6px 0 10px}
+  .pstreak i{flex:1;height:26px;border-radius:5px;border:1.5px solid var(--rule)}
+  .pstreak i.out{background:var(--ink);border-color:var(--ink)}
   .photorow{display:flex;align-items:center;gap:12px;margin:2px 0 12px}
   .photorow .av{--s:56px;border-width:3px}
   .photorow .sw{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
@@ -3574,7 +3593,7 @@ function renderTripCard(){
     var add = document.getElementById('trip-add-now');
     if (add) add.addEventListener('click', function(){ renderTrips({ start:TODAY, end:addDaysStr(TODAY, 3) }); });
     var mv = document.getElementById('trip-moved');
-    if (mv) mv.addEventListener('click', function(){ profileCat = AREA_TAB; renderProfile(); openSheet(); });
+    if (mv) mv.addEventListener('click', function(){ profileCat = AREA_TAB; profileTop = 'settings'; renderProfile(); openSheet(); });
     var hide = document.getElementById('trip-tz-hide');
     if (hide) hide.addEventListener('click', function(){ try { localStorage.setItem(dismissKey, '1'); } catch (e) {} renderTripCard(); });
   }
@@ -3906,15 +3925,15 @@ function setupSteps(){
   var liked = me ? Object.keys(taste(viewerId)).length : 0;
   return [
     { key:'photo', title:'Add a photo',              desc:'So friends recognise you',                       done:!!(me && me.photo), need:true,
-      go:function(){ profileCat = 'food'; renderProfile(); openSheet(); } },
+      go:function(){ profileCat = 'food'; profileTop = 'likes'; renderProfile(); openSheet(); } },
     { key:'town',  title:'Set your town',            desc:'Where you are, so free time lines up with friends nearby', done:!!(me && String(me.area || '').trim()), need:true,
-      go:function(){ profileCat = AREA_TAB; renderProfile(); openSheet(); } },
+      go:function(){ profileCat = AREA_TAB; profileTop = 'settings'; renderProfile(); openSheet(); } },
     { key:'friend',title:'Add a friend',             desc:'Share a link or QR code, or search for them',    done:PEOPLE.length > 1, need:true,
       go:function(){ openAddFriend(); } },
     { key:'free',  title:'Share when you’re free',   desc:'Tap the days you’re free and who can see it',    done:n > 0, need:true,
       go:function(){ closeSheet(); startAvail(); } },
     { key:'likes', title:'Pick a few things you like', desc:'Optional — it powers the “what should we do?” ideas', done:liked >= LIKES_GOAL, need:false,
-      go:function(){ profileCat = 'food'; renderProfile(); openSheet(); } }
+      go:function(){ profileCat = 'food'; profileTop = 'likes'; renderProfile(); openSheet(); } }
   ];
 }
 // Likes and dislikes: a reminder that keeps coming back (a week after "Later") until a few things are rated.
@@ -3927,7 +3946,7 @@ function renderLikesReminder(el){
   el.innerHTML = '<div class="sc"><div style="flex:1;min-width:0">' + (isBizAccount() ? '<b>What do you offer?</b><span class="d">Tick what you offer so you show up when friends who like it line up — ' : '<b>What do you like doing?</b><span class="d">Rate a few things so plan ideas fit you and your friends — ')
     + n + ' of ' + LIKES_GOAL + ' done</span><div class="bar"><i style="width:' + Math.round(n / LIKES_GOAL * 100) + '%"></i></div></div>'
     + '<button class="btn small" id="likes-go">Pick</button><button class="x" id="likes-later" aria-label="Remind me later" title="Remind me in a week">✕</button></div>';
-  document.getElementById('likes-go').addEventListener('click', function(){ profileCat = 'food'; profileQuery = ''; renderProfile(); openSheet(); });
+  document.getElementById('likes-go').addEventListener('click', function(){ profileCat = 'food'; profileTop = 'likes'; profileQuery = ''; renderProfile(); openSheet(); });
   document.getElementById('likes-later').addEventListener('click', function(){
     try { localStorage.setItem('fc_likes_snooze_' + viewerId, String(Date.now() + 7 * 86400000)); } catch (e) {}
     renderLikesReminder(el); showToast('Okay — I’ll remind you in a week. Likes are under your photo, top right.');
@@ -4175,7 +4194,7 @@ function bizSubmit(b){
 document.addEventListener('visibilitychange', function(){
   if (document.visibilityState === 'visible' && viewerId && MYBIZ) loadMyBusiness().then(function(){ renderBadges(); renderProfileIfOpen(); });
 });
-function renderProfileIfOpen(){ var c = document.getElementById('pf-biz'); if (c && document.getElementById('sheet-card').contains(c)) renderProfile(); }
+function renderProfileIfOpen(){ if (profileOpen()) renderProfile(); }
 function loadMyBusiness(){
   var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve();
   return Promise.all([
@@ -7919,16 +7938,181 @@ var profileQuery = '';
 var ALLERGY_TAB = 'avoid';
 var AREA_TAB = 'area';
 var KIDS_TAB = 'kids';
+var PRIV_TAB = 'privacy';
+
+// ---- Profile sections, shared with the ActionSync profile ----
+// One account, the same Supabase rows ActionSync's profile reads: trips (sessions), photos (profile_photos),
+// certs and gear (profiles), crew (your friends here). Nothing is copied. Each section has its own
+// "who can see this" -- profiles.<section>_vis = private | crew | public, default private -- and the server
+// (as_view_profile / as_can_see) decides what another person gets, not this page.
+var profileTop = 'likes';
+var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['calendar', 'Calendar'], ['settings', 'Settings']];
+var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], crew:['crew_vis', 'Crew'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
+var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
+var AS_PROFILE_URL = 'https://appdemo-v01-01-01.vercel.app/profile';
+var PDATA = null, PDATA_AT = 0, PDATA_LOADING = false;
+function loadProfileData(force){
+  var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve(null);
+  if (PDATA_LOADING || (PDATA && !force && Date.now() - PDATA_AT < 60000)) return Promise.resolve(PDATA);
+  PDATA_LOADING = true;
+  return Promise.all([
+    withTimeout(sb.from('sessions').select('id,sport,date,distance_km,duration_min,trace_total,area_name,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(1000), 15000),
+    withTimeout(sb.from('profiles').select('*').eq('id', viewerId).maybeSingle(), 15000),
+    withTimeout(sb.from('profile_photos').select('id,caption,image_url,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60), 15000)
+  ]).then(function(rs){
+    PDATA = { sessions:(rs[0] && rs[0].data) || [], prof:(rs[1] && rs[1].data) || {}, photos:(rs[2] && rs[2].data) || [] };
+    return PDATA;
+  }, function(){ PDATA = PDATA || { sessions:[], prof:{}, photos:[], failed:true }; return PDATA; })
+  .then(function(d){ PDATA_LOADING = false; PDATA_AT = Date.now(); return d; });
+}
+function profileOpen(){ return document.getElementById('sheet-bg').classList.contains('on') && !!document.querySelector('#sheet-card .ptabs'); }
+function sessDay(s){ return /^\d{4}-\d\d-\d\d/.test(s.date || '') ? s.date.slice(0, 10) : s.created_at ? dstrFromDate(new Date(s.created_at)) : ''; }
+function profileStats(){
+  if (!PDATA) return null;
+  var ss = PDATA.sessions, days = {}, trace = 0, km = 0, week = 0, wk = addDaysStr(TODAY, -7);
+  ss.forEach(function(s){ var d = sessDay(s); days[d] = 1; trace += s.trace_total || 0; km += s.distance_km || 0; if (d >= wk) week += s.trace_total || 0; });
+  var streak = 0;
+  for (var i = 0; i < 366; i++) { if (days[addDaysStr(TODAY, -i)]) streak++; else if (i > 0) break; }
+  return { trace:trace, trips:ss.length, km:Math.round(km), streak:streak, week:week, days:days };
+}
+function profileStatsHtml(){
+  var st = profileStats(), v = function(x){ return st ? x : '–'; };
+  return '<div class="pstats"><div><b>' + v(st && st.trace.toLocaleString()) + '</b><span>Trace</span></div><div><b>' + v(st && st.trips) + '</b><span>Trips</span></div>'
+    + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + v(st && st.streak + 'd') + '</b><span>Streak</span></div></div>';
+}
+function profileTabsHtml(){
+  var biz = isBizAccount();
+  return '<div class="ptabs" role="tablist">' + PTABS.map(function(t){
+    var label = t[0] === 'likes' && biz ? 'What we offer' : t[1];
+    return '<button role="tab" class="' + (t[0] === profileTop ? 'on' : '') + '" data-ptop="' + t[0] + '">' + label + '</button>';
+  }).join('') + '</div>';
+}
+function visSelectHtml(sec){
+  var col = PVIS[sec][0], cur = (PDATA && PDATA.prof[col]) || 'private';
+  return '<select data-vis="' + col + '" aria-label="Who can see your ' + esc(PVIS[sec][1]) + '">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
+}
+function visRowHtml(sec){ return '<div class="pvis">Who can see this: ' + visSelectHtml(sec) + '</div>'; }
+function profileLoadingHtml(){ return '<div class="pempty">' + (PDATA && PDATA.failed ? 'Couldn’t load this right now. Check your connection and open it again.' : 'Loading…') + '</div>'; }
+function asLink(text){ return '<a class="btn small" href="' + AS_PROFILE_URL + '" target="_blank" rel="noopener">' + text + '</a>'; }
+function renderProfileSection(card, me){
+  var t = profileTop, d = PDATA, h = '';
+  if (t === 'activity') {
+    h = visRowHtml('activity') + (!d ? profileLoadingHtml() : d.sessions.length ? d.sessions.slice(0, 100).map(function(s){
+      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
+      return '<div class="pitem"><b>' + esc(String(s.sport || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); })) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
+        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + '</div></div>';
+    }).join('') : '<div class="pempty">No trips yet. Trips you record with GPS in the ActionSync app show up here.</div>' + asLink('Open ActionSync'));
+  } else if (t === 'certs') {
+    var certs = d && Array.isArray(d.prof.certs) ? d.prof.certs : [];
+    h = visRowHtml('certs') + (!d ? profileLoadingHtml() : (certs.length ? certs.map(function(c, i){
+        var exp = c.expiry ? parseDate(String(c.expiry).slice(0, 10)) : null, days = exp ? Math.round((exp - parseDate(TODAY)) / 86400000) : null;
+        var st = !exp ? 'No expiry' : days < 0 ? 'Expired' : days < 90 ? 'Expires in ' + days + ' days' : 'Valid to ' + exp.toLocaleDateString('en', { month:'short', year:'numeric' });
+        return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><b>' + esc(c.name || '') + '</b><div class="s">' + esc([c.body, c.num ? '#' + c.num : ''].filter(Boolean).join(' · ')) + (c.body || c.num ? ' · ' : '') + st + '</div></div>'
+          + '<button class="btn danger small" data-cert-del="' + i + '" aria-label="Remove">×</button></div>';
+      }).join('') : '<div class="pempty">No certifications yet — first aid, avalanche, guiding, lifeguard and so on.</div>')
+      + '<div class="sec">Add a certification</div>'
+      + '<div class="field"><input type="text" id="cert-name" maxlength="80" placeholder="e.g. AST 1, Wilderness First Aid"/></div>'
+      + '<div class="row2"><div class="field"><input type="text" id="cert-body" maxlength="80" placeholder="Issued by (e.g. Avalanche Canada)"/></div>'
+      + '<div class="field"><input type="date" id="cert-exp" aria-label="Expiry date (optional)"/></div></div>'
+      + '<button class="btn small" id="cert-add">Add it</button>');
+  } else if (t === 'gear') {
+    var gear = d && Array.isArray(d.prof.gear) ? d.prof.gear : [], cats = {};
+    gear.forEach(function(g){ (cats[g.cat || 'Gear'] = cats[g.cat || 'Gear'] || []).push(g); });
+    h = visRowHtml('gear') + (!d ? profileLoadingHtml() : gear.length ? Object.keys(cats).map(function(c){
+      return '<div class="sec">' + esc(c) + '</div>' + cats[c].map(function(g){ return '<div class="pitem">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.note ? '<div class="s">' + esc(g.note) + '</div>' : '') + '</div>'; }).join('');
+    }).join('') + '<div class="pempty" style="padding-top:8px">Add or change gear in ActionSync.</div>' + asLink('Edit gear in ActionSync')
+      : '<div class="pempty">No gear listed yet. Add the kit you actually use in ActionSync and it shows here.</div>' + asLink('Add gear in ActionSync'));
+  } else if (t === 'pets') {
+    h = '<div class="pempty">Pets are coming here soon. For now they live in the ActionSync app on your phone, so they can’t show on other devices yet.</div>' + asLink('Open ActionSync');
+  } else if (t === 'crew') {
+    var crew = PEOPLE.filter(function(p){ return p.id !== viewerId; });
+    h = visRowHtml('crew') + '<div class="pempty" style="padding-top:0">' + crew.length + (crew.length === 1 ? ' friend' : ' friends') + ' — the same crew as in ActionSync.</div>'
+      + crew.map(function(p){ return '<div class="pitem" style="display:flex;align-items:center;gap:10px">' + avatarHtml(p, 30) + '<div><b>' + esc(p.name || '') + '</b>' + (p.area && p.shareArea !== false ? '<div class="s">' + esc(p.area) + '</div>' : '') + '</div></div>'; }).join('')
+      + '<button class="btn small" id="pf-add-friend" style="margin-top:4px">+ Add a friend</button>';
+  } else if (t === 'photos') {
+    h = visRowHtml('photos') + (!d ? profileLoadingHtml() : d.photos.length ? '<div class="pphotos">' + d.photos.map(function(ph){
+      var u = safePhotoUrl(ph.image_url || '');
+      return '<div title="' + esc(ph.caption || '') + '"' + (u ? ' style="background-image:url(' + u + ')"' : '') + '>' + (u ? '' : esc(ph.caption || 'Photo')) + '</div>';
+    }).join('') + '</div>' : '<div class="pempty">No photos yet. Photos you add in ActionSync show up here, with the date they were taken.</div>' + asLink('Open ActionSync'));
+  } else if (t === 'trace') {
+    var st = profileStats();
+    h = visRowHtml('trace') + (!st ? profileLoadingHtml() : '<div class="pitem"><b style="font-size:22px">' + st.trace.toLocaleString() + '</b> trace<div class="s">+' + st.week.toLocaleString() + ' this week · ' + st.streak + ' day streak</div></div>'
+      + '<div class="sec">Last 14 days</div><div class="pstreak">' + [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function(i){ var dd = addDaysStr(TODAY, -i); return '<i class="' + (st.days[dd] ? 'out' : '') + '" title="' + esc(dd) + '"></i>'; }).join('') + '</div>'
+      + '<div class="pempty">Trace is ActionSync’s activity score — it adds up from the trips you record. Your streak counts days in a row you got out.</div>');
+  } else if (t === 'calendar') {
+    h = '<div class="pempty">Your calendar is the main Friend Calendar screen. Friends only ever see the free times you publish — never your work, sleep or trips.</div>'
+      + '<button class="btn small" id="pf-to-cal">Back to my calendar</button>';
+  }
+  card.innerHTML = '<h4>My profile</h4>' + h + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
+  document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
+  var tc = document.getElementById('pf-to-cal'); if (tc) tc.addEventListener('click', function(){ closeSheet(); renderAll(); });
+  var af = document.getElementById('pf-add-friend'); if (af) af.addEventListener('click', function(){ openAddFriend(); });
+  var ca = document.getElementById('cert-add'); if (ca) ca.addEventListener('click', function(){
+    var name = document.getElementById('cert-name').value.trim(); if (!name) { document.getElementById('cert-name').focus(); return; }
+    saveCerts((PDATA.prof.certs || []).concat([{ name:name, body:document.getElementById('cert-body').value.trim(), expiry:document.getElementById('cert-exp').value || '' }]));
+  });
+  card.querySelectorAll('[data-cert-del]').forEach(function(b){ b.addEventListener('click', function(){
+    var list = (PDATA.prof.certs || []).slice(); list.splice(+b.dataset.certDel, 1); saveCerts(list);
+  }); });
+}
+function prettyDay(ds){ if (!ds) return ''; var d = parseDate(ds); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
+function saveCerts(list){
+  if (!PDATA) return;
+  var sb = AS.auth.client(), old = PDATA.prof.certs; PDATA.prof.certs = list; renderProfile();
+  if (!sb) return;                                   // demo mode: kept on this page only
+  sb.from('profiles').update({ certs:list }).eq('id', viewerId).then(function(r){
+    if (r.error) { PDATA.prof.certs = old; showToast('Couldn’t save: ' + r.error.message); if (profileOpen()) renderProfile(); }
+  });
+}
+// Settings → Who can see what: every section's visibility in one place (the same choice each tab shows at its top).
+function renderPrivTab(card, me, tabs){
+  card.innerHTML = '<h4>My profile</h4>' + '<div style="margin-bottom:8px">' + tabs + '</div>'
+    + '<div class="pempty" style="padding-top:0">Everything starts as <b>Only me</b>. <b>Friends</b> means your crew — the people on your Friend Calendar. <b>Everyone</b> means anyone on ActionSync. Your likes, area and kids have their own settings.</div>'
+    + (!PDATA ? profileLoadingHtml() : Object.keys(PVIS).map(function(k){ return '<div class="trow"><span class="tn">' + esc(PVIS[k][1]) + '</span><span class="lv">' + visSelectHtml(k) + '</span></div>'; }).join(''))
+    + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
+  card.querySelectorAll('[data-pcat]').forEach(function(b){ b.addEventListener('click', function(){ profileCat = b.dataset.pcat; renderProfile(); }); });
+  document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
+}
+function setVis(col, val){
+  if (!PDATA) return;
+  var sb = AS.auth.client(), old = PDATA.prof[col]; PDATA.prof[col] = val;
+  if (!sb) return;                                   // demo mode
+  var patch = {}; patch[col] = val;
+  sb.from('profiles').update(patch).eq('id', viewerId).then(function(r){
+    if (r.error) { PDATA.prof[col] = old; showToast('Couldn’t save: ' + r.error.message); if (profileOpen()) renderProfile(); }
+    else showToast('Saved — ' + ({ private:'only you', crew:'your friends', public:'everyone' })[val] + ' can see this');
+  });
+}
+
 function renderProfile(){
-  renderProfileInner();
-  var card = document.getElementById('sheet-card'), h = card.querySelector('h4'), me = personById(viewerId);
+  var card = document.getElementById('sheet-card'), me = personById(viewerId);
+  if (profileTop === 'likes' || profileTop === 'settings') renderProfileInner();
+  else renderProfileSection(card, me);
+  var h = card.querySelector('h4');
   if (!h || !me) return;
-  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me));
-  // Account type sits at the very bottom, under Done.
-  card.insertAdjacentHTML('beforeend', bizRowHtml());
+  h.textContent = 'My profile';
+  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me) + profileStatsHtml() + profileTabsHtml());
+  // Account type sits at the very bottom of Settings, under Done.
+  if (profileTop === 'settings') card.insertAdjacentHTML('beforeend', bizRowHtml());
   bindPhotoRow(card, renderProfile);
   bindNameRow(card, me);
   var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
+  card.querySelectorAll('[data-ptop]').forEach(function(b){ b.addEventListener('click', function(){
+    var area = card.querySelector('#area-me') && card.querySelector('[data-pcat="' + AREA_TAB + '"]');
+    if (area) area.click();                       // saves My area before switching
+    profileTop = b.dataset.ptop;
+    if (profileTop === 'settings') profileCat = AREA_TAB;
+    else if (profileTop === 'likes' && [AREA_TAB, KIDS_TAB, PRIV_TAB].indexOf(profileCat) !== -1) profileCat = CATS[0][0];
+    profileQuery = '';
+    renderProfile();
+  }); });
+  card.querySelectorAll('select[data-vis]').forEach(function(s){ s.addEventListener('change', function(){ setVis(s.dataset.vis, s.value); }); });
+  // Keep the chosen tab in view, scrolling the tab row sideways only (never the sheet).
+  var row = card.querySelector('.ptabs'), on = row && row.querySelector('button.on');
+  if (on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);
+  // Load (or refresh, after a minute) the shared ActionSync data, then redraw once it's in.
+  if ((!PDATA || Date.now() - PDATA_AT > 60000) && !PDATA_LOADING && AS.auth.client() && viewerId)
+    loadProfileData(true).then(function(d){ if (d && profileOpen()) renderProfile(); });
 }
 // Account type, in My profile: switch to a business (needs an admin's approval), or see where that stands.
 function bizRowHtml(){
@@ -7964,14 +8148,18 @@ function renderProfileInner(){
   var nAv = Object.keys(avoidsOf(viewerId)).length;
   var nKids = (me.kids || []).length;
   var biz = isBizAccount();
-  if (biz && profileCat === KIDS_TAB) profileCat = CATS[0][0];
-  var tabs = CATS.concat(biz ? [[ALLERGY_TAB, 'Allergies and avoids'], [AREA_TAB, 'My area']] : [[ALLERGY_TAB, 'Allergies and avoids'], [AREA_TAB, 'My area'], [KIDS_TAB, 'My kids']]).map(function(c){
+  // Likes holds the categories plus allergies; Settings holds My area, My kids and who-can-see-what.
+  var subs = profileTop === 'settings' ? [[AREA_TAB, 'My area']].concat(biz ? [] : [[KIDS_TAB, 'My kids']]).concat([[PRIV_TAB, 'Who can see what']])
+    : CATS.concat([[ALLERGY_TAB, 'Allergies and avoids']]);
+  if (!subs.some(function(c){ return c[0] === profileCat; })) profileCat = subs[0][0];
+  var tabs = subs.map(function(c){
     var n = c[0] === ALLERGY_TAB ? nAv : c[0] === KIDS_TAB ? nKids : counts[c[0]];
     return '<button class="chip' + (c[0] === profileCat ? ' on' : '') + '" data-pcat="' + c[0] + '">' + c[1] + (n ? ' (' + n + ')' : '') + '</button>';
   }).join(' ');
   if (profileCat === ALLERGY_TAB) return renderAvoidTab(card, me, tabs);
   if (profileCat === AREA_TAB) return renderAreaTab(card, me, tabs);
   if (profileCat === KIDS_TAB) return renderKidsTab(card, me, tabs);
+  if (profileCat === PRIV_TAB) return renderPrivTab(card, me, tabs);
   var q = profileQuery.trim().toLowerCase();
   var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : c[2] === profileCat; }).map(function(c){
     var cur = t[c[0]] || 0;
@@ -8171,7 +8359,7 @@ function renderPlaydates(){
       + '<div style="font-size:13px;color:var(--soft);margin-bottom:12px">Add your kids in your profile first, then you’ll see upcoming days you and a friend with kids are both free.</div>'
       + '<button class="btn" id="pd-add-kids" style="width:100%">Add my kids</button>'
       + '<button class="btn ghost" id="sheet-close" style="width:100%;margin-top:6px">Close</button>';
-    document.getElementById('pd-add-kids').addEventListener('click', function(){ profileCat = KIDS_TAB; renderProfile(); });
+    document.getElementById('pd-add-kids').addEventListener('click', function(){ profileCat = KIDS_TAB; profileTop = 'settings'; renderProfile(); });
     document.getElementById('sheet-close').addEventListener('click', closeSheet);
     return;
   }
@@ -8953,6 +9141,17 @@ function seedDemoData(){
     { id:'demo-sam', name:'Sam', color:PERSON_COLORS[2], area:'', shareArea:true, blocks:[], timezone:'America/Toronto' }
   ];
   GROUPS = [ { id:'demo-g1', name:'Ski crew', memberIds:['demo-me', 'demo-jess', 'demo-sam'], ownerId:'demo-me' } ];
+  // Profile tabs: a few sample trips, certs and gear (normally read from ActionSync's rows).
+  PDATA = { sessions:[
+      { id:'d1', sport:'ski_touring', date:addDaysStr(TODAY, 0), distance_km:11.4, duration_min:245, trace_total:180, area_name:'Kootenay Pass' },
+      { id:'d2', sport:'hiking', date:addDaysStr(TODAY, -1), distance_km:7.2, duration_min:130, trace_total:95, area_name:'Pulpit Rock' },
+      { id:'d3', sport:'mountain_biking', date:addDaysStr(TODAY, -2), distance_km:18.9, duration_min:96, trace_total:140, area_name:'Mountain Station' },
+      { id:'d4', sport:'cross_country_ski', date:addDaysStr(TODAY, -9), distance_km:14, duration_min:88, trace_total:110, area_name:'Whitewater Nordic' } ],
+    prof:{ certs:[{ name:'AST 1', body:'Avalanche Canada', expiry:'' }, { name:'Wilderness First Aid', body:'Red Cross', expiry:addDaysStr(TODAY, 40) }],
+      gear:[{ cat:'Ski', brand:'Black Diamond', name:'Helio 95', note:'Touring setup' }, { cat:'Safety', brand:'Mammut', name:'Barryvox S' }],
+      activity_vis:'crew', stats_vis:'crew', certs_vis:'public', gear_vis:'private', crew_vis:'private', photos_vis:'private' },
+    photos:[] };
+  PDATA_AT = Date.now();
   GROUPS.forEach(ensureGroupThread);   // syncNewThread() no-ops: AS.auth.client() is stubbed to null above
   selectedIds = PEOPLE.map(function(p){ return p.id; });
 
