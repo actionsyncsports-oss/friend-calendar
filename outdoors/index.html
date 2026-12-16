@@ -97,6 +97,8 @@ button{font-family:inherit}
 .leaflet-container{font-family:inherit}
 .leaflet-control-attribution{background:rgba(10,13,20,.75)!important;color:#9ca3af!important;font-size:10px!important}
 .leaflet-control-attribution a{color:#cbd5e1!important}
+.focusbar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1000;max-width:calc(100% - 130px);display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 14px;border-radius:14px;border:1px solid var(--cyan);background:rgba(10,13,20,.92);color:#e5e7eb;font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;text-align:center}
+.focusbar b{color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}.focusbar span{color:var(--cyan);font-weight:700}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:3000;display:none}
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:3001;background:var(--surface);border-top:1px solid var(--border);border-radius:18px 18px 0 0;max-height:78vh;overflow-y:auto;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 20px);transform:translateY(105%);transition:transform .2s}
 .sheet.on{transform:none}
@@ -147,7 +149,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03p · outdoors</div>
+<div class="stamp">V03q · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -300,7 +302,8 @@ function drawCircle(){
   var top = map.containerPointToLatLng(L.point(sz.x / 2, sz.y * 0.125)), side = map.containerPointToLatLng(L.point(sz.x * 0.875, sz.y / 2));
   var r = Math.min(haversine(ctr.lat, ctr.lng, top.lat, top.lng), haversine(ctr.lat, ctr.lng, side.lat, side.lng), 900000);
   CIRCLE = { lat:ctr.lat, lng:ctr.lng, r:r };
-  _circle = L.circle(ctr, { radius:r, color:'rgba(34,211,238,0.55)', fillColor:'rgba(34,211,238,0.05)', weight:1.5, fillOpacity:1, interactive:false }).addTo(map);
+  _circle = L.circle(ctr, { radius:r, color:'rgba(34,211,238,0.55)', fillColor:'rgba(34,211,238,0.05)', weight:1.5, fillOpacity:1, interactive:false });
+  if (!FOCUS) _circle.addTo(map);
 }
 
 // ---- Data: our BC tiles, loaded as the circle reaches them ----
@@ -480,6 +483,7 @@ document.getElementById('feed').addEventListener('click', function(e){
 // ---- Details ----
 function openPlace(id, fromMap){
   var p = PLACES[id]; if (!p) return;
+  if (FOCUS && FOCUS !== id) { focusOff(); if (_geom) { map.removeLayer(_geom); _geom = null; } }
   SEL_SHEET = id;
   document.getElementById('sheet').onclick = document.getElementById('sheet').onchange = null;
   SEL = id; render();
@@ -592,7 +596,7 @@ function openPlace(id, fromMap){
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
-  document.getElementById('pl-x').addEventListener('click', function(){ closeSheet(); deselect(); });
+  document.getElementById('pl-x').addEventListener('click', function(){ closeSheet(); if (!FOCUS) deselect(); });
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
@@ -635,13 +639,39 @@ function loadAdvisories(orcs, pid){
 var SEL_SHEET = null;
 function closeSheet(){ document.getElementById('sheet').classList.remove('on'); document.getElementById('sheet-bg').style.display = 'none'; }
 // Tapping away (the dimmed background or empty map) closes the details and lets go of the highlighted pin or line.
+// "Show on map": hide every other pin, line, report and the circle, so only this place is on the map.
+var FOCUS = null, _focusPin = null, _focusBar = null;
+function focusOn(p){
+  FOCUS = p.id;
+  [_layer, _lineLayer, _logLayer, _circle].forEach(function(l){ if (l && map.hasLayer(l)) map.removeLayer(l); });
+  if (_focusPin) map.removeLayer(_focusPin);
+  _focusPin = L.marker([p.lat, p.lng], { icon:L.divIcon({ className:'', html:pinHtml(p, true), iconSize:[34, 34], iconAnchor:[17, 17] }), title:p.name || CATS[p.cat].label, keyboard:false }).addTo(map);
+  _focusPin.on('click', function(){ openPlace(p.id, true); });
+  if (!_focusBar) {
+    _focusBar = document.createElement('button'); _focusBar.className = 'focusbar'; _focusBar.type = 'button';
+    _focusBar.addEventListener('click', function(e){ e.stopPropagation(); deselect(); });
+    L.DomEvent.disableClickPropagation(_focusBar);
+    map.getContainer().appendChild(_focusBar);
+  }
+  _focusBar.innerHTML = 'Only showing <b>' + esc(p.name || CATS[p.cat].label) + '</b><span>Show everything ✕</span>';
+  _focusBar.style.display = '';
+}
+function focusOff(){
+  if (!FOCUS) return;
+  FOCUS = null;
+  if (_focusPin) { map.removeLayer(_focusPin); _focusPin = null; }
+  if (_focusBar) _focusBar.style.display = 'none';
+  [_layer, _lineLayer, _logLayer].forEach(function(l){ if (!map.hasLayer(l)) l.addTo(map); });
+  drawCircle();
+}
 function deselect(){
+  focusOff();
   if (!SEL && !_geom) return;
   SEL = null; SEL_SHEET = null;
   if (_geom) { map.removeLayer(_geom); _geom = null; }
   render();
 }
-document.getElementById('sheet-bg').addEventListener('click', function(){ closeSheet(); deselect(); });
+document.getElementById('sheet-bg').addEventListener('click', function(){ closeSheet(); if (!FOCUS) deselect(); });
 map.on('click', function(){ if (!document.getElementById('sheet').classList.contains('on')) deselect(); });
 // The line of a trail, or the outline of a park, fetched only when asked for.
 function showShape(p){
@@ -651,7 +681,7 @@ function showShape(p){
       var lines = j[p.id]; if (!lines || !lines.length) throw 0;
       if (_geom) map.removeLayer(_geom);
       _geom = L.polyline(lines, { color:colorOf(p), weight:4, opacity:.9 }).addTo(map);
-      closeSheet(); map.fitBounds(_geom.getBounds(), { padding:[30, 30], maxZoom:15 });
+      closeSheet(); focusOn(p); map.fitBounds(_geom.getBounds(), { padding:[30, 30], maxZoom:15 });
     })
     .catch(function(){ if (btn) { btn.disabled = false; btn.textContent = 'No shape saved for this one'; } });
 }
