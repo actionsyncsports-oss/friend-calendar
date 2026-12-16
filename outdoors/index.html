@@ -149,16 +149,16 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03q · outdoors</div>
+<div class="stamp">V03r · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
 // campsites, hot springs, cabins and huts, ski hills, climbing, beaches, viewpoints and more.
 // Same model as the main map: a circle in the middle of the view, and the feed lists what's in it.
 //
-// Data is OpenStreetMap (ODbL: the attribution must stay on the map), extracted for all of BC into our
+// Data is OpenStreetMap (ODbL: the attribution must stay on the map), extracted for all of Canada into our
 // own static files (data/p/<tile>.json, 0.5-degree tiles; data/g/ holds trail and park shapes, loaded
-// on tap). Built from the Geofabrik BC extract by build_outdoors.py; rebuild monthly. The public
+// on tap). Built from the Geofabrik province extracts by build_outdoors.py; rebuild monthly. The public
 // Overpass servers were tried first and are not usable from an app: busy, and refusing automated use.
 //
 // Absence of data must never read as permission: a place with no dog tag says "not listed", never
@@ -306,9 +306,9 @@ function drawCircle(){
   if (!FOCUS) _circle.addTo(map);
 }
 
-// ---- Data: our BC tiles, loaded as the circle reaches them ----
+// ---- Data: our Canada tiles, loaded as the circle reaches them ----
 var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
-var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, DOGRULES = null;
+var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, MAJORS = {}, DOGRULES = null;
 fetch(DATA + 'dogrules.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ DOGRULES = j; }, function(){});
 function wide(){ return CIRCLE.r > MAX_FETCH_R; }
 fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
@@ -321,7 +321,26 @@ function tilesForCircle(){
 var CELLS = TILES;   // (the feed asks whether anything is still loading)
 function ensureCells(){
   if (!INDEX) return;
-  if (wide()) {   // zoomed out: the big places for all of BC, one small file
+  if (wide() && INDEX.majors) {   // zoomed out: the big places, in 5-degree blocks around the circle
+    var MT = INDEX.mtile || 5, mh = {}; INDEX.majors.forEach(function(k){ mh[k] = 1; });
+    var dLa = CIRCLE.r / 111320, dLo = CIRCLE.r / (111320 * Math.max(0.2, Math.cos(CIRCLE.lat * Math.PI / 180))), want = [];
+    for (var a = Math.floor((CIRCLE.lat - dLa) / MT); a <= Math.floor((CIRCLE.lat + dLa) / MT); a++)
+      for (var b = Math.floor((CIRCLE.lng - dLo) / MT); b <= Math.floor((CIRCLE.lng + dLo) / MT); b++) if (mh[a + '_' + b] && !MAJORS[a + '_' + b]) want.push(a + '_' + b);
+    if (!want.length) return;
+    setStatus('Loading…');
+    want.forEach(function(k){
+      MAJORS[k] = 'loading';
+      fetch(DATA + 'major/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
+        list.forEach(function(p){ if (!PLACES[p.id]) { p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; } });
+        MAJORS[k] = 'ok';
+      }, function(){ delete MAJORS[k]; }).then(function(){
+        if (!Object.keys(MAJORS).some(function(x){ return MAJORS[x] === 'loading'; })) setStatus('');
+        render();
+      });
+    });
+    return;
+  }
+  if (wide()) {   // (older data: one file for everything)
     if (MAJOR_LOADED) return;
     MAJOR_LOADED = 1; setStatus('Loading…');
     fetch(DATA + 'major.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
@@ -410,7 +429,7 @@ function render(){
   var note = logHtml + (w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
   if (onlyLogs) feed.innerHTML = note;
   else if (!list.length) {
-    var loading = Object.keys(TILES).some(function(k){ return TILES[k] === 'loading'; }) || MAJOR_LOADED === 1;
+    var loading = Object.keys(TILES).some(function(k){ return TILES[k] === 'loading'; }) || MAJOR_LOADED === 1 || Object.keys(MAJORS).some(function(k){ return MAJORS[k] === 'loading'; });
     feed.innerHTML = note + '<div class="empty">' + (loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (FSEL.length ? ' for these filters' : '') + '. Move the map or zoom out.') + '</div>';
   } else {
     feed.innerHTML = note + list.slice(0, 200).map(function(x){
