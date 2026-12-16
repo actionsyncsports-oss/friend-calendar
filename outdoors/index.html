@@ -171,7 +171,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03w · outdoors</div>
+<div class="stamp">V03x · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1058,11 +1058,11 @@ function openLogForm(p){
       + '<div class="fsec">Conditions</div><div class="chipset" id="lf-conds">' + (FL_CONDS[sport] || FL_CONDS.other).concat(FL_DOG).map(function(c){ return '<span class="c' + (conds[c] ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>'
       + '<div class="fsec">Hazards</div><div class="chipset" id="lf-haz">' + FL_HAZ.map(function(h){ return '<span class="c hz' + (haz[h[0]] ? ' on' : '') + '" data-h="' + h[0] + '">⚠ ' + esc(h[1]) + '</span>'; }).join('') + '</div>'
       + '<div class="fsec">Notes</div><textarea class="fin" id="lf-note" rows="4" maxlength="1000" placeholder="Trail conditions, what you saw, tips for the next person…"></textarea>'
-      + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone on ActionSync</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
+      + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
       + '<div id="lf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
       + '<div class="acts"><button class="btn pri" id="lf-save">Post conditions</button><button class="btn" id="lf-x">Cancel</button></div>'
       + '<div style="font-size:11.5px;color:var(--soft);margin-top:6px">+20 trace for each report, and +10 every time someone finds it helpful.</div>'
-      + '<div class="note">Shows on this map and the ActionSync map. Your name is shown with it.</div>';
+      + '<div class="note">Your name is shown with it.</div>';
   }
   var note = '';
   draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
@@ -1228,7 +1228,7 @@ function openSignIn(after){
   var sh = document.getElementById('sheet');
   sh.onclick = sh.onchange = null;
   sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>Sign in</h3>'
-    + '<div style="font-size:13px;color:var(--soft);margin-top:6px;line-height:1.45">Same account as ActionSync and Friend Calendar. Signed in, you can read and post field logs.</div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-top:6px;line-height:1.45">Same account as Friend Calendar. Signed in, you can read and post field logs.</div>'
     + '<div class="fsec">Email</div><input class="fin" id="si-e" type="email" autocomplete="email"/>'
     + '<div class="fsec">Password</div><input class="fin" id="si-p" type="password" autocomplete="current-password"/>'
     + '<div id="si-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
@@ -1254,7 +1254,7 @@ function openAccount(){
       + (MEPROF && MEPROF.photo_url ? '<img src="' + esc(safeUrl(MEPROF.photo_url)) + '" alt="" style="width:54px;height:54px;border-radius:50%;object-fit:cover;flex:none"/>'
         : '<div style="width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--cyan);flex:none">' + esc(nm.charAt(0).toUpperCase()) + '</div>')
       + '<div><h3>' + esc(nm) + '</h3>' + (MEPROF && MEPROF.location ? '<div style="color:var(--soft);font-size:13px;margin-top:2px">' + esc(MEPROF.location) + '</div>' : '') + '</div></div>'
-    + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for ActionSync, Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
+    + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
     + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a></div>'
     + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
     + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';

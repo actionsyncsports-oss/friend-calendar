@@ -6869,7 +6869,6 @@ function ascalDayHtml(date){
       + '<div class="em">' + longDate(t.start_date) + (t.end_date !== t.start_date ? ' – ' + longDate(t.end_date) : '')
       + (t.place_name ? ', ' + esc(t.place_name) : '') + '. Organised by ' + esc(ascalHostName(t.organiser_id)) + '</div></div>';
   });
-  h += '<div style="font-size:12px;color:var(--soft);margin-top:4px">From the main ActionSync app — open it there to RSVP or apply.</div>';
   return h;
 }
 /* ---------------- EXPEDITION PLANNING (multi-day trips) ----------------
@@ -7949,7 +7948,7 @@ var profileTop = 'likes';
 var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['calendar', 'Calendar'], ['settings', 'Settings']];
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], crew:['crew_vis', 'Crew'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
-var AS_PROFILE_URL = 'https://appdemo-v01-01-01.vercel.app/profile';
+var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
 var PDATA = null, PDATA_AT = 0, PDATA_LOADING = false;
 function loadProfileData(force){
   var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve(null);
@@ -8004,7 +8003,6 @@ function visSelectHtml(sec){
 }
 function visRowHtml(sec){ return '<div class="pvis">Who can see this: ' + visSelectHtml(sec) + '</div>'; }
 function profileLoadingHtml(){ return '<div class="pempty">' + (PDATA && PDATA.failed ? 'Couldn’t load this right now. Check your connection and open it again.' : 'Loading…') + '</div>'; }
-function asLink(text){ return '<a class="btn small" href="' + AS_PROFILE_URL + '" target="_blank" rel="noopener">' + text + '</a>'; }
 function renderProfileSection(card, me){
   var t = profileTop, d = PDATA, h = '';
   if (t === 'activity') {
@@ -8014,7 +8012,7 @@ function renderProfileSection(card, me){
       return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
         + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : ' · GPS') + '</div></div>'
         + (ci ? '<button class="btn danger small" data-sess-del="' + esc(s.id) + '" aria-label="Remove">×</button>' : '') + '</div>';
-    }).join('') : '<div class="pempty">Nothing yet. On the <a href="/outdoors/" style="color:inherit">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here. Trips you record with GPS in ActionSync show here too.</div>');
+    }).join('') : '<div class="pempty">Nothing yet. On the <a href="/outdoors/" style="color:inherit">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here. GPS recording is coming.</div>');
   } else if (t === 'certs') {
     var certs = d && Array.isArray(d.prof.certs) ? d.prof.certs : [];
     h = visRowHtml('certs') + (!d ? profileLoadingHtml() : (certs.length ? certs.map(function(c, i){
@@ -8029,24 +8027,30 @@ function renderProfileSection(card, me){
       + '<div class="field"><input type="date" id="cert-exp" aria-label="Expiry date (optional)"/></div></div>'
       + '<button class="btn small" id="cert-add">Add it</button>');
   } else if (t === 'gear') {
-    var gear = d && Array.isArray(d.prof.gear) ? d.prof.gear : [], cats = {};
-    gear.forEach(function(g){ (cats[g.cat || 'Gear'] = cats[g.cat || 'Gear'] || []).push(g); });
-    h = visRowHtml('gear') + (!d ? profileLoadingHtml() : gear.length ? Object.keys(cats).map(function(c){
-      return '<div class="sec">' + esc(c) + '</div>' + cats[c].map(function(g){ return '<div class="pitem">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.note ? '<div class="s">' + esc(g.note) + '</div>' : '') + '</div>'; }).join('');
-    }).join('') + '<div class="pempty" style="padding-top:8px">Add or change gear in ActionSync.</div>' + asLink('Edit gear in ActionSync')
-      : '<div class="pempty">No gear listed yet. Add the kit you actually use in ActionSync and it shows here.</div>' + asLink('Add gear in ActionSync'));
+    var gear = d && Array.isArray(d.prof.gear) ? d.prof.gear : [];
+    h = visRowHtml('gear') + (!d ? profileLoadingHtml() : (gear.length ? gear.map(function(g, i){ return { g:g, i:i }; }).sort(function(a, b){ return String(a.g.cat || '').localeCompare(String(b.g.cat || '')); }).map(function(x, k, arr){
+        var g = x.g, cat = g.cat || 'Gear', head = !k || (arr[k - 1].g.cat || 'Gear') !== cat;
+        return (head ? '<div class="sec">' + esc(cat) + '</div>' : '') + '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.note ? '<div class="s">' + esc(g.note) + '</div>' : '') + '</div>'
+          + '<button class="btn danger small" data-gear-del="' + x.i + '" aria-label="Remove">×</button></div>';
+      }).join('') : '<div class="pempty">No gear listed yet. Add the kit you actually use — skis, bike, beacon, tent.</div>')
+      + '<div class="sec">Add gear</div>'
+      + '<div class="row2"><div class="field"><input type="text" id="gear-name" maxlength="80" placeholder="What it is (e.g. Helio 95)"/></div>'
+      + '<div class="field"><input type="text" id="gear-brand" maxlength="60" placeholder="Brand (optional)"/></div></div>'
+      + '<div class="row2"><div class="field"><select id="gear-cat">' + GEAR_CATS.map(function(c){ return '<option>' + c + '</option>'; }).join('') + '</select></div>'
+      + '<div class="field"><input type="text" id="gear-note" maxlength="120" placeholder="Note (optional)"/></div></div>'
+      + '<button class="btn small" id="gear-add">Add it</button>');
   } else if (t === 'pets') {
-    h = '<div class="pempty">Pets are coming here soon. For now they live in the ActionSync app on your phone, so they can’t show on other devices yet.</div>' + asLink('Open ActionSync');
+    h = '<div class="pempty">Pets are coming here soon — your dogs’ names, and dog-friendly spots on the map picked for them.</div>';
   } else if (t === 'crew') {
     var crew = PEOPLE.filter(function(p){ return p.id !== viewerId; });
-    h = visRowHtml('crew') + '<div class="pempty" style="padding-top:0">' + crew.length + (crew.length === 1 ? ' friend' : ' friends') + ' — the same crew as in ActionSync.</div>'
+    h = visRowHtml('crew') + '<div class="pempty" style="padding-top:0">' + crew.length + (crew.length === 1 ? ' friend' : ' friends') + '.</div>'
       + crew.map(function(p){ return '<div class="pitem" style="display:flex;align-items:center;gap:10px">' + avatarHtml(p, 30) + '<div><b>' + esc(p.name || '') + '</b>' + (p.area && p.shareArea !== false ? '<div class="s">' + esc(p.area) + '</div>' : '') + '</div></div>'; }).join('')
       + '<button class="btn small" id="pf-add-friend" style="margin-top:4px">+ Add a friend</button>';
   } else if (t === 'photos') {
     h = visRowHtml('photos') + (!d ? profileLoadingHtml() : d.photos.length ? '<div class="pphotos">' + d.photos.map(function(ph){
       var u = safePhotoUrl(ph.image_url || '');
       return '<div title="' + esc(ph.caption || '') + '"' + (u ? ' style="background-image:url(' + u + ')"' : '') + '>' + (u ? '' : esc(ph.caption || 'Photo')) + '</div>';
-    }).join('') + '</div>' : '<div class="pempty">No photos yet. Photos you add in ActionSync show up here, with the date they were taken.</div>' + asLink('Open ActionSync'));
+    }).join('') + '</div>' : '<div class="pempty">No photos yet. Adding dated photos on the map is coming soon — they’ll show here.</div>');
   } else if (t === 'trace') {
     var st = profileStats();
     h = visRowHtml('trace') + (!st ? profileLoadingHtml() : '<div class="pitem"><b style="font-size:22px">' + st.trace.toLocaleString() + '</b> trace<div class="s">+' + st.week.toLocaleString() + ' this week · ' + st.streak + ' day streak</div></div>'
@@ -8058,7 +8062,7 @@ function renderProfileSection(card, me){
       + [['Post a conditions report on the map', 20], ['Someone finds your report helpful', 10], ['Set up a meetup with friends', 15], ['“I did this today” on a trail', 10],
          ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]].map(function(r){
           return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
-      + '<div class="pempty" style="padding-top:8px">Points for getting out, helping others and supporting local businesses. Trips recorded with GPS in ActionSync add their own Trace. Your streak counts days in a row you got out.</div>');
+      + '<div class="pempty" style="padding-top:8px">Points for getting out, helping others and supporting local businesses. Your streak counts days in a row you got out.</div>');
   } else if (t === 'calendar') {
     h = '<div class="pempty">Your calendar is the main Friend Calendar screen. Friends only ever see the free times you publish — never your work, sleep or trips.</div>'
       + '<button class="btn small" id="pf-to-cal">Back to my calendar</button>';
@@ -8082,6 +8086,13 @@ function renderProfileSection(card, me){
     });
     renderProfile();
   }); });
+  var ga = document.getElementById('gear-add'); if (ga) ga.addEventListener('click', function(){
+    var name = document.getElementById('gear-name').value.trim(); if (!name) { document.getElementById('gear-name').focus(); return; }
+    saveProfField('gear', (PDATA.prof.gear || []).concat([{ name:name, brand:document.getElementById('gear-brand').value.trim(), cat:document.getElementById('gear-cat').value, note:document.getElementById('gear-note').value.trim() }]));
+  });
+  card.querySelectorAll('[data-gear-del]').forEach(function(b){ b.addEventListener('click', function(){
+    var list = (PDATA.prof.gear || []).slice(); list.splice(+b.dataset.gearDel, 1); saveProfField('gear', list);
+  }); });
   card.querySelectorAll('[data-cert-del]').forEach(function(b){ b.addEventListener('click', function(){
     var list = (PDATA.prof.certs || []).slice(); list.splice(+b.dataset.certDel, 1); saveCerts(list);
   }); });
@@ -8091,12 +8102,14 @@ var TRACE_KINDS = { report:'Conditions report', helpful:'Your report was helpful
 function sportLabel(x){ return ({ mtb:'Mountain biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing' })[x]
   || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
 function prettyDay(ds){ if (!ds) return ''; var d = parseDate(ds); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
-function saveCerts(list){
+function saveCerts(list){ saveProfField('certs', list); }
+// Certs and gear live on your profile row (profiles.certs / profiles.gear), edited here.
+function saveProfField(col, list){
   if (!PDATA) return;
-  var sb = AS.auth.client(), old = PDATA.prof.certs; PDATA.prof.certs = list; renderProfile();
+  var sb = AS.auth.client(), old = PDATA.prof[col], patch = {}; PDATA.prof[col] = list; patch[col] = list; renderProfile();
   if (!sb) return;                                   // demo mode: kept on this page only
-  sb.from('profiles').update({ certs:list }).eq('id', viewerId).then(function(r){
-    if (r.error) { PDATA.prof.certs = old; showToast('Couldn’t save: ' + r.error.message); if (profileOpen()) renderProfile(); }
+  sb.from('profiles').update(patch).eq('id', viewerId).then(function(r){
+    if (r.error) { PDATA.prof[col] = old; showToast('Couldn’t save: ' + r.error.message); if (profileOpen()) renderProfile(); }
   });
 }
 // Settings → Who can see what: every section's visibility in one place (the same choice each tab shows at its top).
