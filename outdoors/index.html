@@ -168,7 +168,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03s · outdoors</div>
+<div class="stamp">V03t · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -330,6 +330,15 @@ var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
 var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, MAJORS = {}, DOGRULES = null;
 fetch(DATA + 'dogrules.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ DOGRULES = j; }, function(){});
 function wide(){ return CIRCLE.r > MAX_FETCH_R; }
+// Tile files are stored gzipped (index.json says gz:1) to stay under the host's size limit; this unzips them
+// in the browser. If the server already unzipped one in transit, it is read as plain JSON.
+function getJ(path){
+  return fetch(DATA + path + (INDEX && INDEX.gz ? '.gz' : '')).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
+    var u = new Uint8Array(b);
+    if (u[0] === 0x1f && u[1] === 0x8b) return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    return JSON.parse(new TextDecoder().decode(b));
+  });
+}
 fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
 function tilesForCircle(){
   var dLat = CIRCLE.r / 111320, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)), out = [];
@@ -349,7 +358,7 @@ function ensureCells(){
     setStatus('Loading…');
     want.forEach(function(k){
       MAJORS[k] = 'loading';
-      fetch(DATA + 'major/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
+      getJ('major/' + k + '.json').then(function(list){
         list.forEach(function(p){ if (!PLACES[p.id]) { p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; } });
         MAJORS[k] = 'ok';
       }, function(){ delete MAJORS[k]; }).then(function(){
@@ -374,7 +383,7 @@ function ensureCells(){
   setStatus('Loading places…');
   todo.forEach(function(k){
     TILES[k] = 'loading';
-    fetch(DATA + 'p/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(list){
+    getJ('p/' + k + '.json').then(function(list){
       list.forEach(function(p){ p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; });
       TILES[k] = 'ok';
     }, function(){ delete TILES[k]; }).then(function(){
@@ -761,7 +770,7 @@ map.on('click', function(){ if (!document.getElementById('sheet').classList.cont
 // The line of a trail, or the outline of a park, fetched only when asked for.
 function showShape(p){
   var btn = document.getElementById('pl-shape'), k = tileOf(p); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
-  (SHAPES[k] && typeof SHAPES[k] === 'object' ? Promise.resolve(SHAPES[k]) : fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; return j; }))
+  (SHAPES[k] && typeof SHAPES[k] === 'object' ? Promise.resolve(SHAPES[k]) : getJ('g/' + k + '.json').then(function(j){ SHAPES[k] = j; return j; }))
     .then(function(j){
       var lines = j[p.id]; if (!lines || !lines.length) throw 0;
       if (_geom) map.removeLayer(_geom);
@@ -822,7 +831,7 @@ function drawLines(){
   Object.keys(need).forEach(function(k){
     if (!INDEX || INDEX.shapes.indexOf(k) === -1) { SHAPES[k] = {}; return; }
     SHAPES[k] = 'loading';
-    fetch(DATA + 'g/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
+    getJ('g/' + k + '.json').then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
   });
 }
 
@@ -846,7 +855,7 @@ function drawMinor(b){
     if (MINOR[k] === 'loading') return;
     if (!MINOR[k]) {
       MINOR[k] = 'loading';
-      fetch(DATA + 'm/' + k + '.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ MINOR[k] = j; queueLines(); }, function(){ MINOR[k] = []; });
+      getJ('m/' + k + '.json').then(function(j){ MINOR[k] = j; queueLines(); }, function(){ MINOR[k] = []; });
       return;
     }
     var g = L.layerGroup();

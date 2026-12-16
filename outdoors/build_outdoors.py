@@ -903,5 +903,17 @@ for k, v in mblocks.items():
 print('major', len(major), 'blocks', len(mblocks), 'biggest', max(len(v) for v in mblocks.values()))
 from collections import Counter
 cnt = Counter(p['cat'] for p in places)
-json.dump({'built': time.strftime('%Y-%m-%d'), 'tile': TILE, 'tiles': sorted(tiles), 'shapes': sorted(gtiles), 'minor': sorted(mtiles), 'mtile': MTILE, 'majors': sorted(mblocks), 'counts': cnt}, open(OUT + '/index.json', 'w'), separators=(',', ':'))
+# Gzip the tile folders: Canada-wide JSON (~140 MB) is over Vercel Hobby's 100 MB static limit; gzipped it is
+# a fraction of that. The map unzips them in the browser (getJ in index.html), told to by 'gz' in index.json.
+# mtime=0 keeps the bytes the same between builds when the data hasn't changed, so git only sees real edits.
+import gzip
+for sub in ('p', 'g', 'm', 'major'):
+    d = os.path.join(OUT, sub)
+    for fn in os.listdir(d):
+        if fn.endswith('.json'):
+            raw = open(os.path.join(d, fn), 'rb').read()
+            with open(os.path.join(d, fn + '.gz'), 'wb') as fh:
+                fh.write(gzip.compress(raw, 9, mtime=0))
+            os.remove(os.path.join(d, fn))
+json.dump({'built': time.strftime('%Y-%m-%d'), 'gz': 1, 'tile': TILE, 'tiles': sorted(tiles), 'shapes': sorted(gtiles), 'minor': sorted(mtiles), 'mtile': MTILE, 'majors': sorted(mblocks), 'counts': cnt}, open(OUT + '/index.json', 'w'), separators=(',', ':'))
 print('tiles', len(tiles), 'shape tiles', len(gtiles), 'places', len(places), dict(cnt), round(time.time() - t0), 's')
