@@ -147,7 +147,7 @@ button{font-family:inherit}
 </div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03o · outdoors</div>
+<div class="stamp">V03p · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -171,7 +171,7 @@ function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? 
 // ---- Categories: one place each, colour + glyph for the marker. ----
 var CATS = {
   dog:       { label:'Dog area',      plural:'Dog areas',     color:'#f59e0b', g:'🐕' },
-  trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🚩' },
+  trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🪧' },
   trail:     { label:'Trail',         plural:'Trails',        color:'#16a34a', g:'🥾' },
   camp:      { label:'Campsite',      plural:'Camping',       color:'#f97316', g:'⛺' },
   hotspring: { label:'Hot spring',    plural:'Hot springs',   color:'#ec4899', g:'♨' },
@@ -592,7 +592,7 @@ function openPlace(id, fromMap){
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
-  document.getElementById('pl-x').addEventListener('click', closeSheet);
+  document.getElementById('pl-x').addEventListener('click', function(){ closeSheet(); deselect(); });
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
@@ -634,7 +634,15 @@ function loadAdvisories(orcs, pid){
 }
 var SEL_SHEET = null;
 function closeSheet(){ document.getElementById('sheet').classList.remove('on'); document.getElementById('sheet-bg').style.display = 'none'; }
-document.getElementById('sheet-bg').addEventListener('click', closeSheet);
+// Tapping away (the dimmed background or empty map) closes the details and lets go of the highlighted pin or line.
+function deselect(){
+  if (!SEL && !_geom) return;
+  SEL = null; SEL_SHEET = null;
+  if (_geom) { map.removeLayer(_geom); _geom = null; }
+  render();
+}
+document.getElementById('sheet-bg').addEventListener('click', function(){ closeSheet(); deselect(); });
+map.on('click', function(){ if (!document.getElementById('sheet').classList.contains('on')) deselect(); });
 // The line of a trail, or the outline of a park, fetched only when asked for.
 function showShape(p){
   var btn = document.getElementById('pl-shape'), k = tileOf(p); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
@@ -691,7 +699,7 @@ function drawLines(){
     var st = lineStyle(p), lines = SHAPES[k][p.id];
     var halo = L.polyline(lines, { renderer:_rend, color:'#000', opacity:.35, weight:6, interactive:false });
     var ln = L.polyline(lines, { renderer:_rend, color:st.color, weight:3.5, opacity:.95, dashArray:st.dash || null });
-    ln.on('click', function(){ openPlace(id, true); });
+    ln.on('click', function(e){ L.DomEvent.stopPropagation(e); openPlace(id, true); });
     _lines[id] = L.layerGroup([halo, ln]).addTo(_lineLayer);
   });
   Object.keys(_lines).forEach(function(id){ if (!want[id]) { _lineLayer.removeLayer(_lines[id]); delete _lines[id]; } });
