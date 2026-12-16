@@ -1135,12 +1135,27 @@ function openUpdForm(p){
 }
 
 // ---- Account: the same ActionSync / Friend Calendar sign-in ----
+// Friend Calendar lives at the site root. On the map's own address (actionsync-outdoors...) links go to the
+// calendar's address instead: that root only redirects back here.
+var CAL = location.hostname.indexOf('outdoors') !== -1 ? 'https://friend-calendar-five.vercel.app' : '', MEPROF = null;
+function loadMeProf(){
+  var sb = sbc(); if (!ME || !sb) return;
+  sb.from('profiles').select('display_name,first_name,name,username,photo_url,location').eq('id', ME.id).maybeSingle().then(function(r){
+    if (!r.error && r.data && ME) { MEPROF = r.data; meButton(); }
+  });
+}
+function meName(){
+  var prof = MEPROF || (window.AS && AS.auth.profile && AS.auth.profile());
+  return prof && (prof.display_name || prof.first_name || prof.name || prof.username) || '';
+}
+function meButton(){
+  var b = document.getElementById('me'), nm = meName();
+  b.innerHTML = !ME ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'
+    : MEPROF && MEPROF.photo_url ? '<img src="' + esc(safeUrl(MEPROF.photo_url)) + '" alt="" style="width:30px;height:30px;border-radius:50%;object-fit:cover"/>'
+    : '<b style="font-size:14px;color:var(--cyan)">' + esc((nm || 'Me').charAt(0).toUpperCase()) + '</b>';
+}
 function setMe(u){
-  ME = u || null;
-  var b = document.getElementById('me');
-  var prof = window.AS && AS.auth.profile && AS.auth.profile();
-  var nm = prof && (prof.first_name || prof.name || prof.display_name || prof.username) || '';
-  b.innerHTML = ME ? '<b style="font-size:14px;color:var(--cyan)">' + esc((nm || 'Me').charAt(0).toUpperCase()) + '</b>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+  ME = u || null; MEPROF = null; meButton(); if (ME) loadMeProf();
   _updBox = null; loadUpdates();
   if (ME) { _logBox = null; loadLogs(); } else { LOGS = {}; render(); }
 }
@@ -1153,7 +1168,7 @@ function openSignIn(after){
     + '<div class="fsec">Password</div><input class="fin" id="si-p" type="password" autocomplete="current-password"/>'
     + '<div id="si-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
     + '<div class="acts"><button class="btn pri" id="si-go">Sign in</button><button class="btn" id="si-x">Cancel</button></div>'
-    + '<div class="note">New here? <a href="/" style="color:var(--cyan)">Create a free account</a>, then come back.</div>';
+    + '<div class="note">New here? <a href="' + CAL + '/" style="color:var(--cyan)">Create a free account</a> in Friend Calendar, then come back.</div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('si-x').addEventListener('click', closeSheet);
   document.getElementById('si-go').addEventListener('click', function(){
@@ -1166,10 +1181,16 @@ function openSignIn(after){
 }
 function openAccount(){
   if (!ME) { openSignIn(); return; }
-  var prof = AS.auth.profile && AS.auth.profile(), nm = prof && (prof.first_name || prof.name || prof.display_name) || 'Signed in';
+  var nm = meName() || 'Signed in';
   var mine = Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){ return l.mine; });
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
-  sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>' + esc(nm) + '</h3>'
+  sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div>'
+    + '<div style="display:flex;align-items:center;gap:12px">'
+      + (MEPROF && MEPROF.photo_url ? '<img src="' + esc(safeUrl(MEPROF.photo_url)) + '" alt="" style="width:54px;height:54px;border-radius:50%;object-fit:cover;flex:none"/>'
+        : '<div style="width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--cyan);flex:none">' + esc(nm.charAt(0).toUpperCase()) + '</div>')
+      + '<div><h3>' + esc(nm) + '</h3>' + (MEPROF && MEPROF.location ? '<div style="color:var(--soft);font-size:13px;margin-top:2px">' + esc(MEPROF.location) + '</div>' : '') + '</div></div>'
+    + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for ActionSync, Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
+    + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a></div>'
     + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
     + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';

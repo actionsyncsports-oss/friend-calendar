@@ -554,6 +554,7 @@
   <div id="more-menu" hidden>
     <button class="btn" id="exp-btn">⛰ Expedition planning</button>
     <button class="btn" id="profile-btn">My profile</button>
+    <button class="btn" id="map-btn">🗺 Outdoors map</button>
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
@@ -5045,6 +5046,7 @@ document.getElementById('notify-btn').addEventListener('click', openNotifySettin
 // Tapping a notification lands on what it was about: ?open=thread:<id> | plan:<id> | group:<id>
 function openTarget(target){
   if (target === 'reminders') { renderNotifs(); openSheet(); return; }
+  if (target === 'profile') { renderProfile(); openSheet(); return; }   // e.g. from the Outdoors map's account sheet
   if (target === 'business') { loadMyBusiness().then(function(){ renderBadges(); openBizAccount(); }); return; }
   var m = /^(thread|plan|group):(.+)$/.exec(String(target || '')); if (!m) return;
   var kind = m[1], id = m[2];
@@ -8137,6 +8139,8 @@ function renderAvoidTab(card, me, tabs){
   document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
 }
 document.getElementById('profile-btn').addEventListener('click', function(){ renderProfile(); openSheet(); });
+// The Outdoors map is the same site and the same sign-in: you arrive there signed in as you.
+document.getElementById('map-btn').addEventListener('click', function(){ location.href = '/outdoors/'; });
 document.getElementById('biz-btn').addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
 
 /* ---------------- PLAYDATE MATCHING ---------------- */
