@@ -88,7 +88,7 @@ button{font-family:inherit}
 .legend .lg-x{margin-left:auto;padding-left:8px;transition:transform .15s}
 .legend.min .lg-b{display:none}
 #map3d{position:absolute;inset:0;z-index:1200;background:#0b1220}
-#map3d .m3bar{position:absolute;left:10px;top:10px;z-index:5;display:flex;gap:6px}
+#map3d .m3bar{position:absolute;left:10px;right:10px;top:10px;z-index:5;display:flex;gap:6px;flex-wrap:wrap}
 #map3d .m3bar button{background:rgba(10,13,20,.88);border:1px solid var(--border);color:var(--soft);border-radius:999px;padding:7px 12px;font:700 13px inherit;cursor:pointer}
 #map3d .m3bar button.on{color:var(--cyan);border-color:var(--cyan)}
 #map3d .m3bar #m3-2d{color:#fde68a;border-color:rgba(234,179,8,.6)}
@@ -191,7 +191,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04e · outdoors</div>
+<div class="stamp">V04f · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -342,17 +342,17 @@ var map = L.map('map', { zoomControl:false, preferCanvas:false }).setView([49.70
 L.control.zoom({ position:'bottomright' }).addTo(map);
 var BASES = {
   satellite: { label:'Satellite', layer:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' }) },
-  topo:      { label:'Topo',      layer:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom:17, attribution:'© OpenTopoMap (CC-BY-SA)' }) },
   street:    { label:'Street',    layer:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'' }) }
 };
 map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Rec Sites &amp; Trails BC, BC Parks, BC kayaking routes (OGL-BC), Ontario Trail Network (OGL-Ontario)');
 var _base = null;
 function setBase(k){
+  if (!BASES[k]) k = 'satellite';                // Topo was retired (the 3D view replaced it)
   if (_base) map.removeLayer(BASES[_base].layer);
   _base = k; BASES[k].layer.addTo(map);
   try { localStorage.setItem('aso_base', k); } catch (e) {}
   document.getElementById('basebar').innerHTML = Object.keys(BASES).map(function(b){ return '<button data-base="' + b + '" class="' + (b === k ? 'on' : '') + '">' + BASES[b].label + '</button>'; }).join('')
-    + '<button data-3d="1" class="b3d" title="See it in 3D">⛰ 3D</button>';
+    + '<button data-3d="1" class="b3d" title="See it in 3D on real terrain">⛰ 3D</button>';
 }
 document.getElementById('basebar').addEventListener('click', function(e){ if (e.target.closest('[data-3d]')) { open3D(); return; } var b = e.target.closest('[data-base]'); if (b) setBase(b.dataset.base); });
 setBase((function(){ try { return localStorage.getItem('aso_base'); } catch (e) { return null; } })() || 'satellite');
@@ -1788,17 +1788,30 @@ function loadMapLibre(){
   });
   return _m3Loading;
 }
+// 3D map choices: plain satellite, satellite with streets and place names on top, or the street map draped on the terrain.
+var M3_BASES = [['sat', 'Satellite'], ['hyb', 'Sat + streets'], ['street', 'Street']];
+var M3_LAYERS = { sat:['base-sat'], hyb:['base-sat', 'ov-roads', 'ov-names'], street:['base-street'] };
+function m3Vis(id){ return (M3_LAYERS[_m3Base] || M3_LAYERS.sat).indexOf(id) !== -1 ? 'visible' : 'none'; }
+function m3SetBase(k){
+  _m3Base = M3_LAYERS[k] ? k : 'sat'; try { localStorage.setItem('aso_m3base', _m3Base); } catch (e) {}
+  document.querySelectorAll('#map3d [data-m3b]').forEach(function(x){ x.classList.toggle('on', x.dataset.m3b === _m3Base); });
+  if (M3 && M3.isStyleLoaded()) ['base-sat', 'base-street', 'ov-roads', 'ov-names'].forEach(function(id){ M3.setLayoutProperty(id, 'visibility', m3Vis(id)); });
+}
 function m3Style(){
   return { version:8,
     sources:{
       sat:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Imagery © Esri' },
-      topo:{ type:'raster', tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:17, attribution:'© OpenTopoMap (CC-BY-SA)' },
+      street:{ type:'raster', tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
+      roads:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Roads & places © Esri' },
+      names:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19 },
       dem:{ type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:15, attribution:M3_ATTR },
       lines:{ type:'geojson', data:{ type:'FeatureCollection', features:[] } }
     },
     layers:[
-      { id:'base-sat', type:'raster', source:'sat', layout:{ visibility:_m3Base === 'sat' ? 'visible' : 'none' } },
-      { id:'base-topo', type:'raster', source:'topo', layout:{ visibility:_m3Base === 'topo' ? 'visible' : 'none' } },
+      { id:'base-sat', type:'raster', source:'sat', layout:{ visibility:m3Vis('base-sat') } },
+      { id:'base-street', type:'raster', source:'street', layout:{ visibility:m3Vis('base-street') } },
+      { id:'ov-roads', type:'raster', source:'roads', layout:{ visibility:m3Vis('ov-roads') } },
+      { id:'ov-names', type:'raster', source:'names', layout:{ visibility:m3Vis('ov-names') } },
       { id:'ln-halo', type:'line', source:'lines', layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':'#000', 'line-opacity':.35, 'line-width':['+', ['get', 'w'], 2.5] } },
       { id:'ln-solid', type:'line', source:'lines', filter:['!', ['get', 'd']], layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95 } },
       { id:'ln-dash', type:'line', source:'lines', filter:['get', 'd'], layout:{ 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95, 'line-dasharray':[2, 1.6] } }
@@ -1843,14 +1856,12 @@ function queue3D(){ if (!M3) return; clearTimeout(_m3Q); _m3Q = setTimeout(m3Syn
 function open3D(){
   var box = document.getElementById('map3d');
   box.style.display = 'block';
-  box.innerHTML = '<div id="m3" style="position:absolute;inset:0"></div><div class="m3bar"><button type="button" id="m3-2d">⬅ 2D</button><button type="button" data-m3b="sat"' + (_m3Base === 'sat' ? ' class="on"' : '') + '>Satellite</button><button type="button" data-m3b="topo"' + (_m3Base === 'topo' ? ' class="on"' : '') + '>Topo</button></div>'
+  if (_base === 'street' && _m3Base === 'sat') _m3Base = 'street';     // open 3D in the look you had in 2D
+  box.innerHTML = '<div id="m3" style="position:absolute;inset:0"></div><div class="m3bar"><button type="button" id="m3-2d">⬅ 2D</button>'
+    + M3_BASES.map(function(b){ return '<button type="button" data-m3b="' + b[0] + '"' + (_m3Base === b[0] ? ' class="on"' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>'
     + '<div class="m3hint" id="m3hint">Loading 3D…</div>';
   document.getElementById('m3-2d').addEventListener('click', close3D);
-  box.querySelectorAll('[data-m3b]').forEach(function(b){ b.addEventListener('click', function(){
-    _m3Base = b.dataset.m3b; try { localStorage.setItem('aso_m3base', _m3Base); } catch (e) {}
-    box.querySelectorAll('[data-m3b]').forEach(function(x){ x.classList.toggle('on', x === b); });
-    if (M3) { M3.setLayoutProperty('base-sat', 'visibility', _m3Base === 'sat' ? 'visible' : 'none'); M3.setLayoutProperty('base-topo', 'visibility', _m3Base === 'topo' ? 'visible' : 'none'); }
-  }); });
+  box.querySelectorAll('[data-m3b]').forEach(function(b){ b.addEventListener('click', function(){ m3SetBase(b.dataset.m3b); }); });
   loadMapLibre().then(function(){
     if (document.getElementById('map3d').style.display === 'none') return;
     var c = map.getCenter();
@@ -1879,6 +1890,7 @@ function close3D(){
   map.invalidateSize(); render();
 }
 try { _m3Base = localStorage.getItem('aso_m3base') || 'sat'; } catch (e) {}
+if (!M3_LAYERS[_m3Base]) _m3Base = 'sat';
 
 map.on('layeradd layerremove', queue3D);
 // ---- Phone back button ----
