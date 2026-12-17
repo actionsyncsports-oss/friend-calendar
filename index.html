@@ -427,6 +427,10 @@
   #group-prompt .gp .x{margin-left:2px;border:none;background:none;color:var(--soft);font-size:18px;cursor:pointer;padding:4px 6px}
   .grplink{font-size:12px;word-break:break-all;color:var(--soft);background:var(--card);border:1.5px solid var(--rule);border-radius:10px;padding:8px 10px;margin:8px 0}
   .daynav{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .mapspot{font-size:13.5px;padding:8px 10px;border-radius:10px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--rule);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pa-list{display:flex;flex-direction:column;gap:6px}
+  .pa-day{display:flex;justify-content:space-between;align-items:center;gap:8px;border:none;border-radius:12px;padding:10px 12px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--rule);color:var(--ink);font:500 13.5px var(--sans);cursor:pointer;text-align:left}
+  .pa-day .w{display:flex;align-items:center;gap:6px;font-size:12.5px;white-space:nowrap}
   .daywho{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;margin-bottom:4px;scrollbar-width:none}
   .daywho::-webkit-scrollbar{display:none}
   .daywho button{flex:none;display:flex;align-items:center;gap:5px;border:none;border-radius:999px;padding:4px 10px 4px 4px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--rule);color:var(--soft);font:700 12.5px var(--sans);cursor:pointer}
@@ -2508,8 +2512,9 @@ document.getElementById('avail-next').addEventListener('click', renderAvailForm)
 
 /* ---------------- SET SOMETHING UP (propose a plan) ---------------- */
 var _planSource = null;   // a business event this plan form was opened from (for the business's "plans made" total)
-function renderPlanForm(date, start, end, whoIds, openIds, place){
-  openIds = openIds || [];
+function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
+  openIds = openIds || []; opts = opts || {};
+  var mapPlace = opts.mapPlace || null, draft = opts.draft || null;
   _planSource = null;
   var card = document.getElementById('sheet-card');
   var invitable = activeIds().filter(function(id){ return id !== viewerId; });
@@ -2528,12 +2533,15 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
     + '<div class="field"><label>Where (town)</label><input type="text" id="plan-where" maxlength="60" value="' + esc(place || tripAreaOn(viewerId, date) || areaOf(viewerId)) + '"/></div>'
     + '<div class="field"><label>Where exactly (optional)</label><input type="text" id="plan-spot" maxlength="80" placeholder="Restaurant, trailhead, someone’s place"/></div>'
     + '<div class="chips-row" id="plan-spots"></div>'
+    + '<div class="field" id="plan-mapspot">' + (mapPlace
+        ? '<div class="mapspot">📍 On the map: <b>' + esc(mapPlace.name) + '</b> <button type="button" class="btn small ghost" id="plan-mapx">Remove</button></div>'
+        : '<button type="button" class="btn small ghost" id="plan-mappick">📍 Pick a spot on the map</button>') + '</div>'
     + '<div class="field"><label>Notes (optional)</label><input type="text" id="plan-notes"/></div>'
     + '<div class="sec">Invite</div>'
     + (freeNow.length ? freeNow.map(function(id){ return invRow(id, true); }).join('') : '<div style="font-size:13px;color:var(--soft)">Nobody you’re counting lines up here, but you can still invite people.</div>')
     + notNow.map(function(id){ return invRow(id, false); }).join('')
-    + '<div class="field"><label>Who else can see this (not invited, just visible)</label>' + visPickerHtml('plan-vis', 'invited', { extra:[['invited', 'Just the people invited']] }) + '</div>'
-    + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 10px">Someone who can see it but isn’t invited can tap in to join — they’re not added until they do.</div>'
+    + '<div class="field"><label>Who else can see this (not invited, just visible)</label>' + visPickerHtml('plan-vis', 'invited', { extra:[['invited', 'Just the people invited']], after:[['public', 'Everyone — public, shown on the map']] }) + '</div>'
+    + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 10px">Someone who can see it but isn’t invited can tap in to join — they’re not added until they do. <b>Everyone</b> puts it on the Outdoors map for anyone signed in (needs a map spot).</div>'
     + '<div class="form-error" id="plan-error"></div>'
     + '<button class="btn" id="plan-save" style="width:100%">Send invites</button>'
     + '<button class="btn ghost" id="plan-back" style="width:100%;margin-top:6px">Back</button>';
@@ -2601,7 +2609,33 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
   followZone();
   document.getElementById('plan-item').addEventListener('change', showSpots);
   document.getElementById('plan-where').addEventListener('change', showSpots);
-  document.getElementById('plan-back').addEventListener('click', function(){ renderDaySheet(); });
+  document.getElementById('plan-back').addEventListener('click', function(){ openDate = date; renderDaySheet(); });
+  // A spot on the Outdoors map: pick one there (the form is kept and comes back), or drop the one picked.
+  if (mapPlace && !document.getElementById('plan-spot').value) document.getElementById('plan-spot').value = mapPlace.name;
+  var mpx = document.getElementById('plan-mapx');
+  if (mpx) mpx.addEventListener('click', function(){ var d = planDraftNow(); renderPlanForm(date, d.start, d.end, whoIds, openIds, d.where, { draft:d }); });
+  var mpp = document.getElementById('plan-mappick');
+  if (mpp) mpp.addEventListener('click', function(){
+    var d = planDraftNow(); d.whoIds = whoIds; d.openIds = openIds;
+    try { localStorage.setItem('fc_plan_draft', JSON.stringify(d)); } catch (e) {}
+    location.href = '/outdoors/?pick=plan';
+  });
+  function planDraftNow(){
+    return { date:date, start:Number(document.getElementById('plan-start').value), end:Number(document.getElementById('plan-end').value),
+      title:document.getElementById('plan-title').value, item:document.getElementById('plan-item').value, where:document.getElementById('plan-where').value,
+      spot:document.getElementById('plan-spot').value, notes:document.getElementById('plan-notes').value,
+      invited:Array.from(document.querySelectorAll('.plan-inv:checked')).map(function(cb){ return cb.value; }),
+      vis:document.querySelector('#plan-vis .vp-mode').value, whoIds:whoIds, openIds:openIds };
+  }
+  if (draft) {   // coming back from the map (or dropping the spot): put back what was typed
+    if (draft.item != null && Array.prototype.some.call(document.getElementById('plan-item').options, function(o){ return o.value === draft.item; })) document.getElementById('plan-item').value = draft.item;
+    if (draft.title) document.getElementById('plan-title').value = draft.title;
+    document.getElementById('plan-spot').value = mapPlace ? mapPlace.name : (draft.spot || '');
+    if (draft.notes) document.getElementById('plan-notes').value = draft.notes;
+    if (Array.isArray(draft.invited)) document.querySelectorAll('.plan-inv').forEach(function(cb){ cb.checked = draft.invited.indexOf(cb.value) !== -1; });
+    var vm = document.querySelector('#plan-vis .vp-mode');
+    if (draft.vis && draft.vis !== 'pick' && Array.prototype.some.call(vm.options, function(o){ return o.value === draft.vis; })) { vm.value = draft.vis; vm.dispatchEvent(new Event('change')); }
+  }
   document.getElementById('plan-save').addEventListener('click', function(){
     var title = document.getElementById('plan-title').value.trim();
     var s = Number(document.getElementById('plan-start').value), e = Number(document.getElementById('plan-end').value);
@@ -2609,14 +2643,17 @@ function renderPlanForm(date, start, end, whoIds, openIds, place){
     if (!title) { err.textContent = 'Give it a name.'; return; }
     if (e <= s) { err.textContent = 'The end has to be after the start.'; return; }
     var invited = Array.from(document.querySelectorAll('.plan-inv:checked')).map(function(cb){ return cb.value; });
-    if (!invited.length) { err.textContent = 'Invite at least one person.'; return; }
-    var rsvps = {}; rsvps[viewerId] = 'going';
-    invited.forEach(function(id){ rsvps[id] = 'invited'; });
     var visibleTo = readVis('plan-vis');
     if (Array.isArray(visibleTo) && !visibleTo.length) visibleTo = 'invited';
+    if (visibleTo === 'public' && !mapPlace) { err.textContent = 'Public plans go on the map — pick a spot on the map first, or choose friends.'; return; }
+    if (!invited.length && visibleTo !== 'public') { err.textContent = 'Invite at least one person.'; return; }
+    var rsvps = {}; rsvps[viewerId] = 'going';
+    invited.forEach(function(id){ rsvps[id] = 'invited'; });
     var plan = { id:newId('plan'), sourceEvent:_planSource, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
                  spot: document.getElementById('plan-spot').value.trim(), notes: document.getElementById('plan-notes').value.trim(), creatorId:viewerId, rsvps:rsvps, visibleTo:visibleTo,
-                 createdAt:nowIso(), rsvpUpdatedAt:{} };
+                 createdAt:nowIso(), rsvpUpdatedAt:{},
+                 placeId:mapPlace ? mapPlace.id : null, placeName:mapPlace ? mapPlace.name : '', lat:mapPlace ? mapPlace.lat : null, lng:mapPlace ? mapPlace.lng : null };
+    try { localStorage.removeItem('fc_plan_draft'); } catch (e2) {}
     PLANS.push(plan);
     // The creator is auto-"going" (rsvps set above) -- they're committed
     // to this slot now, so it stops showing as free for anything else.
@@ -2836,7 +2873,7 @@ function renderPlans(){
     html += '<div class="plan-card" data-plan="' + p.id + '"><div class="t">' + esc(p.title) + '</div>'
       + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(creator.name) + '</div>'
       + '<div class="m">' + who + '</div>'
-      + (p.notes ? '<div class="m">' + esc(p.notes) + '</div>' : '');
+      + (p.notes ? '<div class="m">' + esc(p.notes) + '</div>' : '') + planMapLine(p);
     if (p.creatorId !== viewerId) {
       html += '<div class="rsvp-row">' + ['going','maybe','no'].map(function(st){
         return '<button class="rsvp-btn' + (p.rsvps[viewerId] === st ? ' on' : '') + '" data-plan="' + p.id + '" data-rsvp="' + st + '">' + RSVP_LABEL[st] + '</button>';
@@ -2854,7 +2891,7 @@ function renderPlans(){
       var pw = zonedWhen(p.date, p.start, p.end, p.area, p.creatorId);
       html += '<div class="plan-card" data-plan="' + p.id + '"><div class="t">' + esc(p.title) + '</div>'
         + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + '. Set up by ' + esc(creator.name) + '</div>'
-        + '<div class="m">' + going.join(', ') + '</div>'
+        + '<div class="m">' + going.join(', ') + '</div>' + planMapLine(p)
         + '<div class="acts"><button class="btn small" data-plan-join="' + p.id + '">I’m in</button>'
         + '<button class="btn small ghost" data-plan-day="' + p.id + '">See the day</button></div></div>';
     });
@@ -2926,6 +2963,46 @@ function plansOnDay(date){
     .filter(function(x){ return x.w.date === date && (x.mine || canSeePlan(x.p, viewerId)); })
     .sort(function(a, b){ return (b.mine - a.mine) || (a.w.start - b.w.start); });
 }
+// A plan placed on the Outdoors map: where, who can see it there, and a link to it.
+function planMapLine(p){
+  if (!p.placeId) return '';
+  return '<div class="m">📍 <a href="/outdoors/?at=' + p.lat + ',' + p.lng + ',15&place=' + encodeURIComponent(p.placeId) + '" style="color:var(--accent);font-weight:700">' + esc(p.placeName || 'On the map') + '</a>'
+    + (p.visibleTo === 'public' ? ' <span style="color:var(--soft)">· public on the map</span>' : '') + '</div>';
+}
+// "Plan something here" from the map: pick a day (each shows who's free), then the usual plan form with the spot set.
+function openPlanAt(place){
+  var ids = activeIds(), card = document.getElementById('sheet-card'), rows = '';
+  for (var i = 0; i < 14; i++) {
+    var d = addDaysStr(TODAY, i), an = dayAnalysis(d, ids), free = freeList(ids, d).filter(function(id){ return id !== viewerId; });
+    rows += '<button class="pa-day" data-pa="' + d + '"><span class="d"><b>' + (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : longDate(d).split(',')[0]) + '</b> ' + esc(longDate(d).replace(/^[^,]*,\s*/, '')) + '</span>'
+      + '<span class="w">' + (free.length ? avatarStack(free) + ' ' + free.length + ' free' + (an.best.size >= 2 ? ' · best ' + shortRange(an.best.start, an.best.end) : '') : '<span style="color:var(--soft)">nobody free yet</span>') + '</span></button>';
+  }
+  card.innerHTML = '<h4>Plan something here</h4>'
+    + '<div class="mapspot" style="margin-bottom:10px">📍 <b>' + esc(place.name) + '</b></div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:8px">Pick a day. Friends who are free show on each one — the friend chips at the top choose who counts.</div>'
+    + dayWhoHtml() + '<div class="pa-list">' + rows + '</div>'
+    + '<button class="btn ghost" id="pa-x" style="width:100%;margin-top:8px">Cancel</button>';
+  openSheet();
+  var dw = document.getElementById('day-who');
+  if (dw) dw.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.dwAll) { activeGroupId = null; selectedIds = PEOPLE.map(function(p){ return p.id; }); }
+    else if (b.dataset.dwGroup) { var g = GROUPS.filter(function(x){ return x.id === b.dataset.dwGroup; })[0]; if (!g) return; activeGroupId = g.id; selectedIds = g.memberIds.slice(); }
+    else if (b.dataset.dwPerson) { var k = selectedIds.indexOf(b.dataset.dwPerson); if (k === -1) selectedIds.push(b.dataset.dwPerson); else selectedIds.splice(k, 1); }
+    renderAll(); openPlanAt(place);
+  });
+  document.getElementById('pa-x').addEventListener('click', closeSheet);
+  card.querySelectorAll('[data-pa]').forEach(function(b){ b.addEventListener('click', function(){
+    var d = b.dataset.pa, an = dayAnalysis(d, ids); openDate = d;
+    if (an.best.size >= 2) return renderPlanForm(d, an.best.start, an.best.end, an.best.who, an.best.openWho, an.best.area, { mapPlace:place });
+    renderPlanForm(d, 18, 21, ids.filter(function(id){ return id !== viewerId && windowsFor(id, d).length; }), [], '', { mapPlace:place });
+  }); });
+}
+function placeFromQuery(q){
+  var id = q && q.get('pid'), lat = q && parseFloat(q.get('lat')), lng = q && parseFloat(q.get('lng'));
+  if (!id || !/^[a-z]{1,3}\d{1,14}$/.test(id) || !isFinite(lat) || !isFinite(lng)) return null;
+  return { id:id, name:String(q.get('pn') || 'Map spot').slice(0, 80), lat:Math.round(lat * 1e5) / 1e5, lng:Math.round(lng * 1e5) / 1e5 };
+}
 function dayPlansHtml(date){
   var list = plansOnDay(date);
   if (!list.length) return '';
@@ -2938,7 +3015,7 @@ function dayPlansHtml(date){
     var onlyMe = Object.keys(p.rsvps).filter(function(id){ return id !== viewerId && p.rsvps[id] !== 'no'; }).length === 0;
     return '<div class="plan-card"><div class="t">' + esc(p.title) + '</div>'
       + '<div class="m">' + x.w.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(mineMade ? 'you' : memberInfo(p.creatorId).name) + '</div>'
-      + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>'
+      + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>' + planMapLine(p)
       + (x.mine && !mineMade ? '<div class="rsvp-row">' + ['going','maybe','no'].map(function(k){
           return '<button class="rsvp-btn' + (st === k ? ' on' : '') + '" data-dp-rsvp="' + k + '" data-dp="' + p.id + '">' + RSVP_LABEL[k] + '</button>'; }).join('') + '</div>' : '')
       + '<div class="acts">' + (x.mine ? '<button class="btn small ghost" data-dp-chat="' + p.id + '">Open chat</button>' : '<button class="btn small" data-dp-join="' + p.id + '">I’m in</button>')
@@ -3699,7 +3776,8 @@ function visPickerHtml(id, cur, opts){
   var h = '<div class="vp" id="' + id + '"><select class="vp-mode" aria-label="Who can see this">'
     + extra.map(function(o){ return '<option value="' + o[0] + '"' + (mode === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('')
     + '<option value="all"' + (mode === 'all' ? ' selected' : '') + '>All my friends</option>'
-    + '<option value="pick"' + (mode === 'pick' ? ' selected' : '') + '>Specific groups or people…</option></select>'
+    + '<option value="pick"' + (mode === 'pick' ? ' selected' : '') + '>Specific groups or people…</option>'
+    + (opts.after || []).map(function(o){ return '<option value="' + o[0] + '"' + (mode === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'
     + '<div class="vp-box" style="display:' + (mode === 'pick' ? 'block' : 'none') + '">';
   if (GROUPS.length) {
     h += '<div class="vp-h">Groups <i>tick as many as you like</i></div><div class="vp-chips">' + GROUPS.map(function(g){
@@ -5096,9 +5174,18 @@ function openNotifySettings(){
 document.getElementById('notify-btn').addEventListener('click', openNotifySettings);
 
 // Tapping a notification lands on what it was about: ?open=thread:<id> | plan:<id> | group:<id>
-function openTarget(target){
+function openTarget(target, q){
   if (target === 'reminders') { renderNotifs(); openSheet(); return; }
   if (target === 'profile') { renderProfile(); openSheet(); return; }   // e.g. from the Outdoors map's account sheet
+  if (target === 'planat') { var pl0 = placeFromQuery(q); if (pl0) openPlanAt(pl0); return; }
+  if (target === 'planresume') {   // back from picking a spot on the map
+    var d0 = null; try { d0 = JSON.parse(localStorage.getItem('fc_plan_draft') || 'null'); } catch (e) {}
+    var pl1 = placeFromQuery(q);
+    if (!d0) { if (pl1) openPlanAt(pl1); return; }
+    openDate = d0.date; renderPlanForm(d0.date, d0.start, d0.end, d0.whoIds || [], d0.openIds || [], d0.where, { mapPlace:pl1, draft:d0 }); openSheet();
+    if (!pl1) showToast('No spot picked — your plan is as you left it.');
+    return;
+  }
   if (target === 'pets') { profileTop = 'pets'; renderProfile(); openSheet(); return; }      // from the map's "I did this today" pop-up
   if (target === 'business') { loadMyBusiness().then(function(){ renderBadges(); openBizAccount(); }); return; }
   var m = /^(thread|plan|group):(.+)$/.exec(String(target || '')); if (!m) return;
@@ -5117,7 +5204,7 @@ function handleOpenFromUrl(){
     var q = new URLSearchParams(location.search), t = q.get('open');
     if (!t) return;
     history.replaceState(history.state, '', location.pathname);
-    openTarget(t);
+    openTarget(t, q);
   } catch (e) {}
 }
 if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
@@ -8929,7 +9016,8 @@ function planFromRow(row, rsvpRowsByUser){
   return { id:row.id, date:row.date, start:row.start_hour, end:row.end_hour, title:row.title || '',
     item:row.item || null, area:row.area || '', spot:row.spot || '', notes:row.notes || '',
     creatorId:row.creator_id, rsvps:rsvps, rsvpUpdatedAt:rsvpUpdatedAt,
-    visibleTo: row.visible_to == null ? 'invited' : row.visible_to, createdAt:row.created_at };
+    visibleTo: row.visible_to == null ? 'invited' : row.visible_to, createdAt:row.created_at,
+    placeId:row.place_id || null, placeName:row.place_name || '', lat:row.lat == null ? null : row.lat, lng:row.lng == null ? null : row.lng };
 }
 // Only the creator's own row is written here (RLS: plan_rsvps writes
 // are self-only, same as thread_state) -- everyone else shows as
@@ -8949,11 +9037,20 @@ function syncPlanCreate(plan){
   if (!sb) return Promise.resolve();
   plan._syncing = true;
   var invitedIds = Object.keys(plan.rsvps).filter(function(id){ return id !== plan.creatorId; });
-  return sb.from('friend_calendar_plans').insert(Object.assign({
+  var row = Object.assign({
     id:plan.id, creator_id:plan.creatorId, date:plan.date, start_hour:plan.start, end_hour:plan.end,
     title:plan.title || null, item:plan.item || null, area:plan.area || '', spot:plan.spot || '',
     notes:plan.notes || '', invited_ids:invitedIds, visible_to: plan.visibleTo == null ? 'invited' : plan.visibleTo
-  }, plan.sourceEvent ? { source_event:plan.sourceEvent } : {})).then(function(r){
+  }, plan.sourceEvent ? { source_event:plan.sourceEvent } : {});
+  var withPlace = plan.placeId ? Object.assign({ place_id:plan.placeId, place_name:plan.placeName || '', lat:plan.lat, lng:plan.lng }, row) : row;
+  return sb.from('friend_calendar_plans').insert(withPlace).then(function(r){
+    // Database not updated yet for map spots (section 86): save the plan without its pin rather than lose it.
+    if (r.error && plan.placeId && /place_id|place_name|column/.test(r.error.message || '')) {
+      showToast('Saved, but the map spot needs a quick database update first (section 86).');
+      return sb.from('friend_calendar_plans').insert(row);
+    }
+    return r;
+  }).then(function(r){
     if (r.error) throw new Error(r.error.message);
     return sb.from('friend_calendar_plan_rsvps').upsert({
       plan_id:plan.id, user_id:plan.creatorId, status: plan.rsvps[plan.creatorId] || 'going'

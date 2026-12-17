@@ -87,6 +87,8 @@ button{font-family:inherit}
 .legend .lg-h{font-weight:700;color:var(--text,#e5e7eb);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
 .legend .lg-x{margin-left:auto;padding-left:8px;transition:transform .15s}
 .legend.min .lg-b{display:none}
+.pickbar{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2500;background:#a855f7;color:#fff;border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.45)}
+.pickbar button{margin-left:6px;border:none;border-radius:999px;padding:5px 12px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;cursor:pointer}
 .legend.min .lg-x{transform:rotate(-90deg)}
 .legend i{display:inline-block;width:16px;height:4px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .rsbox{margin-top:10px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.07);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45}
@@ -158,7 +160,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
-      <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div></div></div>
+      <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#cbd5e1;height:3px"></i>Paved path</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div><div><i style="background:repeating-linear-gradient(90deg,#38bdf8 0 8px,transparent 8px 11px)"></i>Canoe / kayak route</div><div><i style="background:#2dd4bf"></i>Whitewater run</div></div></div>
     </div>
     <div class="feed-wrap">
       <div class="feed-tabs" id="tabs"></div>
@@ -171,7 +173,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V03z · outdoors</div>
+<div class="stamp">V04b · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -206,7 +208,10 @@ var CATS = {
   climb:     { label:'Climbing',      plural:'Climbing',      color:'#a78bfa', g:'🧗' },
   bike:      { label:'Bike park',     plural:'Bike parks',    color:'#ef4444', g:'🚵' },
   beach:     { label:'Beach',         plural:'Beaches',       color:'#eab308', g:'🏖' },
-  launch:    { label:'Boat launch',   plural:'Boat launches', color:'#0ea5e9', g:'🛶' },
+  launch:    { label:'Boat launch',   plural:'Boat launches', color:'#0ea5e9', g:'⚓' },
+  paddle:    { label:'Paddling',      plural:'Canoe & kayak', color:'#0284c7', g:'🛶' },
+  whitewater:{ label:'Whitewater',    plural:'Whitewater',    color:'#14b8a6', g:'🌊' },
+  surf:      { label:'Surf spot',     plural:'Surfing',       color:'#fb7185', g:'🏄' },
   view:      { label:'Viewpoint',     plural:'Viewpoints',    color:'#14b8a6', g:'👁' },
   picnic:    { label:'Picnic site',   plural:'Picnic',        color:'#84cc16', g:'🧺' },
   wc:        { label:'Washroom',      plural:'Washrooms',     color:'#64748b', g:'🚻' },
@@ -217,7 +222,19 @@ var CATS = {
 };
 // Big places: pinned at any zoom, and the only ones listed when zoomed out over a whole region.
 // The rest (trails, runs, lifts, washrooms, water, viewpoints, picnic spots) get pins once you zoom in.
-var MAJOR = { ski:1, hotspring:1, cabin:1, camp:1, trailhead:1, dog:1, climb:1, beach:1, park:1, discgolf:1, bike:1 };
+var MAJOR = { ski:1, hotspring:1, cabin:1, camp:1, trailhead:1, dog:1, climb:1, beach:1, park:1, discgolf:1, bike:1, paddle:1, whitewater:1, surf:1 };
+// Paddling / whitewater / surf (p.k = what kind; p.x = a beach or launch that's also a surf spot or put-in).
+var WKIND = { route:'Canoe / kayak route', portage:'Portage', putin:'Put-in', takeout:'Take-out', putout:'Put-in / take-out', rental:'Canoe & kayak rental',
+  club:'Paddling club', run:'Whitewater run', rapid:'Rapid', play:'Whitewater play spot', outfitter:'Rafting & whitewater outfitter', surf:'Surf spot', kite:'Kitesurf spot', windsurf:'Windsurf spot' };
+var WLINE = /^(trail|run|lift|paddle|whitewater)$/;
+// Official paddling routes added by the build (paddle_gov.py), with the licence statement each requires.
+var GOVSRC = {
+  bckayak: 'Route from Coastal BC Marine and Freshwater Kayaking Routes. Contains information licensed under the Open Government Licence – British Columbia.',
+  otn: 'Route from the Ontario Trail Network. Contains information licensed under the Open Government Licence – Ontario.'
+};   // places that can be drawn as a line
+function isW(p, c){ return p.cat === c || p.x === c; }
+function wwGrade(p){ var t = p.t, g = t['whitewater:section_grade'] || t['whitewater:rapid_grade'] || t['whitewater:maximum_grade']; if (!g) return '';
+  return 'Class ' + String(g).replace(/\d/g, function(d){ return ['0', 'I', 'II', 'III', 'IV', 'V', 'VI'][+d] || d; }); }
 var PIN_ZOOM = 14;
 function isHike(p){ return (p.cat === 'trail' && (p.f || 'h').indexOf('h') !== -1) || p.cat === 'trailhead' || (p.cat === 'run' && (p.f || '').indexOf('h') !== -1); }
 function isBike(p){ return ((p.cat === 'trail' || p.cat === 'run') && (p.f || '').indexOf('b') !== -1) || p.cat === 'bike'; }
@@ -242,7 +259,7 @@ var SKI = {
 };
 function isSki(p){ var k = skiKind(p); return !!k && k !== 'shoe'; }
 var USE_G = { Snowmobile:['🛷', '#60a5fa'], Motorized:['🏍️', '#a78bfa'], 'Horse / hiking':['🐎', '#b45309'] };
-function glyphOf(p){ var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].g; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
+function glyphOf(p){ if (p.cat === 'surf' && p.k === 'kite') return '🪁'; var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].g; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
 function colorOf(p){ var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].color; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][1] : p.cat === 'trail' && p.f === 'b' ? '#ef4444' : CATS[p.cat].color; }
 function trailUse(p){ return p.t.rs_use || (p.f === 'b' ? 'Bike' : p.f === 'bh' ? 'Hike & bike' : 'Hike'); }
 
@@ -265,6 +282,9 @@ var FILTERS = [
   ['cabin',     'Cabins & huts',     function(p){ return p.cat === 'cabin'; }],
   ['climb',     'Climbing',          function(p){ return p.cat === 'climb'; }],
   ['lake',      'Beaches & launches',function(p){ return p.cat === 'beach' || p.cat === 'launch'; }],
+  ['paddle',    'Canoe & kayak',     function(p){ return isW(p, 'paddle') || p.cat === 'launch' || (p.cat === 'whitewater' && /^put/.test(p.k || '')) || (p.cat === 'whitewater' && p.k === 'takeout'); }],
+  ['whitewater','Whitewater & rafting',function(p){ return isW(p, 'whitewater'); }],
+  ['surf',      'Surfing',           function(p){ return isW(p, 'surf'); }],
   ['view',      'Viewpoints',        function(p){ return p.cat === 'view'; }],
   ['picnic',    'Picnic',            function(p){ return p.cat === 'picnic'; }],
   ['park',      'Parks',             function(p){ return p.cat === 'park'; }],
@@ -291,6 +311,7 @@ function rating(p){
   var t = p.t;
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) return IMBA[t['mtb:scale:imba']][0];
   if (t['piste:difficulty'] && PISTE[t['piste:difficulty']]) return PISTE[t['piste:difficulty']][0];
+  if (wwGrade(p)) return wwGrade(p);
   if (t.sac_scale && SAC[t.sac_scale]) return SAC[t.sac_scale].split(' ')[0];
   if (t['mtb:scale'] != null && t['mtb:scale'] !== '') return 'S' + String(t['mtb:scale']).replace(/[^0-6+-]/g, '');
   return '';
@@ -306,7 +327,7 @@ var BASES = {
   topo:      { label:'Topo',      layer:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom:17, attribution:'© OpenTopoMap (CC-BY-SA)' }) },
   street:    { label:'Street',    layer:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'' }) }
 };
-map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Rec Sites &amp; Trails BC, BC Parks (OGL-BC)');
+map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Rec Sites &amp; Trails BC, BC Parks, BC kayaking routes (OGL-BC), Ontario Trail Network (OGL-Ontario)');
 var _base = null;
 function setBase(k){
   if (_base) map.removeLayer(BASES[_base].layer);
@@ -477,7 +498,9 @@ function render(){
       if (p.cat === 'lift' && LIFT[p.t.aerialway]) sub = LIFT[p.t.aerialway];
       if ((p.cat === 'run' || p.cat === 'ski') && skiKind(p)) sub = p.cat === 'ski' ? SKI[skiKind(p)].area : SKI[skiKind(p)].label;
       if (p.cat === 'dog' && p.t.dogkind) sub = DOGKIND[p.t.dogkind];
-      if (p.len && /^(trail|run|lift)$/.test(p.cat)) sub += ' · ' + lenKm(p.len);
+      if (WKIND[p.k] && /^(paddle|whitewater|surf)$/.test(p.cat)) sub = p.t.route_type || WKIND[p.k];
+      if (p.x && WKIND[p.k]) sub += ' · ' + WKIND[p.k];
+      if (p.len && WLINE.test(p.cat)) sub += ' · ' + lenKm(p.len);
       if (p.t.rs_closed) tags.push('<span class="tg hz">Closure</span>');
       if (/TEMPORARILY CLOSED/i.test(p.t.dg_note || '')) tags.push('<span class="tg hz">Dog area closed</span>');
       var au = activeUpd(p, ['closed', 'fire', 'hazard']);
@@ -499,10 +522,10 @@ function render(){
   // zoomed in (or when you've picked a filter for them). Pins that would sit on top of each other are
   // skipped -- the feed still lists them -- and the rarer, more useful kinds win the spot.
   var keep = {}, grid = {}, close = map.getZoom() >= PIN_ZOOM || FSEL.length > 0;
-  var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic','parking'];
+  var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','surf','whitewater','paddle','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic','parking'];
   // Once trail lines are drawn (zoomed in), the lines stand in for trail / run / lift pins.
   var linesOn = map.getZoom() >= LINES_ZOOM && !w;
-  var placed = list.filter(function(x){ return (MAJOR[x.p.cat] || close) && !(linesOn && /^(trail|run|lift)$/.test(x.p.cat) && x.p.id !== SEL && SHAPES[tileOf(x.p)] && typeof SHAPES[tileOf(x.p)] === 'object' && SHAPES[tileOf(x.p)][x.p.id]); }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
+  var placed = list.filter(function(x){ return (MAJOR[x.p.cat] || close) && !(linesOn && WLINE.test(x.p.cat) && x.p.id !== SEL && SHAPES[tileOf(x.p)] && typeof SHAPES[tileOf(x.p)] === 'object' && SHAPES[tileOf(x.p)][x.p.id]); }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
     if (x.p.id === SEL) return true;
     var pt = map.latLngToContainerPoint(x.at || [x.p.lat, x.p.lng]), gx = Math.floor(pt.x / 30), gy = Math.floor(pt.y / 30), k = gx + ',' + gy;
     if (grid[k]) return false; grid[k] = 1; return true;
@@ -598,9 +621,19 @@ function openPlace(id, fromMap){
     : p.cat === 'run' ? (skiKind(p) ? SKI[skiKind(p)].label : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
     : p.cat === 'ski' ? SKI[skiKind(p) || 'alpine'].area
     : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park')
-    : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind] : c.label;
+    : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind]
+    : t.route_type ? t.route_type
+    : /^(paddle|whitewater|surf)$/.test(p.cat) && WKIND[p.k] ? WKIND[p.k]
+    : p.x && WKIND[p.k] ? c.label + ' · ' + WKIND[p.k] : c.label;
   add('Distance', km(d) + ' from the circle’s centre');
-  if (p.len && /^(trail|run|lift)$/.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
+  if (p.len && WLINE.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
+  if (wwGrade(p)) add('Grade', esc(wwGrade(p)));
+  if (t.uses) add('Allowed', esc(t.uses));
+  if (t.note) add('Note', esc(t.note));
+  if (t['whitewater:rapid_name'] && t['whitewater:rapid_name'] !== p.name) add('Rapid', esc(t['whitewater:rapid_name']));
+  var boats = ['canoe', 'kayak', 'sup', 'raft'].filter(function(b){ return t['boat:' + b] === 'yes'; });
+  if (boats.length) add('Rents', esc(boats.map(function(b){ return { canoe:'Canoes', kayak:'Kayaks', sup:'Paddleboards', raft:'Rafts' }[b]; }).join(', ')));
+  if (t['surf:break']) add('Break', esc(t['surf:break'].replace(/_/g, ' ')));
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) add('Bike rating', esc(IMBA[t['mtb:scale:imba']][0] + ' — ' + IMBA[t['mtb:scale:imba']][1]));
   if (t['mtb:scale'] != null && t['mtb:scale'] !== '') add('MTB scale', 'S' + esc(t['mtb:scale']));
   if (t['piste:difficulty']) add('Run rating', esc(PISTE[t['piste:difficulty']] ? PISTE[t['piste:difficulty']][0] + ' — ' + PISTE[t['piste:difficulty']][1] : t['piste:difficulty']));
@@ -674,7 +707,8 @@ function openPlace(id, fromMap){
       + '<div style="margin-top:4px;color:var(--soft);font-size:11px">Contains information licensed under the Open Government Licence – British Columbia.</div></div>';
   }
   var orcs = (p.dr && /^bcp\d+$/.test(p.dr)) ? p.dr.slice(3) : null;
-  var html = '<div class="cat" style="color:' + colorOf(p) + '">' + glyphOf(p) + ' ' + esc(sub) + '</div>'
+  var html = (PICK ? '<button class="btn pri" id="pl-pick" style="width:100%;margin-bottom:10px">📍 Use this spot for my plan</button>' : '')
+    + '<div class="cat" style="color:' + colorOf(p) + '">' + glyphOf(p) + ' ' + esc(sub) + '</div>'
     + '<h3>' + esc(p.name || c.label) + '</h3>'
     + (t.rs_closed ? '<div class="closed"><b>⛔ Closure notice</b><div style="margin-top:4px">' + esc(t.rs_closed) + '</div><div style="margin-top:4px;font-size:11.5px;opacity:.8">From Recreation Sites and Trails BC — it may have reopened; check their page.</div></div>' : '')
     + updBannerHtml(p)
@@ -685,20 +719,26 @@ function openPlace(id, fromMap){
     + '<div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '">Directions</a>'
     + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
-    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
     + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
+    + (plansAt(p).length ? '<div class="fsec">📅 Plans here</div><div id="pl-plans">' + plansAt(p).map(planRowHtml).join('') + '</div>' : '')
+    + (PICK ? '' : '<a class="btn" id="pl-plan" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + calUrl('/?open=planat&' + placeQs(p)) + '">📅 Plan something here</a>')
     + (CHECKIN_CATS.test(p.cat) ? '<button class="btn" id="pl-did" style="width:100%;margin-top:8px">' + ({ pts:'✅ Added to your Activity · +10 trace', already:'✅ Already in your Activity for today', ok:'✅ In your Activity for today' }[DID[p.id + '|' + todayStr()]] || '✅ I did this today') + '</button>'
         + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px;text-align:center">Adds it to your Activity and Trace (+10). GPS recording is coming.</div>' : '')
-    + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
+    + (/^(paddle|whitewater|surf|launch)$/.test(p.cat) || p.x ? '<div class="note">🌊 Water levels, tides and swell change daily. Check river flow or the surf forecast, wear a PFD, and scout rapids you don’t know.</div>' : '')
+    + (GOVSRC[p.type] ? '<div class="note">' + GOVSRC[p.type] + '</div>' : '')
+    + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : GOVSRC[p.type] ? 'government open data' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('pl-x').addEventListener('click', function(){ closeSheet(); if (!FOCUS) deselect(); });
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
+  var pk = document.getElementById('pl-pick'); if (pk) pk.addEventListener('click', function(){ usePickedSpot(p); });
+  var pls = document.getElementById('pl-plans'); if (pls) pls.addEventListener('click', function(e){ var r = e.target.closest('[data-plan]'); if (r) openPlan(r.dataset.plan); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
   var did = document.getElementById('pl-did'); if (did) did.addEventListener('click', function(){ if (!DID[p.id + '|' + todayStr()]) checkIn(p); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
@@ -796,6 +836,8 @@ var RATE_COL = { White:'#f8fafc', Green:'#22c55e', Blue:'#3b82f6', Black:'#11182
 function lineStyle(p){
   var t = p.t, r = '';
   if (p.cat === 'lift') return { color:'#a78bfa', dash:'8 6' };
+  if (p.cat === 'paddle') return p.k === 'portage' ? { color:'#0284c7', dash:'2 5' } : { color:'#38bdf8', dash:'10 5' };
+  if (p.cat === 'whitewater') return { color:'#2dd4bf', dash:'10 3' };
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) r = IMBA[t['mtb:scale:imba']][0];
   else if (t['piste:difficulty'] && PISTE[t['piste:difficulty']]) r = PISTE[t['piste:difficulty']][0];
   if (RATE_COL[r]) return { color:RATE_COL[r], dash:r === 'Double black' ? '6 5' : null };
@@ -818,7 +860,7 @@ function drawLines(){
   var b = map.getBounds().pad(0.15), want = {}, need = {};
   Object.keys(PLACES).forEach(function(id){
     var p = PLACES[id];
-    if (p.cat !== 'trail' && p.cat !== 'run' && p.cat !== 'lift') return;
+    if (!WLINE.test(p.cat)) return;
     if (FSEL.length && !passes(p, FSEL)) return;
     var hit = b.contains([p.lat, p.lng]);
     if (!hit && p.pts) for (var i = 0; i < p.pts.length && !hit; i += 2) hit = b.contains([p.pts[i], p.pts[i + 1]]);
@@ -869,11 +911,11 @@ function drawMinor(b){
     var g = L.layerGroup();
     MINOR[k].forEach(function(m){
       if (!minorPasses(m[0])) return;
-      var trk = m[1] === 't', r = !trk && m[1] && IMBA[m[1]] ? IMBA[m[1]][0] : '';
-      var col = RATE_COL[r] || (m[0] === 'b' ? '#ef4444' : m[0] === 'bh' ? '#f97316' : '#eab308');
-      g.addLayer(L.polyline(m[2], { renderer:_rend, color:'#000', opacity:.3, weight:5, interactive:false }));
-      var ln = L.polyline(m[2], { renderer:_rend, color:col, weight:2.6, opacity:.9, dashArray:r === 'Double black' || trk ? '6 5' : null });
-      ln.bindPopup(trk ? '<b>Unnamed track (double-track)</b><br>Joins the trails here · check signs for access<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>' : '<b>Unnamed trail</b><br>' + (m[0] === 'h' ? 'Walking' : m[0] === 'b' ? 'Biking' : 'Walking & biking') + (r ? ' · ' + r : '') + '<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>');
+      var trk = m[1] === 't', pav = m[1] === 'p', r = !trk && !pav && m[1] && IMBA[m[1]] ? IMBA[m[1]][0] : '';
+      var col = pav ? '#cbd5e1' : RATE_COL[r] || (m[0] === 'b' ? '#ef4444' : m[0] === 'bh' ? '#f97316' : '#eab308');
+      g.addLayer(L.polyline(m[2], { renderer:_rend, color:'#000', opacity:pav ? .25 : .3, weight:pav ? 4 : 5, interactive:false }));
+      var ln = L.polyline(m[2], { renderer:_rend, color:col, weight:pav ? 2 : 2.6, opacity:.9, dashArray:r === 'Double black' || trk ? '6 5' : null });
+      ln.bindPopup(pav ? '<b>Paved path</b><br>' + (m[0] === 'h' ? 'Walking' : m[0] === 'b' ? 'Bikes' : 'Walking and bikes') + ' · park path or greenway<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>' : trk ? '<b>Unnamed track (double-track)</b><br>Joins the trails here · check signs for access<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>' : '<b>Unnamed trail</b><br>' + (m[0] === 'h' ? 'Walking' : m[0] === 'b' ? 'Biking' : 'Walking & biking') + (r ? ' · ' + r : '') + '<br><span style="color:#94a3b8">From OpenStreetMap — no name on record</span>');
       g.addLayer(ln);
     });
     _minorDrawn[k] = g.addTo(_lineLayer);
@@ -882,7 +924,7 @@ function drawMinor(b){
 
 // ---- Field logs (same table as the ActionSync map: a log posted here shows there too) ----
 var ME = null, LOGS = {}, _logQ = null, _logBox = null, _logLayer = L.layerGroup().addTo(map), _logMarkers = {};
-var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['swimming','Swimming'],['other','Other']];
+var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['surfing','Surfing'],['swimming','Swimming'],['other','Other']];
 var FL_CONDS = {
   hiking:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Snow covered','Icy','Well-flagged','Overgrown'],
   running:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Icy','Overgrown'],
@@ -894,7 +936,8 @@ var FL_CONDS = {
   ski_touring:['Powder','Good skinning','Skin track in','Wind affected','Crust','Icy','Wet heavy','Spring corn'],
   backcountry_skiing:['Powder','Wind slab','Wind affected','Crust','Facets','Cornices','Wet slides','Spring corn'],
   climbing:['Dry','Seeping','Wet','Polished','Sharp','Loose','Newly cleaned','Lichen'],
-  paddling:['Glassy','Choppy','Swiftwater','High and pushy','Low and technical','Wind'],
+  paddling:['Glassy','Choppy','Swiftwater','High and pushy','Low and technical','Wind','Wood / strainers','Portage clear'],
+  surfing:['Clean','Choppy','Blown out','Flat','Small','Head high','Overhead','Crowded','Offshore wind','Onshore wind'],
   swimming:['Warm','Cold','Clear','Murky','Calm','Choppy'],
   other:['Good','Fair','Poor','Excellent','Dangerous']
 };
@@ -991,7 +1034,7 @@ function bindHelpful(l){ var b = document.getElementById('lg-help'); if (b) b.ad
 // "I did this today" (until GPS recording): adds the trail to your Activity and gives +10 trace, once per trail a day.
 // Distance only counts for trails up to 30 km -- on a long route you rarely did all of it.
 // The database does both (as_checkin, section 83) so the points can't be faked from the phone.
-var CHECKIN_CATS = /^(trail|run|ski|bike|climb|discgolf|dog|park|beach|hotspring|launch)$/, DID = {};
+var CHECKIN_CATS = /^(trail|run|ski|bike|climb|discgolf|dog|park|beach|hotspring|launch|paddle|whitewater|surf)$/, DID = {};
 function todayStr(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
 // What you might have done at a place. A hike & bike trail could be either, so we ask instead of guessing.
 function checkinOptions(p){
@@ -1003,7 +1046,9 @@ function checkinOptions(p){
   if (p.cat === 'climb') return [['climbing', '🧗 Climbing'], ['bouldering', '🧗 Bouldering']];
   if (p.cat === 'discgolf') return [['disc_golf', '🥏 Disc golf']];
   if (p.cat === 'hotspring') return [['soaking', '♨️ Soak'], ['hiking', '🥾 Hiking']];
-  if (p.cat === 'launch') return [['paddling', '🛶 Paddling'], ['swimming', '🏊 Swimming']];
+  if (isW(p, 'surf')) return [['surfing', '🏄 Surfing'], ['kitesurfing', '🪁 Kitesurfing'], ['windsurfing', '🏄 Windsurfing'], ['sup', '🏄 Paddleboarding'], ['swimming', '🏊 Swimming']];
+  if (isW(p, 'whitewater')) return [['rafting', '🛟 Rafting'], ['whitewater_kayaking', '🛶 Whitewater kayaking'], ['canoeing', '🛶 Canoeing'], ['sup', '🏄 Paddleboarding']];
+  if (isW(p, 'paddle') || p.cat === 'launch') return [['canoeing', '🛶 Canoeing'], ['kayaking', '🛶 Kayaking'], ['sup', '🏄 Paddleboarding'], ['swimming', '🏊 Swimming']];
   if (p.cat === 'beach') return [['swimming', '🏊 Swimming'], ['paddling', '🛶 Paddling'], ['walking', '🚶 Walking'], ['dog_walking', '🐕 Dog walk']];
   return [['hiking', '🥾 Hiking'], ['mtb', '🚵 Biking'], ['trail_running', '🏃 Running'], ['dog_walking', '🐕 Dog walk'], ['snowshoeing', '❄️ Snowshoeing']];
 }
@@ -1085,6 +1130,7 @@ function openLog(id){
     + (l.mine ? '<button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
     + (!l.mine && ME ? '<div style="margin-top:8px">' + helpfulBtnHtml(l) + '<div id="lg-help-err" style="font-size:12px;color:#fca5a5;margin-top:4px"></div></div>'
        : l.mine && HELP[l.id] && HELP[l.id].n ? '<div style="font-size:13px;margin-top:8px">👍 ' + HELP[l.id].n + (HELP[l.id].n === 1 ? ' person' : ' people') + ' found this helpful — +' + HELP[l.id].n * 10 + ' trace for you</div>' : '')
+    + (IS_ADMIN && !l.mine ? '<div id="lg-admin" style="margin-top:12px;border:1px solid #f59e0b;border-radius:12px;padding:10px;font-size:13px;line-height:1.5"><b>🛡 Admin</b><div style="color:var(--soft)">Looking up who posted this…</div></div>' : '')
     + '<div class="note">Field logs are posted by people using ActionSync. Conditions change fast — use your own judgement.</div>'
     + '<button class="btn" id="lg-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
@@ -1093,11 +1139,40 @@ function openLog(id){
   document.getElementById('lg-x').addEventListener('click', closeSheet);
   bindHelpful(l);
   var op = document.getElementById('lg-place'); if (op) op.addEventListener('click', function(){ openPlace(p.id, false); });
+  if (document.getElementById('lg-admin')) adminLogBox(l);
   var del = document.getElementById('lg-del'); if (del) del.addEventListener('click', function(){
     if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
     sbc().from('field_logs').delete().eq('id', l.id).then(function(r){
       if (r.error) { del.textContent = 'Couldn’t delete'; return; }
       delete LOGS[l.id]; closeSheet(); render();
+    });
+  });
+}
+// Admins see the account behind a report (fc_admin_log_poster, section 85) and can hide or delete it
+// (as_moderate, which records every action in admin_actions).
+function adminLogBox(l){
+  var box = document.getElementById('lg-admin');
+  sbc().rpc('fc_admin_log_poster', { p_log:l.id }).then(function(r){
+    if (!document.getElementById('lg-admin')) return;
+    if (r.error) { box.innerHTML = '<b>🛡 Admin</b><div style="color:#fca5a5">' + (/fc_admin_log_poster/.test(r.error.message || '') ? 'Needs a quick database update first (section 85).' : esc(r.error.message)) + '</div>'; return; }
+    var u = r.data || {};
+    box.innerHTML = '<b>🛡 Admin · posted by</b>'
+      + '<div style="margin-top:4px"><b>' + esc(u.name || [u.first_name, u.last_name].filter(Boolean).join(' ') || 'No name set') + '</b>' + (u.username ? ' · @' + esc(u.username) : '') + '</div>'
+      + '<div style="color:var(--soft);font-size:12px">Account ' + esc(u.user_id || '?') + (u.joined ? ' · joined ' + esc(new Date(u.joined).toLocaleDateString('en', { month:'short', day:'numeric', year:'numeric' })) : '') + '</div>'
+      + '<div style="margin-top:4px">' + (u.reports != null ? u.reports + ' report' + (u.reports === 1 ? '' : 's') + ' in total, ' + u.reports_30d + ' in the last 30 days' : '') + (u.removed_updates ? ' · ' + u.removed_updates + ' spot update(s) taken down' : '') + '</div>'
+      + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="lg-ahide">Hide report</button><button class="btn" id="lg-adel" style="color:#fca5a5">Delete report</button></div>'
+      + '<div id="lg-amsg" style="font-size:12px;margin-top:6px;color:var(--soft)">Hide makes it private to the poster. Both are logged.</div>';
+    [['lg-ahide', 'unpublish', 'Tap again to hide'], ['lg-adel', 'delete', 'Tap again to delete']].forEach(function(a){
+      var b = document.getElementById(a[0]);
+      b.addEventListener('click', function(){
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = a[2]; return; }
+        b.disabled = true;
+        sbc().rpc('as_moderate', { p_type:'field_log', p_id:l.id, p_action:a[1], p_reason:'Outdoors map' }).then(function(x){
+          var ok = !x.error && x.data && x.data.ok;
+          if (!ok) { b.disabled = false; document.getElementById('lg-amsg').textContent = 'Couldn’t do that: ' + ((x.error && x.error.message) || (x.data && x.data.error) || 'unknown error'); return; }
+          delete LOGS[l.id]; closeSheet(); render();
+        });
+      });
     });
   });
 }
@@ -1107,7 +1182,8 @@ function defaultSport(p){
   if (sk) return { alpine:'skiing', xc:'xc_skiing', tour:'ski_touring', bc:'backcountry_skiing', shoe:'snowshoeing' }[sk];
   if (p.cat === 'climb') return 'climbing';
   if (p.cat === 'bike' || (p.cat === 'trail' && (p.f === 'b' || ((p.f || '').indexOf('b') !== -1 && (p.t['mtb:scale:imba'] || p.t['mtb:scale']))))) return 'mtb';
-  if (p.cat === 'launch' || p.cat === 'beach') return 'paddling';
+  if (isW(p, 'surf')) return 'surfing';
+  if (p.cat === 'launch' || p.cat === 'beach' || p.cat === 'paddle' || p.cat === 'whitewater') return 'paddling';
   if (p.cat === 'hotspring') return 'swimming';
   return 'hiking';
 }
@@ -1283,10 +1359,12 @@ function meButton(){
     : MEPROF && MEPROF.photo_url ? '<img src="' + esc(safeUrl(MEPROF.photo_url)) + '" alt="" style="width:30px;height:30px;border-radius:50%;object-fit:cover"/>'
     : '<b style="font-size:14px;color:var(--cyan)">' + esc((nm || 'Me').charAt(0).toUpperCase()) + '</b>';
 }
+var IS_ADMIN = false;
 function setMe(u){
-  ME = u || null; MEPROF = null; meButton(); if (ME) loadMeProf();
+  ME = u || null; MEPROF = null; IS_ADMIN = false; meButton(); if (ME) loadMeProf();
+  if (ME && sbc()) sbc().rpc('as_is_admin').then(function(r){ IS_ADMIN = !r.error && r.data === true; }, function(){});
   _updBox = null; loadUpdates();
-  if (ME) { _logBox = null; loadLogs(); } else { LOGS = {}; render(); }
+  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); } else { LOGS = {}; PLANS = {}; drawPlanMarkers(); render(); }
 }
 function openSignIn(after){
   var sh = document.getElementById('sheet');
@@ -1331,6 +1409,112 @@ document.getElementById('me').addEventListener('click', openAccount);
 document.getElementById('sheet').addEventListener('click', function(e){ var a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignIn(); } });
 if (window.AS && AS.auth) { AS.auth.ready().then(function(r){ setMe(r && r.user); }); AS.auth.onChange(function(u){ if (!!u !== !!ME) setMe(u); }); }
 
+// ---- Plans on the map (Friend Calendar plans placed at a spot; fc_map_plans, section 86) ----
+// You see your own, ones you're invited to or joined, your friends' (when shared with you) and public ones.
+// "Plan something here" and "Pick a spot on the map" both hand over to Friend Calendar's own plan form.
+var PLANS = {}, _planBox = null, _planLayer = L.layerGroup().addTo(map), _planMarkers = {};
+var PICK = new URLSearchParams(location.search).get('pick') === 'plan';
+function calUrl(path){ return CAL + path; }
+function placeQs(p){ return 'pid=' + encodeURIComponent(p.id) + '&pn=' + encodeURIComponent((p.name || CATS[p.cat].label).slice(0, 80)) + '&lat=' + p.lat + '&lng=' + p.lng; }
+function hr(h){ h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? 'am' : 'pm'); }
+function planWhen(x){
+  var d = new Date(x.date + 'T12:00:00'), t = todayStr(), tm = new Date(Date.now() + 86400000);
+  var tms = tm.getFullYear() + '-' + String(tm.getMonth() + 1).padStart(2, '0') + '-' + String(tm.getDate()).padStart(2, '0');
+  return (x.date === t ? 'Today' : x.date === tms ? 'Tomorrow' : d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' })) + ' · ' + hr(x.start_hour) + '–' + hr(x.end_hour);
+}
+function loadPlans(){
+  var sb = sbc(); if (!ME || !sb || wide()) return;
+  var b = map.getBounds().pad(0.5), box = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+  if (_planBox && box[0] >= _planBox[0] && box[1] >= _planBox[1] && box[2] <= _planBox[2] && box[3] <= _planBox[3]) return;
+  var big = map.getBounds().pad(1.5);
+  sb.rpc('fc_map_plans', { s:big.getSouth(), w:big.getWest(), n:big.getNorth(), e:big.getEast() }).then(function(r){
+    if (r.error) return;   // database not updated yet (section 86): no plan pins
+    _planBox = [big.getSouth(), big.getWest(), big.getNorth(), big.getEast()];
+    PLANS = {}; (r.data || []).forEach(function(x){ PLANS[x.id] = x; }); drawPlanMarkers();
+  });
+}
+function drawPlanMarkers(){
+  var keep = {};
+  Object.keys(PLANS).forEach(function(id){
+    var x = PLANS[id]; keep[id] = 1;
+    if (_planMarkers[id]) return;
+    var m = L.marker([x.lat, x.lng], { icon:L.divIcon({ className:'', html:'<div class="pin" style="background:#a855f7;width:28px;height:28px;font-size:14px">📅</div>', iconSize:[28, 28], iconAnchor:[14, 26] }), keyboard:false, zIndexOffset:800, title:x.title || 'Plan' });
+    m.on('click', function(){ openPlan(id); });
+    _planMarkers[id] = m.addTo(_planLayer);
+  });
+  Object.keys(_planMarkers).forEach(function(id){ if (!keep[id]) { _planLayer.removeLayer(_planMarkers[id]); delete _planMarkers[id]; } });
+}
+function plansAt(p){ return Object.keys(PLANS).map(function(k){ return PLANS[k]; }).filter(function(x){ return x.place_id === p.id; }); }
+function planRowHtml(x){
+  return '<div class="logrow" data-plan="' + esc(x.id) + '"><b style="font-size:13.5px">📅 ' + esc(x.title || 'Plan') + '</b><div class="who">' + esc(planWhen(x)) + ' · ' + esc(x.mine ? 'you' : x.who) + ' · ' + x.going + ' going' + (x.is_public ? ' · public' : '') + '</div></div>';
+}
+function openPlan(id){
+  var x = PLANS[id]; if (!x) return;
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  var p = x.place_id && PLACES[x.place_id], inIt = x.mine || x.my_rsvp === 'going';
+  sh.innerHTML = '<div class="cat" style="color:#a855f7">📅 Plan · ' + esc(x.is_public ? 'public' : 'friends') + '</div><h3>' + esc(x.title || 'Plan') + '</h3>'
+    + '<div style="font-size:14px;margin-top:6px">' + esc(planWhen(x)) + '</div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-top:4px">At ' + esc(x.place_name || x.spot || 'this spot') + (x.area ? ', ' + esc(x.area) : '') + ' · set up by ' + esc(x.mine ? 'you' : x.who) + '</div>'
+    + (x.notes ? '<div style="font-size:13.5px;margin-top:8px;white-space:pre-line">' + esc(x.notes) + '</div>' : '')
+    + '<div style="font-size:13.5px;margin-top:8px"><b>' + x.going + '</b> going' + (x.my_rsvp === 'going' && !x.mine ? ' — including you' : '') + '</div>'
+    + '<div id="pn-err" style="color:#fca5a5;font-size:13px;margin-top:6px"></div>'
+    + '<div class="acts">' + (inIt ? '' : '<button class="btn pri" id="pn-in">🙋 I’m in</button>')
+    + (inIt || x.friend ? '<a class="btn' + (inIt ? ' pri' : '') + '" href="' + calUrl('/?open=plan:' + encodeURIComponent(x.id)) + '">Open in Friend Calendar</a>' : '')
+    + (p ? '<button class="btn" id="pn-place">' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
+    + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + x.lat + ',' + x.lng + '">Directions</a></div>'
+    + (x.is_public && !x.friend && !x.mine ? '<div class="note">Public plan from someone you’re not friends with yet. Meet in a public place and use your judgement.</div>' : '')
+    + '<button class="btn" id="pn-x" style="width:100%;margin-top:12px">Close</button>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  map.panTo([x.lat, x.lng]);
+  document.getElementById('pn-x').addEventListener('click', closeSheet);
+  var pp = document.getElementById('pn-place'); if (pp) pp.addEventListener('click', function(){ openPlace(p.id, false); });
+  var pi = document.getElementById('pn-in'); if (pi) pi.addEventListener('click', function(){
+    if (!ME) { openSignIn(function(){ openPlan(id); }); return; }
+    pi.disabled = true; pi.textContent = 'Adding you…';
+    sbc().from('friend_calendar_plan_rsvps').upsert({ plan_id:x.id, user_id:ME.id, status:'going', updated_at:new Date().toISOString() }, { onConflict:'plan_id,user_id' }).then(function(r){
+      if (r.error) { pi.disabled = false; pi.textContent = '🙋 I’m in'; document.getElementById('pn-err').textContent = 'Couldn’t add you: ' + r.error.message; return; }
+      x.my_rsvp = 'going'; x.going += 1; openPlan(id);
+    });
+  });
+}
+// Pick mode: Friend Calendar's plan form sent you here to choose a spot.
+if (PICK) {
+  var _pb = document.createElement('div');
+  _pb.className = 'pickbar';
+  _pb.innerHTML = '📍 <b>Pick a spot for your plan</b> — tap a place, then “Use this spot”. <button type="button" id="pick-x">Cancel</button>';
+  document.body.appendChild(_pb);
+  document.getElementById('pick-x').addEventListener('click', function(){ location.href = calUrl('/?open=planresume'); });
+}
+function usePickedSpot(p){ location.href = calUrl('/?open=planresume&' + placeQs(p)); }
+// ---- Phone back button ----
+// Back always comes back to the plain map: it closes the details sheet, the Filters panel, search results, or
+// "Only showing" in that order. On the plain map, the first back says "Press back again to exit" and a second
+// back within 2 seconds leaves. One spare history entry ("guard") catches each back press.
+var _exitArmed = null;
+function backToast(msg){
+  var t = document.getElementById('backtoast');
+  if (!t) { t = document.createElement('div'); t.id = 'backtoast'; t.style.cssText = 'position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:3000;background:rgba(15,23,42,.92);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.4);pointer-events:none;transition:opacity .2s'; document.body.appendChild(t); }
+  t.textContent = msg; t.style.opacity = '1';
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = '0'; }, 1900);
+}
+function armBack(){ try { history.pushState({ asoGuard:1 }, ''); } catch (e) {} }
+function backStep(){
+  var sh = document.getElementById('sheet');
+  if (sh.classList.contains('on')) { sh.onclick = sh.onchange = null; closeSheet(); if (!FOCUS) deselect(); return true; }
+  if (document.getElementById('fpan').classList.contains('on')) { closeFPanel(); return true; }
+  var sr = document.getElementById('sres');
+  if (sr && sr.style.display === 'block') { sr.style.display = 'none'; document.getElementById('q').blur(); return true; }
+  if (FOCUS || SEL) { deselect(); return true; }
+  return false;
+}
+window.addEventListener('popstate', function(){
+  if (_exitArmed) return;                      // second back within 2 s: let it leave
+  if (backStep()) { armBack(); return; }
+  // Plain map: don't put the guard back yet, so the next back exits.
+  backToast('Press back again to exit');
+  _exitArmed = setTimeout(function(){ _exitArmed = null; armBack(); }, 2000);
+});
+if (!history.state || !history.state.asoGuard) { try { history.replaceState({ asoBase:1 }, ''); } catch (e) {} armBack(); }
 // ---- Search (towns, parks) and location ----
 var _sq = null;
 document.getElementById('q').addEventListener('input', function(){
@@ -1361,7 +1545,7 @@ document.getElementById('locate').addEventListener('click', function(){ locate(f
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
-map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); }, 350); });
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); loadPlans(); }, 350); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
   // A link like /outdoors/?at=49.1,-123.2&place=<id> (from the admin app) opens that spot.

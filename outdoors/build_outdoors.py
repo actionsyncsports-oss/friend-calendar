@@ -261,6 +261,7 @@ def osm_stage(SRC):
         pickle.dump((places, shapes, parkgeo, minors), open(STAGE, 'wb'))
     return places, shapes, parkgeo, minors
 
+from collections import Counter
 # Each province file is read on its own (memory), then merged. Extracts overlap a little at the borders:
 # a place already taken from an earlier file is skipped.
 places, shapes, parkgeo, minors = [], {}, {}, []
@@ -277,10 +278,45 @@ for _f in PBFS:
         if k in _mseen: continue
         _mseen.add(k); minors.append(m)
     del _pl, _sh, _pg, _mi
+    # Extra unnamed paths (paths.py side file): footpaths with no surface listed, paved park paths ('p'), short tracks ('t').
+    _pf = side(_f, 'paths.json')
+    if os.path.exists(_pf):
+        _np = 0
+        for fl, kind, pts in json.load(open(_pf)):
+            pts = [tuple(q) for q in pts]
+            k = (pts[0], pts[-1])
+            if k in _mseen or (pts[-1], pts[0]) in _mseen: continue
+            _mseen.add(k); minors.append((fl, kind, pts)); _np += 1
+        print('extra paths', base(_f), _np, flush=True)
     print('merged', base(_f), len(places), round(time.time() - t0), 's', flush=True)
 del _seen, _mseen
+# ---- Paddling, whitewater, surf (water.py side files: <name>.water.json) ----
+# A beach or boat launch that's also a surf spot / put-in keeps its own category and gets x = the water one.
+_byid = {p['id']: p for p in places}; _nw = Counter()
+for _f in PBFS:
+    _wf = side(_f, 'water.json')
+    if not os.path.exists(_wf): continue
+    _w = json.load(open(_wf, encoding='utf-8'))
+    for p in _w['places']:
+        q = _byid.get(p['id'])
+        if q:
+            if q['cat'] in ('beach', 'launch', 'park', 'camp') and not q.get('x'): q['x'] = p['cat']; q['k'] = p['k']; _nw['x:' + p['cat']] += 1
+            continue
+        p['pv'] = base(_f); p['dog'] = None; places.append(p); _byid[p['id']] = p; _nw[p['cat']] += 1
+        if p['id'] in _w['shapes']: shapes[p['id']] = _w['shapes'][p['id']]
+    del _w
+# Official paddling routes (paddle_gov.py -> paddle_gov.json next to the first .pbf): BC kayaking routes, Ontario Trail Network.
+_gf = os.path.join(WORK, 'paddle_gov.json')
+if os.path.exists(_gf):
+    _g = json.load(open(_gf, encoding='utf-8'))
+    for p in _g['places']:
+        if p['id'] in _byid: continue
+        p['pv'] = 'gov'; p['dog'] = None; places.append(p); _byid[p['id']] = p; _nw['gov:' + p['type']] += 1
+        shapes[p['id']] = _g['shapes'][p['id']]
+    del _g
+del _byid
+print('water places', dict(_nw), flush=True)
 
-from collections import Counter
 # ---- Skiing kinds ----
 # Skiing is an umbrella: alpine (resort runs and lifts), cross-country (nordic), ski touring (skin tracks /
 # touring routes) and backcountry (ungroomed, off-piste descents). Snowshoeing is its own thing. A trail
@@ -878,6 +914,8 @@ for k, v in tiles.items():
         if not p.get('f'): p.pop('f', None)
         if not p.get('sk'): p.pop('sk', None)
         if not p.get('dg'): p.pop('dg', None)
+        if not p.get('x'): p.pop('x', None)
+        if not p.get('k'): p.pop('k', None)
         p.pop('pv', None)
         if not p.get('pts') or len(p['pts']) <= 2: p.pop('pts', None)
     json.dump(v, open('%s/p/%s.json' % (OUT, k), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
@@ -891,8 +929,8 @@ os.makedirs(OUT + '/m', exist_ok=True)
 for k, v in mtiles.items():
     json.dump(v, open('%s/m/%s.json' % (OUT, k), 'w', encoding='utf-8'), separators=(',', ':'))
 print('unnamed trail tiles', len(mtiles), sum(len(v) for v in mtiles.values()), flush=True)
-MAJOR = ('ski', 'hotspring', 'cabin', 'camp', 'trailhead', 'dog', 'climb', 'beach', 'park', 'discgolf', 'bike')
-MK = ('name', 'fee', 'website', 'contact:website', 'ele', 'operator', 'tourism', 'leisure', 'boundary', 'natural', 'sport', 'climbing', 'indoor', 'building', 'reservation', 'toilets', 'drinking_water', 'route')
+MAJOR = ('ski', 'hotspring', 'cabin', 'camp', 'trailhead', 'dog', 'climb', 'beach', 'park', 'discgolf', 'bike', 'paddle', 'whitewater', 'surf')
+MK = ('name', 'fee', 'website', 'contact:website', 'ele', 'operator', 'tourism', 'leisure', 'boundary', 'natural', 'sport', 'climbing', 'indoor', 'building', 'reservation', 'toilets', 'drinking_water', 'route', 'whitewater:section_grade', 'whitewater:rapid_grade', 'whitewater:maximum_grade', 'surf:break', 'route_type')
 major = [dict({k: v for k, v in p.items() if k != 'pts'}, t={k: p['t'][k] for k in MK if k in p['t']}) for p in places if p['cat'] in MAJOR and (p.get('name') or p['cat'] in ('hotspring', 'cabin', 'ski'))]
 # Zoomed-out places come in 5-degree blocks (all of Canada in one file would be too much for a phone).
 MTILE = 5; mblocks = {}
