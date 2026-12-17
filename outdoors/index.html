@@ -87,6 +87,14 @@ button{font-family:inherit}
 .legend .lg-h{font-weight:700;color:var(--text,#e5e7eb);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
 .legend .lg-x{margin-left:auto;padding-left:8px;transition:transform .15s}
 .legend.min .lg-b{display:none}
+#map3d{position:absolute;inset:0;z-index:1200;background:#0b1220}
+#map3d .m3bar{position:absolute;left:10px;top:10px;z-index:5;display:flex;gap:6px}
+#map3d .m3bar button{background:rgba(10,13,20,.88);border:1px solid var(--border);color:var(--soft);border-radius:999px;padding:7px 12px;font:700 13px inherit;cursor:pointer}
+#map3d .m3bar button.on{color:var(--cyan);border-color:var(--cyan)}
+#map3d .m3bar #m3-2d{color:#fde68a;border-color:rgba(234,179,8,.6)}
+#map3d .m3hint{position:absolute;left:50%;transform:translateX(-50%);top:54px;z-index:5;background:rgba(10,13,20,.88);color:#e2e8f0;border-radius:999px;padding:6px 12px;font-size:12px;transition:opacity .6s;pointer-events:none;white-space:nowrap}
+#map3d .maplibregl-ctrl-attrib{font-size:10px}
+.basebar button.b3d{color:#fde68a;border-color:rgba(234,179,8,.55)}
 .modebtn{position:absolute;left:10px;top:10px;z-index:1000;border:none;border-radius:999px;padding:8px 14px;font:700 14px var(--sans,system-ui);background:rgba(15,23,42,.88);color:#fde68a;box-shadow:0 0 0 1.5px rgba(234,179,8,.6),0 4px 14px rgba(0,0,0,.4);cursor:pointer}
 .modebtn.on{background:#eab308;color:#0f172a}
 .pin{position:relative}
@@ -168,6 +176,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
+      <div id="map3d" style="display:none"></div>
       <button class="modebtn" id="modebtn" type="button" title="Switch between the outdoors map and local businesses">🏪 Local</button>
       <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#cbd5e1;height:3px"></i>Paved path</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div><div><i style="background:repeating-linear-gradient(90deg,#38bdf8 0 8px,transparent 8px 11px)"></i>Canoe / kayak route</div><div><i style="background:#2dd4bf"></i>Whitewater run</div></div></div>
     </div>
@@ -182,7 +191,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04c · outdoors</div>
+<div class="stamp">V04d · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -342,9 +351,10 @@ function setBase(k){
   if (_base) map.removeLayer(BASES[_base].layer);
   _base = k; BASES[k].layer.addTo(map);
   try { localStorage.setItem('aso_base', k); } catch (e) {}
-  document.getElementById('basebar').innerHTML = Object.keys(BASES).map(function(b){ return '<button data-base="' + b + '" class="' + (b === k ? 'on' : '') + '">' + BASES[b].label + '</button>'; }).join('');
+  document.getElementById('basebar').innerHTML = Object.keys(BASES).map(function(b){ return '<button data-base="' + b + '" class="' + (b === k ? 'on' : '') + '">' + BASES[b].label + '</button>'; }).join('')
+    + '<button data-3d="1" class="b3d" title="See it in 3D">⛰ 3D</button>';
 }
-document.getElementById('basebar').addEventListener('click', function(e){ var b = e.target.closest('[data-base]'); if (b) setBase(b.dataset.base); });
+document.getElementById('basebar').addEventListener('click', function(e){ if (e.target.closest('[data-3d]')) { open3D(); return; } var b = e.target.closest('[data-base]'); if (b) setBase(b.dataset.base); });
 setBase((function(){ try { return localStorage.getItem('aso_base'); } catch (e) { return null; } })() || 'satellite');
 
 var _circle = null, CIRCLE = { lat:0, lng:0, r:0 };
@@ -1700,6 +1710,117 @@ function bizAtHtml(p){
   return (evs.length ? '<div class="fsec">🎟 Events here</div><div class="bz-at">' + evs.map(evRowHtml).join('') + '</div>' : '')
     + (bys.length ? '<div class="fsec">🎯 Bounties here</div><div class="bz-at">' + bys.map(bountyRowHtml).join('') + '</div>' : '');
 }
+// ---- 3D view: the same spot on real terrain (MapLibre GL), tilt and turn with two fingers ----
+// Loaded only when someone taps 3D. Elevation: Terrain Tiles (Mapzen / AWS Open Data; in Canada mostly NRCan's CDEM).
+// The 2D map keeps running underneath, moved along with the 3D one, so it keeps loading places and trails for the
+// area; whatever it has drawn (trail lines, paths and pins) is copied onto the 3D map, and tapping a pin there
+// opens the same details as in 2D.
+var M3 = null, _m3Q = null, _m3Markers = [], _m3Lines = [], _m3Base = 'sat', _m3Loading = null;
+var M3_ATTR = 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, AWS Open Data; NRCan CDEM, USGS, SRTM)';
+function loadMapLibre(){
+  if (window.maplibregl) return Promise.resolve();
+  if (_m3Loading) return _m3Loading;
+  _m3Loading = new Promise(function(ok, bad){
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'; document.head.appendChild(css);
+    var s = document.createElement('script'); s.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+    s.onload = function(){ ok(); }; s.onerror = function(){ _m3Loading = null; bad(); };
+    document.head.appendChild(s);
+  });
+  return _m3Loading;
+}
+function m3Style(){
+  return { version:8,
+    sources:{
+      sat:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Imagery © Esri' },
+      topo:{ type:'raster', tiles:['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:17, attribution:'© OpenTopoMap (CC-BY-SA)' },
+      dem:{ type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:15, attribution:M3_ATTR },
+      lines:{ type:'geojson', data:{ type:'FeatureCollection', features:[] } }
+    },
+    layers:[
+      { id:'base-sat', type:'raster', source:'sat', layout:{ visibility:_m3Base === 'sat' ? 'visible' : 'none' } },
+      { id:'base-topo', type:'raster', source:'topo', layout:{ visibility:_m3Base === 'topo' ? 'visible' : 'none' } },
+      { id:'ln-halo', type:'line', source:'lines', layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':'#000', 'line-opacity':.35, 'line-width':['+', ['get', 'w'], 2.5] } },
+      { id:'ln-solid', type:'line', source:'lines', filter:['!', ['get', 'd']], layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95 } },
+      { id:'ln-dash', type:'line', source:'lines', filter:['get', 'd'], layout:{ 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95, 'line-dasharray':[2, 1.6] } }
+    ],
+    terrain:{ source:'dem', exaggeration:1.4 },
+    sky:{ 'sky-color':'#7dd3fc', 'horizon-color':'#e0f2fe', 'fog-color':'#cbd5e1', 'sky-horizon-blend':0.6, 'horizon-fog-blend':0.6, 'fog-ground-blend':0.4 }
+  };
+}
+// Everything the 2D map has drawn, copied across: lines from the trail layer, pins from the place, business,
+// plan and report layers.
+function m3Collect(){
+  var feats = [], pins = [];
+  _m3Lines = [];
+  function walk(l){
+    if (l instanceof L.LayerGroup) { l.eachLayer(walk); return; }
+    if (l instanceof L.Polyline) {
+      var o = l.options; if (o.color === '#000') return;   // halos: the 3D layer draws its own
+      var ll = l.getLatLngs(), parts = ll.length && Array.isArray(ll[0]) ? ll : [ll];
+      var i = _m3Lines.push(l) - 1;
+      parts.forEach(function(pt){ if (pt.length > 1) feats.push({ type:'Feature', properties:{ c:o.color, w:Math.max(2, o.weight || 3), d:!!o.dashArray, i:i }, geometry:{ type:'LineString', coordinates:pt.map(function(p){ return [p.lng, p.lat]; }) } }); });
+      return;
+    }
+    if (l instanceof L.Marker && l.options.icon && l.options.icon.options && l.options.icon.options.html) pins.push(l);
+  }
+  [_lineLayer, _layer, _bizLayer, _planLayer, _logLayer].forEach(function(g){ if (g && map.hasLayer(g)) walk(g); });
+  return { lines:{ type:'FeatureCollection', features:feats }, pins:pins };
+}
+function m3Sync(){
+  if (!M3 || !M3.isStyleLoaded()) return;
+  var c = m3Collect();
+  M3.getSource('lines').setData(c.lines);
+  _m3Markers.forEach(function(m){ m.remove(); }); _m3Markers = [];
+  c.pins.slice(0, 300).forEach(function(lm){
+    var io = lm.options.icon.options, el = document.createElement('div'), sz = io.iconSize || [30, 30];
+    el.innerHTML = io.html; el.style.width = sz[0] + 'px'; el.style.height = sz[1] + 'px'; el.style.cursor = 'pointer';
+    el.addEventListener('click', function(e){ e.stopPropagation(); lm.fire('click'); });
+    var ll = lm.getLatLng();
+    _m3Markers.push(new maplibregl.Marker({ element:el, anchor:'center' }).setLngLat([ll.lng, ll.lat]).addTo(M3));
+  });
+}
+function queue3D(){ if (!M3) return; clearTimeout(_m3Q); _m3Q = setTimeout(m3Sync, 250); }
+function open3D(){
+  var box = document.getElementById('map3d');
+  box.style.display = 'block';
+  box.innerHTML = '<div id="m3" style="position:absolute;inset:0"></div><div class="m3bar"><button type="button" id="m3-2d">⬅ 2D</button><button type="button" data-m3b="sat"' + (_m3Base === 'sat' ? ' class="on"' : '') + '>Satellite</button><button type="button" data-m3b="topo"' + (_m3Base === 'topo' ? ' class="on"' : '') + '>Topo</button></div>'
+    + '<div class="m3hint" id="m3hint">Loading 3D…</div>';
+  document.getElementById('m3-2d').addEventListener('click', close3D);
+  box.querySelectorAll('[data-m3b]').forEach(function(b){ b.addEventListener('click', function(){
+    _m3Base = b.dataset.m3b; try { localStorage.setItem('aso_m3base', _m3Base); } catch (e) {}
+    box.querySelectorAll('[data-m3b]').forEach(function(x){ x.classList.toggle('on', x === b); });
+    if (M3) { M3.setLayoutProperty('base-sat', 'visibility', _m3Base === 'sat' ? 'visible' : 'none'); M3.setLayoutProperty('base-topo', 'visibility', _m3Base === 'topo' ? 'visible' : 'none'); }
+  }); });
+  loadMapLibre().then(function(){
+    if (document.getElementById('map3d').style.display === 'none') return;
+    var c = map.getCenter();
+    M3 = new maplibregl.Map({ container:'m3', style:m3Style(), center:[c.lng, c.lat], zoom:Math.max(map.getZoom() - 1, 3), pitch:62, bearing:-15, maxPitch:80, attributionControl:{ compact:true } });
+    M3.addControl(new maplibregl.NavigationControl({ visualizePitch:true }), 'bottom-right');
+    M3.on('load', function(){ m3Sync(); var h = document.getElementById('m3hint'); if (h) { h.textContent = 'Two fingers: tilt and turn · drag to move'; setTimeout(function(){ if (h) h.style.opacity = 0; }, 4000); }
+      setTimeout(function(){ var at = document.querySelector('#m3 .maplibregl-ctrl-attrib'); if (at) at.classList.remove('maplibregl-compact-show'); }, 3000); });
+    // Keep the 2D map (hidden underneath) on the same spot, so it loads the places and trails here.
+    M3.on('moveend', function(){ var cc = M3.getCenter(); map.setView([cc.lat, cc.lng], Math.round(M3.getZoom() + 1), { animate:false }); queue3D(); });
+    M3.on('click', 'ln-solid', m3LineClick); M3.on('click', 'ln-dash', m3LineClick);
+    ['ln-solid', 'ln-dash'].forEach(function(id){ M3.on('mouseenter', id, function(){ M3.getCanvas().style.cursor = 'pointer'; }); M3.on('mouseleave', id, function(){ M3.getCanvas().style.cursor = ''; }); });
+  }, function(){ var h = document.getElementById('m3hint'); if (h) h.textContent = 'Couldn’t load the 3D map. Check your connection.'; });
+  try { localStorage.setItem('aso_3d', '1'); } catch (e) {}
+}
+function m3LineClick(e){
+  var f = e.features && e.features[0], l = f && _m3Lines[f.properties.i]; if (!l) return;
+  var pop = l.getPopup && l.getPopup();
+  if (pop) { new maplibregl.Popup({ closeButton:true, maxWidth:'260px' }).setLngLat(e.lngLat).setHTML(String(pop.getContent())).addTo(M3); return; }
+  l.fire('click', { latlng:L.latLng(e.lngLat.lat, e.lngLat.lng) });
+}
+function close3D(){
+  if (M3) { var c = M3.getCenter(); map.setView([c.lat, c.lng], Math.round(M3.getZoom() + 1), { animate:false }); M3.remove(); M3 = null; }
+  _m3Markers = []; _m3Lines = [];
+  var box = document.getElementById('map3d'); box.style.display = 'none'; box.innerHTML = '';
+  try { localStorage.removeItem('aso_3d'); } catch (e) {}
+  map.invalidateSize(); render();
+}
+try { _m3Base = localStorage.getItem('aso_m3base') || 'sat'; } catch (e) {}
+
+map.on('layeradd layerremove', queue3D);
 // ---- Phone back button ----
 // Back always comes back to the plain map: it closes the details sheet, the Filters panel, search results, or
 // "Only showing" in that order. On the plain map, the first back says "Press back again to exit" and a second
@@ -1716,6 +1837,7 @@ function backStep(){
   var sh = document.getElementById('sheet');
   if (sh.classList.contains('on')) { sh.onclick = sh.onchange = null; closeSheet(); if (!FOCUS) deselect(); return true; }
   if (document.getElementById('fpan').classList.contains('on')) { closeFPanel(); return true; }
+  if (document.getElementById('map3d').style.display === 'block') { close3D(); return true; }
   var sr = document.getElementById('sres');
   if (sr && sr.style.display === 'block') { sr.style.display = 'none'; document.getElementById('q').blur(); return true; }
   if (FOCUS || SEL) { deselect(); return true; }
