@@ -193,7 +193,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04i · outdoors</div>
+<div class="stamp">V04j · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -305,6 +305,9 @@ var FILTERS = [
   ['paddle',    'Canoe & kayak',     function(p){ return isW(p, 'paddle') || p.cat === 'launch' || (p.cat === 'whitewater' && /^put/.test(p.k || '')) || (p.cat === 'whitewater' && p.k === 'takeout'); }],
   ['whitewater','Whitewater & rafting',function(p){ return isW(p, 'whitewater'); }],
   ['surf',      'Surfing',           function(p){ return isW(p, 'surf'); }],
+  ['horse',     '🐎 Horseback riding', function(p){ var t = p.t || {}; return t.rs_use === 'Horse / hiking' || t.highway === 'bridleway' || t.route === 'horse' || /^(yes|designated|permissive)$/.test(t.horse || ''); }],
+  ['snowmobile','🛷 Snowmobiling',     function(p){ var t = p.t || {}; return t.rs_use === 'Snowmobile' || t.route === 'snowmobile' || /^(yes|designated|permissive)$/.test(t.snowmobile || ''); }],
+  ['atv',       '🏍 Quad / ATV & dirt bike', function(p){ var t = p.t || {}; return t.rs_use === 'Motorized' || /^(yes|designated|permissive)$/.test(t.atv || '') || /^(yes|designated|permissive)$/.test(t.motorcycle || '') || /^(yes|designated)$/.test(t.ohv || ''); }],
   ['view',      'Viewpoints',        function(p){ return p.cat === 'view'; }],
   ['picnic',    'Picnic',            function(p){ return p.cat === 'picnic'; }],
   ['park',      'Parks',             function(p){ return p.cat === 'park'; }],
@@ -583,7 +586,9 @@ document.getElementById('tabs').addEventListener('click', function(e){
 var FGROUPS = [
   ['Activities', ['hike', 'bike', 'camp', 'climb', 'discgolf']],
   ['Snow', ['ski', 'ski_alpine', 'ski_xc', 'ski_tour', 'ski_bc', 'shoe']],
-  ['Water, views & parks', ['lake', 'hotspring', 'view', 'picnic', 'park']],
+  ['Water', ['paddle', 'whitewater', 'surf', 'lake']],
+  ['Riding & motorized', ['horse', 'snowmobile', 'atv']],
+  ['Views & parks', ['hotspring', 'view', 'picnic', 'park']],
   ['Dogs', ['dog']],
   ['Facilities', ['wc', 'water', 'parking', 'cabin']]
 ];
