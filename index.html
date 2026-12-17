@@ -4793,7 +4793,7 @@ function openBizHome(){
     var loc = me.bizLoc, runB = (bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; });
     function brow(y){ var on = y.active && y.ends >= TODAY; return '<div class="plan-card"><div class="t">🎯 ' + esc(y.title) + '</div><div class="m">🎁 ' + esc(y.reward) + ' · ' + esc(y.place_name || 'On the map') + '</div>'
       + '<div class="m">' + (on ? 'Running until ' + esc(longDate(y.ends)) : 'Ended') + ' · up to ' + y.max_claims + ' claims</div>'
-      + '<div class="acts"><button class="btn small" data-byc="' + esc(y.id) + '">See claims</button>' + (on ? '<button class="btn small danger" data-bye="' + esc(y.id) + '">End it</button>' : '') + '</div></div>'; }
+      + '<div class="acts"><button class="btn small" data-byc="' + esc(y.id) + '">See claims</button>' + (y.proof === 'qr' ? '<button class="btn small" data-byq="' + esc(y.id) + '">QR code</button>' : '') + (on ? '<button class="btn small danger" data-bye="' + esc(y.id) + '">End it</button>' : '') + '</div></div>'; }
     card.innerHTML = '<div class="bizhead">' + bizLogo({ name:me.name, photo:me.photo }) + '<div><div class="nm">' + esc(me.name) + ' <span style="color:var(--good)">✓ Verified</span></div><div class="sub">' + esc(me.area || '') + '</div></div></div>'
       + '<div class="stat4"><div><b>' + st.followers + '</b><span>followers</span></div><div><b>' + sum('opens') + '</b><span>QR scans and links opened</span></div><div><b>' + sum('plans') + '</b><span>plans made with friends</span></div><div><b>' + sum('going') + '</b><span>people going</span></div></div>'
       + '<div style="font-size:12px;color:var(--soft);margin:-4px 0 10px">Totals only. You never see who follows, who scanned or who’s going.</div>'
@@ -4817,6 +4817,7 @@ function openBizHome(){
     document.getElementById('bh-bounty').addEventListener('click', function(){ renderBountyForm(); });
     card.querySelectorAll('[data-brq]').forEach(function(b){ b.addEventListener('click', function(){ var e = evs.filter(function(x){ return x.id === b.dataset.brq; })[0]; openPoster(Object.assign({}, e, { reg:true }), { name:me.name, photo:me.photo, town:me.area }, openBizHome); }); });
     card.querySelectorAll('[data-bsu]').forEach(function(b){ b.addEventListener('click', function(){ renderSignups(rowById[b.dataset.bsu]); }); });
+    card.querySelectorAll('[data-byq]').forEach(function(b){ b.addEventListener('click', function(){ bountyPoster((bounties || []).filter(function(y){ return y.id === b.dataset.byq; })[0]); }); });
     card.querySelectorAll('[data-byc]').forEach(function(b){ b.addEventListener('click', function(){ renderBountyClaims((bounties || []).filter(function(y){ return y.id === b.dataset.byc; })[0]); }); });
     card.querySelectorAll('[data-bye]').forEach(function(b){ b.addEventListener('click', function(){
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to end it'; return; }
@@ -4859,6 +4860,14 @@ function renderBizEventForm(opts){
   document.getElementById('be-back').addEventListener('click', openBizHome);
   ['title', 'date', 'start', 'end', 'area', 'item', 'note', 'url'].forEach(function(k){ if (dr[k] != null && dr[k] !== '') document.getElementById('be-' + k).value = dr[k]; });
   var bw = document.getElementById('be-where'); if (Array.prototype.some.call(bw.options, function(o){ return o.value === where; })) bw.value = where;
+  // The Where line follows the map choice: a picked spot fills it in (and our own place puts our address back).
+  function whereLine(){
+    var a = document.getElementById('be-area');
+    if (bw.value === 'spot' && spot) a.value = spot.id === 'pin' ? (spot.name && spot.name !== 'Dropped pin' ? spot.name : a.value) : spot.name;
+    else if (bw.value === 'biz' && me.bizLoc) a.value = me.bizLoc.address || me.name || a.value;
+  }
+  if (opts.spot) whereLine();
+  bw.addEventListener('change', whereLine);
   var suSel = document.getElementById('be-su'), suBox = document.getElementById('be-su-box');
   if (dr.su) suSel.value = dr.su; if (dr.cap) document.getElementById('be-cap').value = dr.cap;
   function readFields(){
@@ -5004,17 +5013,22 @@ function renderBizPlace(opts){
 function renderBountyForm(opts){
   opts = opts || {};
   var card = document.getElementById('sheet-card'), me = personById(viewerId) || {}, dr = opts.draft || {}, spot = opts.spot || null;
-  card.innerHTML = '<h4>Post a bounty</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">A task at a spot on the map, with a reward — e.g. “Bring back a bag of trash from the river trail: free coffee.” People tap <b>I did it</b> and get a code to show you. You see the code and what they wrote, not who they are.</div>'
+  card.innerHTML = '<h4>Post a bounty</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">A task at a spot on the map, with a reward — e.g. “Bring back a bag of trash from the river trail: free coffee.” People claim it on the map — with a note, a photo, or by scanning a QR code you put at the spot — and get a code to show you. You see the code and their note or photo, not who they are.</div>'
     + '<div class="field"><label>Bounty</label><input type="text" id="by-title" maxlength="80" placeholder="e.g. River trail cleanup"/></div>'
     + '<div class="field"><label>What to do</label><textarea id="by-task" rows="3" maxlength="400" placeholder="e.g. Fill a bag with trash along the trail and bring it by the shop."></textarea></div>'
     + '<div class="field"><label>Reward</label><input type="text" id="by-reward" maxlength="120" placeholder="e.g. A free coffee"/></div>'
     + '<div class="field"><label>Where</label><select id="by-where">' + (spot ? '<option value="spot">📍 ' + esc(spot.name) + '</option>' : '') + (me.bizLoc ? '<option value="biz">At our place</option>' : '') + '</select></div>'
     + '<button type="button" class="btn ghost small" id="by-pick" style="margin:-4px 0 10px">📍 Pick a spot on the map</button>'
     + '<div class="row2"><div class="field"><label>Runs until</label><input type="date" id="by-ends" value="' + esc(addDaysStr(TODAY, 14)) + '"/></div><div class="field"><label>Rewards to give</label><input type="number" id="by-max" min="1" max="500" value="20"/></div></div>'
-    + '<div class="field"><label>To claim it, people…</label><select id="by-proof"><option value="note">Say what they did</option><option value="none">Just tap I did it</option></select></div>'
+    + '<div class="field"><label>To claim it, people…</label><select id="by-proof"><option value="note">Say what they did</option><option value="photo">Send a photo</option><option value="qr">Scan a QR code you put at the spot</option><option value="none">Just tap I did it</option></select></div>'
+    + '<div id="by-proof-hint" style="font-size:12px;color:var(--soft);margin:-6px 0 10px"></div>'
     + '<div class="form-error" id="by-err"></div>'
     + '<button class="btn" id="by-save" style="width:100%">Post bounty</button><button class="btn ghost" id="by-back" style="width:100%;margin-top:6px">Back</button>';
   ['title', 'task', 'reward', 'ends', 'max', 'proof'].forEach(function(k){ if (dr[k] != null && dr[k] !== '') document.getElementById('by-' + k).value = dr[k]; });
+  var PROOF_HINT = { note:'They write a line about what they did. You see it with their code.', photo:'They take or pick a photo. You see it with their code — only you can open it.',
+    qr:'You get a QR code to print and put at the spot (or hand out). Scanning it claims the bounty — they have to be there.', none:'Anyone can claim it from the map. Best for small rewards.' };
+  var bp = document.getElementById('by-proof'); function proofHint(){ document.getElementById('by-proof-hint').textContent = PROOF_HINT[bp.value] || ''; }
+  bp.addEventListener('change', proofHint); proofHint();
   var bw = document.getElementById('by-where');
   if (!bw.options.length) bw.closest('.field').innerHTML = '<label>Where</label><div style="font-size:13px;color:var(--soft)">Pick a spot on the map for it.</div>';
   function v(id){ var el = document.getElementById(id); return el && el.value != null ? el.value : ''; }
@@ -5035,16 +5049,29 @@ function renderBountyForm(opts){
            : wh === 'biz' && me.bizLoc ? { place_id:null, place_name:me.name || 'Our place', lat:me.bizLoc.lat, lng:me.bizLoc.lng } : null;
     if (!at) { err.textContent = 'Pick a spot on the map for it.'; return; }
     btn.disabled = true; btn.textContent = 'Posting…';
-    AS.auth.client().from('friend_calendar_bounties').insert(Object.assign({ id:newId('bt'), by_user_id:viewerId, title:title, task:v('by-task').trim() || null, reward:reward, ends:ends, max_claims:mx, proof:v('by-proof') }, at)).then(function(r){
-      if (r.error) { btn.disabled = false; btn.textContent = 'Post bounty'; err.textContent = bizDbErr(r.error.message); return; }
+    var row = Object.assign({ id:newId('bt'), by_user_id:viewerId, title:title, task:v('by-task').trim() || null, reward:reward, ends:ends, max_claims:mx, proof:v('by-proof') }, at);
+    AS.auth.client().from('friend_calendar_bounties').insert(row).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Post bounty'; err.textContent = /proof_check/.test(r.error.message || '') ? 'Photo and QR bounties need a quick database update first (section 88).' : bizDbErr(r.error.message); return; }
       try { localStorage.removeItem('fc_bounty_draft'); } catch (e) {}
-      showToast('Bounty posted — it’s on the map'); openBizHome();
+      showToast('Bounty posted — it’s on the map');
+      if (row.proof === 'qr') bountyPoster(row); else openBizHome();
     });
+  });
+}
+function bountyLink(id, key){ return location.origin + '/outdoors/?bounty=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key); }
+function bountyPoster(y){
+  if (!y) return;
+  var me = personById(viewerId) || {}, card = document.getElementById('sheet-card');
+  card.innerHTML = '<h4>Bounty QR code</h4><div style="color:var(--soft);font-size:14px">Loading…</div>'; openSheet();
+  AS.auth.client().from('friend_calendar_bounty_keys').select('qr_key').eq('bounty_id', y.id).maybeSingle().then(function(r){
+    var key = r.data && r.data.qr_key;
+    if (!key) { card.innerHTML = '<h4>Bounty QR code</h4><div class="form-error">' + esc(r.error ? bizDbErr(r.error.message).replace('87', '88') : 'No QR code for this one yet.') + '</div><button class="btn ghost" id="bq-back" style="width:100%">Back</button>'; document.getElementById('bq-back').addEventListener('click', openBizHome); return; }
+    openPoster({ id:y.id, title:y.title, bounty:true, reward:y.reward, place:y.place_name, link:bountyLink(y.id, key) }, { name:me.name, photo:me.photo, town:me.area }, openBizHome);
   });
 }
 function renderBountyClaims(y){
   if (!y) return;
-  var card = document.getElementById('sheet-card'), sb = AS.auth.client(), q = '';
+  var card = document.getElementById('sheet-card'), sb = AS.auth.client(), q = '', phUrls = {};
   card.innerHTML = '<h4>Claims</h4><div style="color:var(--soft);font-size:14px">Loading…</div>'; openSheet();
   function load(){
     sb.rpc('fc_bounty_claims', { p_bounty:y.id }).then(function(r){
@@ -5056,6 +5083,7 @@ function renderBountyClaims(y){
           + '<div class="field"><input type="text" id="bc-q" maxlength="6" placeholder="Type a code to find it" value="' + esc(q) + '" style="text-transform:uppercase;letter-spacing:3px"/></div>'
           + (shown.length ? shown.map(function(c){
               return '<div class="plan-card"><div class="t" style="font-family:ui-monospace,monospace;letter-spacing:3px;font-size:18px">' + esc(c.code) + ' <span style="font:600 12px var(--sans);letter-spacing:0;color:' + (c.status === 'redeemed' ? 'var(--good)' : 'var(--soft)') + '">' + (c.status === 'redeemed' ? '✓ Reward given' : c.status === 'rejected' ? 'Not valid' : 'Waiting') + '</span></div>'
+                + (c.photo_path ? '<img class="bc-ph" data-ph="' + esc(c.photo_path) + '" alt="Photo sent with this claim" style="display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:6px 0;background:var(--line)"/>' : '')
                 + (c.note ? '<div class="m">“' + esc(c.note) + '”</div>' : '') + '<div class="m">' + esc(new Date(c.created_at).toLocaleString()) + '</div>'
                 + '<div class="acts">' + (c.status !== 'redeemed' ? '<button class="btn small" data-cl="' + c.id + '" data-st="redeemed">✓ Reward given</button>' : '')
                 + (c.status !== 'rejected' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="rejected">Not valid</button>' : '')
@@ -5063,6 +5091,10 @@ function renderBountyClaims(y){
             }).join('') : '<div style="font-size:13px;color:var(--soft)">' + (q ? 'No claim with that code.' : 'No claims yet.') + '</div>')
           + '<button class="btn ghost" id="bc-back" style="width:100%;margin-top:10px">Back</button>';
         document.getElementById('bc-back').addEventListener('click', openBizHome);
+        card.querySelectorAll('.bc-ph').forEach(function(im){
+          var pth = im.dataset.ph; if (phUrls[pth]) { im.src = phUrls[pth]; return; }
+          sb.storage.from('photos').createSignedUrl(pth, 3600).then(function(s){ if (s.data && s.data.signedUrl) { phUrls[pth] = s.data.signedUrl; im.src = s.data.signedUrl; } else im.alt = 'Photo not available'; });
+        });
         var qi = document.getElementById('bc-q'); qi.addEventListener('input', function(){ q = qi.value.trim(); var pos = qi.selectionStart; draw(); var n = document.getElementById('bc-q'); n.focus(); n.setSelectionRange(pos, pos); });
         card.querySelectorAll('[data-cl]').forEach(function(b){ b.addEventListener('click', function(){
           b.disabled = true; sb.rpc('fc_review_claim', { p_claim:b.dataset.cl, p_status:b.dataset.st }).then(function(r2){ if (r2.error) showToast(r2.error.message); load(); });
@@ -5205,6 +5237,7 @@ function bindBizSection(card){
 function posterSpec(ev, b){
   var town = b.town ? (townTitle(b.town) === b.town ? b.town : String(b.town).split(',').slice(0, 2).join(',')) : '';
   if (ev.reg) return { kicker:b.name || '', title:ev.title, s1:evWhen(ev), s2:'Sign up here', link:regLink(ev.id), cta:'Scan to sign up — no account needed' };
+  if (ev.bounty) return { kicker:'🎯 Bounty · ' + (b.name || ''), title:ev.title, s1:'Reward: ' + (ev.reward || ''), s2:ev.place || '', link:ev.link, cta:'Scan to claim your reward' };
   return ev.follow
     ? { kicker:'Follow us on Friend Calendar', title:b.name || 'Us', s1:town, s2:'Our events, right in your calendar', link:bizLink(b.id), cta:'Scan to follow us and see what’s on' }
     : ev.special ? { kicker:b.name || '', title:'App-only special', s1:evWhen(ev), s2:'Only for people on Friend Calendar', link:eventLink(ev.id), cta:'Scan to see the deal in the app' }
@@ -5244,7 +5277,8 @@ function posterCanvas(ev, b){
 function openPoster(ev, b, back){
   var card = document.getElementById('sheet-card');
   openSheet();
-  card.innerHTML = (ev.reg ? '<h4>Sign-up QR code</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Anyone who scans this goes straight to the sign-up for ' + esc(ev.title) + ' — no account needed. You see the totals and answers in Business tools → See sign-ups.</div>'
+  card.innerHTML = (ev.bounty ? '<h4>Bounty QR code</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Put this at ' + esc(ev.place || 'the spot') + ' or hand it out when someone does the task. Scanning it claims the bounty and gives them a code to show you. Keep the link to yourself — anyone with it can claim.</div>'
+      : ev.reg ? '<h4>Sign-up QR code</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Anyone who scans this goes straight to the sign-up for ' + esc(ev.title) + ' — no account needed. You see the totals and answers in Business tools → See sign-ups.</div>'
       : ev.follow ? '<h4>Follow QR code and link</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Put it by the door, on the menu, or post it online. Anyone who scans it sees your page and upcoming events and can follow you — they can make a free account right there.</div>'
       : ev.special ? '<h4>Special poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">The poster says there’s an app-only special but not what it is. People who scan it see the deal once they’re signed in to Friend Calendar.</div>'
       : '<h4>QR poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Print it, put it on the tables, or post it online. Anyone who scans it can see the event, follow ' + esc(b.name || 'you') + ' and invite friends — with or without an account.</div>')

@@ -191,7 +191,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04d · outdoors</div>
+<div class="stamp">V04e · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1387,6 +1387,7 @@ function setMe(u){
   _updBox = null; loadUpdates();
   if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); } else { LOGS = {}; PLANS = {}; drawPlanMarkers(); render(); }
   loadBiz(true);
+  qrClaimCheck();
 }
 function openSignIn(after){
   var sh = document.getElementById('sheet');
@@ -1512,14 +1513,20 @@ if (PICK) {
   document.getElementById('pick-x').addEventListener('click', function(){ location.href = calUrl('/?open=' + PICK_BACK[PICK]); });
   map.on('click', function(ev){
     if (document.getElementById('sheet').classList.contains('on')) return;
-    var ll = ev.latlng, pt = { id:'pin', name:'Dropped pin', lat:Math.round(ll.lat * 1e5) / 1e5, lng:Math.round(ll.lng * 1e5) / 1e5, cat:'view' };
+    var ll = ev.latlng, pt = { id:'pin', name:pinName(ll), lat:Math.round(ll.lat * 1e5) / 1e5, lng:Math.round(ll.lng * 1e5) / 1e5, cat:'view' };
     if (_pickPin) map.removeLayer(_pickPin);
     _pickPin = L.marker(ll, { icon:L.divIcon({ className:'', html:'<div class="pin sel" style="background:#a855f7">📍</div>', iconSize:[34, 34], iconAnchor:[17, 30] }) }).addTo(map);
     var box = document.createElement('div');
-    box.innerHTML = '<div style="font-size:13px;margin-bottom:6px">Use this point for ' + PICK_WHAT[PICK] + '?</div><button class="btn pri" type="button" style="width:100%">📍 Use this point</button>';
+    box.innerHTML = '<div style="font-size:13px;margin-bottom:6px">' + (pt.name !== 'Dropped pin' ? '<b>' + esc(pt.name) + '</b><br>' : '') + 'Use this point for ' + PICK_WHAT[PICK] + '?</div><button class="btn pri" type="button" style="width:100%">📍 Use this point</button>';
     box.querySelector('button').addEventListener('click', function(){ usePickedSpot(pt); });
     _pickPin.bindPopup(box, { closeButton:true }).openPopup();
   });
+}
+// A dropped pin is named after the nearest named place within 2 km ("Near Paine Pond"), so it reads well on the Where line.
+function pinName(ll){
+  var best = null, bd = 2000;
+  Object.keys(PLACES).forEach(function(id){ var p = PLACES[id]; if (!p.name || p.lat == null) return; var d = map.distance(ll, [p.lat, p.lng]); if (d < bd) { bd = d; best = p; } });
+  return best ? (bd < 150 ? best.name : 'Near ' + best.name) : 'Dropped pin';
 }
 function usePickedSpot(p){ location.href = calUrl('/?open=' + PICK_BACK[PICK] + '&' + placeQs(p)); }
 
@@ -1687,21 +1694,74 @@ function openBounty(id, msg){
     + (y.my_code ? '<div class="bounty-code"><div>Your code</div><b>' + esc(y.my_code) + '</b><span>' + (y.my_status === 'redeemed' ? '✓ Redeemed' : y.my_status === 'rejected' ? 'Not accepted by ' + esc(y.business_name) : 'Show this at ' + esc(y.business_name) + ' to get your reward') + '</span></div>'
       : y.mine ? '<div class="note">This is your bounty. See claims in Business tools in Friend Calendar.</div>'
       : left <= 0 ? '<div class="note">All the rewards for this one have been claimed.</div>'
-      : '<div class="fsec">Done it?</div>' + (y.proof === 'note' ? '<textarea id="by-note" rows="2" maxlength="400" placeholder="Say what you did, e.g. Picked up a full bag by the bridge" style="width:100%;box-sizing:border-box"></textarea>' : '')
+      : y.proof === 'qr' ? '<div class="fsec">How to claim</div><div class="note" style="margin-top:0">📷 Find the QR code from <b>' + esc(y.business_name) + '</b> at ' + esc(y.place_name || 'the spot') + ' and scan it with your phone camera. That claims it and gives you your code.</div>'
+      : '<div class="fsec">Done it?</div>'
+        + (y.proof === 'photo' ? '<label class="btn" style="display:block;text-align:center;cursor:pointer">📷 <span id="by-ph-l">Add a photo</span><input type="file" id="by-photo" accept="image/*" capture="environment" style="display:none"/></label><img id="by-ph-prev" alt="" style="display:none;width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:6px"/>' : '')
+        + (y.proof === 'note' || y.proof === 'photo' ? '<textarea id="by-note" rows="2" maxlength="400" placeholder="' + (y.proof === 'photo' ? 'Add a note (optional)' : 'Say what you did, e.g. Picked up a full bag by the bridge') + '" style="width:100%;box-sizing:border-box;margin-top:6px"></textarea>' : '')
         + '<div id="by-err" style="color:#fca5a5;font-size:13px;margin-top:6px">' + esc(msg || '') + '</div><button class="btn pri" id="by-claim" style="width:100%;margin-top:6px">✅ I did it — get my code</button>'
-        + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code and what you wrote, not your name.</div>')
+        + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code' + (y.proof === 'photo' ? ', your photo' : '') + ' and what you wrote, not your name.</div>')
     + '<div class="acts">' + (bizById(y.business_id) ? '<button class="btn" id="by-biz">' + esc(y.business_name) + '</button>' : '') + dirBtn(y.lat, y.lng) + '</div>', y.lat, y.lng);
   var bb = sh.querySelector('#by-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(y.business_id); });
   var cb = sh.querySelector('#by-claim'); if (cb) cb.addEventListener('click', function(){
     if (!ME) { openSignIn(function(){ openBounty(id); }); return; }
-    var nt = sh.querySelector('#by-note');
-    if (nt && nt.value.trim().length < 3) { sh.querySelector('#by-err').textContent = 'Say what you did (a few words is fine).'; nt.focus(); return; }
-    cb.disabled = true; cb.textContent = 'Claiming…';
-    sbc().rpc('fc_claim_bounty', { p_bounty:id, p_note:nt ? nt.value : '' }).then(function(r){
+    var nt = sh.querySelector('#by-note'), err = sh.querySelector('#by-err');
+    if (y.proof === 'note' && nt && nt.value.trim().length < 3) { err.textContent = 'Say what you did (a few words is fine).'; nt.focus(); return; }
+    if (y.proof === 'photo' && !_byPhoto) { err.textContent = 'Add a photo first.'; return; }
+    cb.disabled = true; cb.textContent = y.proof === 'photo' ? 'Sending your photo…' : 'Claiming…';
+    var up = y.proof === 'photo' ? uploadProof(id, _byPhoto) : Promise.resolve(null);
+    up.then(function(path){
+      return sbc().rpc('fc_claim_bounty', { p_bounty:id, p_note:nt ? nt.value : '', p_photo:path });
+    }).then(function(r){
       if (r.error) { openBounty(id, r.error.message); return; }
       y.my_code = r.data.code; y.my_status = r.data.status; if (!r.data.again) y.claims += 1;
       drawBizMarkers(); openBounty(id);
-    });
+    }, function(e){ openBounty(id, 'Couldn’t send the photo: ' + ((e && e.message) || 'try again')); });
+  });
+  _byPhoto = null;
+  var ph = sh.querySelector('#by-photo'); if (ph) ph.addEventListener('change', function(){
+    var f = ph.files && ph.files[0]; if (!f) return;
+    shrinkPhoto(f).then(function(blob){ _byPhoto = blob; var im = sh.querySelector('#by-ph-prev'); im.src = URL.createObjectURL(blob); im.style.display = 'block'; sh.querySelector('#by-ph-l').textContent = 'Change photo'; },
+      function(){ sh.querySelector('#by-err').textContent = 'Couldn’t read that photo. Try another.'; });
+  });
+}
+// Photo proof: shrunk on the phone (max 1600 px, JPEG), uploaded to the private photos bucket in your own folder.
+var _byPhoto = null;
+function shrinkPhoto(file){
+  return new Promise(function(ok, bad){
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function(){
+      var s = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(function(b){ if (b) ok(b); else bad(); }, 'image/jpeg', 0.82);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); bad(); };
+    img.src = url;
+  });
+}
+function uploadProof(id, blob){
+  var path = ME.id + '/bounty-' + String(id).replace(/[^a-z0-9_-]/gi, '') + '-' + Date.now().toString(36) + '.jpg';
+  return sbc().storage.from('photos').upload(path, blob, { contentType:'image/jpeg', upsert:false }).then(function(r){ if (r.error) throw r.error; return path; });
+}
+// Scanned a bounty's QR code (/outdoors/?bounty=<id>&k=<key>): claim it once we know who you are.
+var QR_CLAIM = (function(q){ var id = q.get('bounty'), k = q.get('k'); return id && k ? { id:id, k:k } : null; })(new URLSearchParams(location.search));
+function qrClaimCheck(){
+  if (!QR_CLAIM || !(window.AS && AS.auth)) return;
+  var c = QR_CLAIM;
+  if (!ME) {
+    sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty</div><h3>Sign in to claim it</h3><div style="font-size:14px;margin-top:6px">You scanned a bounty QR code. Sign in (or make a free account) and it’s claimed straight away.</div><button class="btn pri" id="qr-in" style="width:100%;margin-top:12px">Sign in to claim</button>');
+    document.getElementById('qr-in').addEventListener('click', function(){ openSignIn(qrClaimCheck); });
+    return;
+  }
+  QR_CLAIM = null;
+  try { history.replaceState(history.state, '', location.pathname); } catch (e) {}
+  sbc().rpc('fc_claim_bounty', { p_bounty:c.id, p_note:'', p_photo:null, p_key:c.k }).then(function(r){
+    if (r.error) { sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty</div><h3>Couldn’t claim it</h3><div style="font-size:14px;margin-top:6px">' + esc(r.error.message) + '</div>'); return; }
+    var d = r.data;
+    if (d.lat != null) map.setView([d.lat, d.lng], Math.max(map.getZoom(), 15));
+    sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty · ' + esc(d.business_name || '') + '</div><h3>' + esc(d.title) + '</h3><div class="bounty-reward">🎁 ' + esc(d.reward) + '</div>'
+      + '<div class="bounty-code"><div>' + (d.again ? 'You already claimed this — your code' : 'Claimed! Your code') + '</div><b>' + esc(d.code) + '</b><span>' + (d.status === 'redeemed' ? '✓ Redeemed' : 'Show this at ' + esc(d.business_name || 'the business') + ' to get your reward') + '</span></div>');
+    _bizBox = null; loadBiz(true);
   });
 }
 // A place's own sheet lists events and bounties set at it.
