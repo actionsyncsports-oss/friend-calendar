@@ -100,6 +100,7 @@ button{font-family:inherit}
 .pin{position:relative}
 .pin .bzn{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#db2777;color:#fff;font:700 10px/16px system-ui;text-align:center;padding:0 3px}
 .bounty-reward{margin-top:8px;font-size:15px;font-weight:800;color:#fdba74}
+.bounty-code.wait b{font-size:30px;letter-spacing:0}.bounty-code.no{background:rgba(248,113,113,.1);box-shadow:inset 0 0 0 1.5px rgba(248,113,113,.5)}.bounty-code .rinfo{margin-top:8px;font-size:14px;color:#fde68a;font-weight:700;white-space:pre-line}
 .bounty-code{margin-top:12px;border-radius:14px;padding:12px;background:rgba(249,115,22,.12);box-shadow:inset 0 0 0 1.5px rgba(249,115,22,.5);text-align:center}
 .bounty-code div{font-size:12px;color:var(--soft)}.bounty-code b{display:block;font-size:32px;letter-spacing:6px;margin:4px 0;font-family:ui-monospace,monospace}.bounty-code span{font-size:13px}
 .tags .tg.ok{background:rgba(234,179,8,.22);color:#fde68a}
@@ -191,7 +192,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04f · outdoors</div>
+<div class="stamp">V04g · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1637,7 +1638,7 @@ function signTxt(e){ return e.cap ? e.signed + ' of ' + e.cap + ' signed up' : e
 function bountyRowHtml(y){
   return '<div class="row" data-by="' + esc(y.id) + '"><div class="dot" style="background:' + (y.my_code ? '#64748b' : '#f97316') + '">🎯</div><div style="min-width:0;flex:1"><div class="nm">' + esc(y.title) + '</div>'
     + '<div class="mt">🎁 ' + esc(y.reward) + ' · ' + esc(y.business_name) + '</div>'
-    + '<div class="mt">' + (y.my_code ? 'You claimed this · code ' + esc(y.my_code) : (y.max_claims - y.claims) + ' left · until ' + esc(shortDay(y.ends))) + ' · ' + km(distTo(y)) + ' away</div></div></div>';
+    + '<div class="mt">' + (y.my_code ? claimLine(y) : (y.max_claims - y.claims) + ' left · until ' + esc(shortDay(y.ends))) + ' · ' + km(distTo(y)) + ' away</div></div></div>';
 }
 function shortDay(d){ return new Date(d + 'T12:00:00').toLocaleDateString('en', { month:'short', day:'numeric' }); }
 document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-bzall]'); if (b && MODE === 'biz') { BIZ_ALL = b.dataset.bzall === '1'; drawBizMarkers(); render(); } });
@@ -1684,14 +1685,32 @@ function openBizEvent(id){
     + (bizById(e.business_id) ? '<button class="btn" id="be-biz">' + esc(e.business_name) + '</button>' : '') + dirBtn(e.lat, e.lng) + '</div>', e.lat, e.lng);
   var bb = sh.querySelector('#be-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(e.business_id); });
 }
+// Where your claim is at: sent and waiting for the business to OK it, OK'd (show the code), reward given, or not accepted.
+function myClaimHtml(y){
+  var b = esc(y.business_name || 'the business'), st = y.my_status;
+  if (st === 'claimed') return '<div class="bounty-code wait"><div>Sent ✓</div><b>⏳</b><span>Waiting for ' + b + ' to check your ' + (y.proof === 'photo' ? 'photo' : 'claim') + '. You’ll get an alert with your code once they OK it.</span></div>';
+  if (st === 'rejected') return '<div class="bounty-code no"><div>Not accepted</div><span>' + b + ' couldn’t accept this claim.</span></div>';
+  return '<div class="bounty-code"><div>' + (st === 'redeemed' ? 'Reward given' : 'OK’d — your code') + '</div><b>' + esc(y.my_code) + '</b><span>'
+    + (st === 'redeemed' ? '✓ You got ' + esc(y.reward) + ' from ' + b : 'Show this at ' + b + ' to get ' + esc(y.reward)) + '</span>'
+    + (y.my_info ? '<div class="rinfo">🎁 ' + esc(y.my_info) + '</div>' : '') + '</div>';
+}
+function claimLine(y){ return y.my_status === 'claimed' ? 'Sent · waiting for their OK' : y.my_status === 'rejected' ? 'Claim not accepted' : y.my_status === 'redeemed' ? 'Reward given' : 'OK’d · code ' + esc(y.my_code); }
 function openBounty(id, msg){
   var y = BIZ.bounties.filter(function(x){ return x.id === id; })[0]; if (!y) return;
+  if (y.my_code && !y._fresh && ME && sbc()) {
+    y._fresh = true;
+    sbc().rpc('fc_my_bounty_claims').then(function(r){
+      var c = (r.data || []).filter(function(x){ return x.bounty_id === y.id; })[0];
+      if (c) { y.my_status = c.status; y.my_info = c.reward_info || null; }
+      if (document.querySelector('#sheet .bounty-code')) openBounty(id, msg);
+    }, function(){});
+  }
   var left = y.max_claims - y.claims;
   var sh = sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty · ' + esc(y.business_name) + '</div><h3>' + esc(y.title) + '</h3>'
     + '<div class="bounty-reward">🎁 ' + esc(y.reward) + '</div>'
     + (y.task ? '<div style="font-size:14px;margin-top:8px;white-space:pre-line">' + esc(y.task) + '</div>' : '')
     + '<div style="font-size:13px;color:var(--soft);margin-top:6px">At ' + esc(y.place_name || 'this spot') + ' · until ' + esc(shortDay(y.ends)) + ' · ' + Math.max(left, 0) + ' of ' + y.max_claims + ' left</div>'
-    + (y.my_code ? '<div class="bounty-code"><div>Your code</div><b>' + esc(y.my_code) + '</b><span>' + (y.my_status === 'redeemed' ? '✓ Redeemed' : y.my_status === 'rejected' ? 'Not accepted by ' + esc(y.business_name) : 'Show this at ' + esc(y.business_name) + ' to get your reward') + '</span></div>'
+    + (y.my_code ? myClaimHtml(y)
       : y.mine ? '<div class="note">This is your bounty. See claims in Business tools in Friend Calendar.</div>'
       : left <= 0 ? '<div class="note">All the rewards for this one have been claimed.</div>'
       : y.proof === 'qr' ? '<div class="fsec">How to claim</div><div class="note" style="margin-top:0">📷 Find the QR code from <b>' + esc(y.business_name) + '</b> at ' + esc(y.place_name || 'the spot') + ' and scan it with your phone camera. That claims it and gives you your code.</div>'
@@ -1713,7 +1732,7 @@ function openBounty(id, msg){
       return sbc().rpc('fc_claim_bounty', { p_bounty:id, p_note:nt ? nt.value : '', p_photo:path });
     }).then(function(r){
       if (r.error) { openBounty(id, r.error.message); return; }
-      y.my_code = r.data.code; y.my_status = r.data.status; if (!r.data.again) y.claims += 1;
+      y.my_code = r.data.code; y.my_status = r.data.status; y.my_info = r.data.reward_info || null; if (!r.data.again) y.claims += 1;
       drawBizMarkers(); openBounty(id);
     }, function(e){ openBounty(id, 'Couldn’t send the photo: ' + ((e && e.message) || 'try again')); });
   });
@@ -1760,7 +1779,7 @@ function qrClaimCheck(){
     var d = r.data;
     if (d.lat != null) map.setView([d.lat, d.lng], Math.max(map.getZoom(), 15));
     sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty · ' + esc(d.business_name || '') + '</div><h3>' + esc(d.title) + '</h3><div class="bounty-reward">🎁 ' + esc(d.reward) + '</div>'
-      + '<div class="bounty-code"><div>' + (d.again ? 'You already claimed this — your code' : 'Claimed! Your code') + '</div><b>' + esc(d.code) + '</b><span>' + (d.status === 'redeemed' ? '✓ Redeemed' : 'Show this at ' + esc(d.business_name || 'the business') + ' to get your reward') + '</span></div>');
+      + (d.again ? '<div class="note">You already claimed this one.</div>' : '') + myClaimHtml({ business_name:d.business_name, my_status:d.status, my_code:d.code, reward:d.reward, my_info:d.reward_info, proof:d.proof }));
     _bizBox = null; loadBiz(true);
   });
 }

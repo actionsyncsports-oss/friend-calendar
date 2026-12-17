@@ -5023,9 +5023,11 @@ function renderBountyForm(opts){
     + '<div class="row2"><div class="field"><label>Runs until</label><input type="date" id="by-ends" value="' + esc(addDaysStr(TODAY, 14)) + '"/></div><div class="field"><label>Rewards to give</label><input type="number" id="by-max" min="1" max="500" value="20"/></div></div>'
     + '<div class="field"><label>To claim it, people…</label><select id="by-proof"><option value="note">Say what they did</option><option value="photo">Send a photo</option><option value="qr">Scan a QR code you put at the spot</option><option value="none">Just tap I did it</option></select></div>'
     + '<div id="by-proof-hint" style="font-size:12px;color:var(--soft);margin:-6px 0 10px"></div>'
+    + '<div class="field"><label>Reward details (optional, private)</label><input type="text" id="by-info" maxlength="300" placeholder="e.g. Use code TRAIL10 online, or ask for Sam"/></div>'
+    + '<div style="font-size:12px;color:var(--soft);margin:-6px 0 10px">Only shown to people once you OK their claim — handy for a discount code.</div>'
     + '<div class="form-error" id="by-err"></div>'
     + '<button class="btn" id="by-save" style="width:100%">Post bounty</button><button class="btn ghost" id="by-back" style="width:100%;margin-top:6px">Back</button>';
-  ['title', 'task', 'reward', 'ends', 'max', 'proof'].forEach(function(k){ if (dr[k] != null && dr[k] !== '') document.getElementById('by-' + k).value = dr[k]; });
+  ['title', 'task', 'reward', 'ends', 'max', 'proof', 'info'].forEach(function(k){ if (dr[k] != null && dr[k] !== '') document.getElementById('by-' + k).value = dr[k]; });
   var PROOF_HINT = { note:'They write a line about what they did. You see it with their code.', photo:'They take or pick a photo. You see it with their code — only you can open it.',
     qr:'You get a QR code to print and put at the spot (or hand out). Scanning it claims the bounty — they have to be there.', none:'Anyone can claim it from the map. Best for small rewards.' };
   var bp = document.getElementById('by-proof'); function proofHint(){ document.getElementById('by-proof-hint').textContent = PROOF_HINT[bp.value] || ''; }
@@ -5035,7 +5037,7 @@ function renderBountyForm(opts){
   function v(id){ var el = document.getElementById(id); return el && el.value != null ? el.value : ''; }
   document.getElementById('by-back').addEventListener('click', openBizHome);
   document.getElementById('by-pick').addEventListener('click', function(){
-    var d = { title:v('by-title'), task:v('by-task'), reward:v('by-reward'), ends:v('by-ends'), max:v('by-max'), proof:v('by-proof') };
+    var d = { title:v('by-title'), task:v('by-task'), reward:v('by-reward'), ends:v('by-ends'), max:v('by-max'), proof:v('by-proof'), info:v('by-info') };
     try { localStorage.setItem('fc_bounty_draft', JSON.stringify(d)); } catch (e) {}
     location.href = '/outdoors/?pick=bounty';
   });
@@ -5054,10 +5056,30 @@ function renderBountyForm(opts){
     AS.auth.client().from('friend_calendar_bounties').insert(row).then(function(r){
       if (r.error) { btn.disabled = false; btn.textContent = 'Post bounty'; err.textContent = /proof_check/.test(r.error.message || '') ? 'Photo and QR bounties need a quick database update first (section 88).' : bizDbErr(r.error.message); return; }
       try { localStorage.removeItem('fc_bounty_draft'); } catch (e) {}
+      var info = v('by-info').trim();
+      if (info) AS.auth.client().from('friend_calendar_bounty_keys').update({ reward_info:info }).eq('bounty_id', row.id).then(function(r2){ if (r2.error) showToast(/reward_info/.test(r2.error.message || '') ? 'Reward details need a quick database update (section 89).' : r2.error.message); });
       showToast('Bounty posted — it’s on the map');
       if (row.proof === 'qr') bountyPoster(row); else openBizHome();
     });
   });
+}
+// Bounties you've claimed: waiting for the business, OK'd (show the code), reward given, or not accepted.
+function openMyRewards(back){
+  var card = document.getElementById('sheet-card'), list = MYCLAIMS.slice();
+  var LBL = { claimed:['⏳ Waiting for them to check it', 'var(--soft)'], approved:['🎁 OK’d — show your code to get the reward', 'var(--good)'], redeemed:['✓ Reward given', 'var(--soft)'], rejected:['Not accepted', 'var(--busy)'] };
+  card.innerHTML = '<h4>🎁 My rewards</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Bounties you’ve claimed on the Outdoors map. Show the code at the business to get your reward. They see your code' + ' and note or photo, never your name.</div>'
+    + (list.length ? list.map(function(c){
+        var l = LBL[c.status] || LBL.claimed, show = c.status === 'approved' || c.status === 'redeemed';
+        return '<div class="plan-card"><div class="t">🎯 ' + esc(c.title) + '</div><div class="m">🎁 ' + esc(c.reward) + ' · ' + esc(c.business_name) + (c.place_name ? ' · ' + esc(c.place_name) : '') + '</div>'
+          + '<div class="m" style="color:' + l[1] + ';font-weight:700">' + l[0] + '</div>'
+          + (show ? '<div style="font:700 26px ui-monospace,monospace;letter-spacing:6px;margin:6px 0' + (c.status === 'redeemed' ? ';opacity:.5' : '') + '">' + esc(c.code) + '</div>' : '')
+          + (show && c.reward_info ? '<div class="m" style="white-space:pre-line;font-weight:700">' + esc(c.reward_info) + '</div>' : '')
+          + (c.status === 'claimed' ? '<div class="m">You’ll get an alert with your code once ' + esc(c.business_name) + ' OKs it.</div>' : '')
+          + '<div class="acts"><a class="btn small ghost" href="/outdoors/?at=' + c.lat + ',' + c.lng + ',15">See on the map</a></div></div>';
+      }).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing yet. Bounties are on the Outdoors map — look for 🎯.</div>')
+    + '<button class="btn ghost" id="mr-back" style="width:100%;margin-top:10px">' + (back ? 'Back' : 'Done') + '</button>';
+  openSheet();
+  document.getElementById('mr-back').addEventListener('click', function(){ if (back) back(); else closeSheet(); });
 }
 function bountyLink(id, key){ return location.origin + '/outdoors/?bounty=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key); }
 function bountyPoster(y){
@@ -5076,19 +5098,23 @@ function renderBountyClaims(y){
   card.innerHTML = '<h4>Claims</h4><div style="color:var(--soft);font-size:14px">Loading…</div>'; openSheet();
   function load(){
     sb.rpc('fc_bounty_claims', { p_bounty:y.id }).then(function(r){
-      var list = r.data || [], given = list.filter(function(c){ return c.status === 'redeemed'; }).length;
+      var list = r.data || [], given = list.filter(function(c){ return c.status === 'redeemed'; }).length, toCheck = list.filter(function(c){ return c.status === 'claimed'; }).length;
       function draw(){
         var shown = list.filter(function(c){ return !q || c.code.indexOf(q.toUpperCase()) !== -1; });
-        card.innerHTML = '<h4>🎯 ' + esc(y.title) + '</h4><div style="font-size:13px;color:var(--soft);margin-bottom:8px">🎁 ' + esc(y.reward) + ' · ' + list.length + ' claimed · ' + given + ' rewards given · up to ' + y.max_claims + '</div>'
+        card.innerHTML = '<h4>🎯 ' + esc(y.title) + '</h4><div style="font-size:13px;color:var(--soft);margin-bottom:8px">🎁 ' + esc(y.reward) + ' · ' + list.length + ' claimed · ' + (toCheck ? toCheck + ' to check · ' : '') + given + ' rewards given · up to ' + y.max_claims + '</div>'
           + (r.error ? '<div class="form-error">' + esc(bizDbErr(r.error.message)) + '</div>' : '')
+          + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">“Looks good” tells them their claim is OK’d and sends their code. When they show the code, tap “Reward given”.</div>'
           + '<div class="field"><input type="text" id="bc-q" maxlength="6" placeholder="Type a code to find it" value="' + esc(q) + '" style="text-transform:uppercase;letter-spacing:3px"/></div>'
           + (shown.length ? shown.map(function(c){
-              return '<div class="plan-card"><div class="t" style="font-family:ui-monospace,monospace;letter-spacing:3px;font-size:18px">' + esc(c.code) + ' <span style="font:600 12px var(--sans);letter-spacing:0;color:' + (c.status === 'redeemed' ? 'var(--good)' : 'var(--soft)') + '">' + (c.status === 'redeemed' ? '✓ Reward given' : c.status === 'rejected' ? 'Not valid' : 'Waiting') + '</span></div>'
+              var SL = { claimed:['Needs your OK', 'var(--larch)'], approved:['OK’d · reward not given yet', 'var(--soft)'], redeemed:['✓ Reward given', 'var(--good)'], rejected:['Not valid', 'var(--busy)'] }[c.status] || ['', 'var(--soft)'];
+              return '<div class="plan-card"><div class="t" style="font-family:ui-monospace,monospace;letter-spacing:3px;font-size:18px">' + esc(c.code) + ' <span style="font:600 12px var(--sans);letter-spacing:0;color:' + SL[1] + '">' + SL[0] + '</span></div>'
                 + (c.photo_path ? '<img class="bc-ph" data-ph="' + esc(c.photo_path) + '" alt="Photo sent with this claim" style="display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:6px 0;background:var(--line)"/>' : '')
                 + (c.note ? '<div class="m">“' + esc(c.note) + '”</div>' : '') + '<div class="m">' + esc(new Date(c.created_at).toLocaleString()) + '</div>'
-                + '<div class="acts">' + (c.status !== 'redeemed' ? '<button class="btn small" data-cl="' + c.id + '" data-st="redeemed">✓ Reward given</button>' : '')
-                + (c.status !== 'rejected' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="rejected">Not valid</button>' : '')
-                + (c.status !== 'claimed' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="claimed">Undo</button>' : '') + '</div></div>';
+                + '<div class="acts">' + (c.status === 'claimed' ? '<button class="btn small" data-cl="' + c.id + '" data-st="approved">✓ Looks good</button>' : '')
+                + (c.status === 'claimed' || c.status === 'approved' ? '<button class="btn small' + (c.status === 'claimed' ? ' ghost' : '') + '" data-cl="' + c.id + '" data-st="redeemed">🎁 Reward given</button>' : '')
+                + (c.status === 'claimed' || c.status === 'approved' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="rejected">Not valid</button>' : '')
+                + (c.status === 'redeemed' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="approved">Undo</button>' : '')
+                + (c.status === 'rejected' ? '<button class="btn small ghost" data-cl="' + c.id + '" data-st="claimed">Undo</button>' : '') + '</div></div>';
             }).join('') : '<div style="font-size:13px;color:var(--soft)">' + (q ? 'No claim with that code.' : 'No claims yet.') + '</div>')
           + '<button class="btn ghost" id="bc-back" style="width:100%;margin-top:10px">Back</button>';
         document.getElementById('bc-back').addEventListener('click', openBizHome);
@@ -5098,7 +5124,11 @@ function renderBountyClaims(y){
         });
         var qi = document.getElementById('bc-q'); qi.addEventListener('input', function(){ q = qi.value.trim(); var pos = qi.selectionStart; draw(); var n = document.getElementById('bc-q'); n.focus(); n.setSelectionRange(pos, pos); });
         card.querySelectorAll('[data-cl]').forEach(function(b){ b.addEventListener('click', function(){
-          b.disabled = true; sb.rpc('fc_review_claim', { p_claim:b.dataset.cl, p_status:b.dataset.st }).then(function(r2){ if (r2.error) showToast(r2.error.message); load(); });
+          b.disabled = true; sb.rpc('fc_review_claim', { p_claim:b.dataset.cl, p_status:b.dataset.st }).then(function(r2){
+            if (r2.error) showToast(/status_check|approved/.test(r2.error.message || '') ? 'Needs a quick database update first (section 89).' : r2.error.message);
+            else showToast({ approved:'OK’d — they’ve been sent their code', redeemed:'Reward given — they’ve been told', rejected:'Marked not valid — they’ve been told', claimed:'Undone' }[b.dataset.st]);
+            load();
+          });
         }); });
       }
       draw();
@@ -5560,6 +5590,7 @@ document.getElementById('notify-btn').addEventListener('click', openNotifySettin
 // Tapping a notification lands on what it was about: ?open=thread:<id> | plan:<id> | group:<id>
 function openTarget(target, q){
   if (target === 'reminders') { renderNotifs(); openSheet(); return; }
+  if (target === 'rewards') { openSheet(); var sb9 = AS.auth.client(); (sb9 ? loadReminders(sb9) : Promise.resolve()).then(function(){ renderBadges(); openMyRewards(); }); return; }
   if (target === 'profile') { renderProfile(); openSheet(); return; }   // e.g. from the Outdoors map's account sheet
   if (target === 'bizspot') {   // back from picking the business's spot on the map
     var bd = null; try { bd = JSON.parse(localStorage.getItem('fc_bizspot_draft') || 'null'); } catch (e) {}
@@ -6492,6 +6523,14 @@ function liveAlerts(personId){
     var ba = MYBIZ.app, bt = { more_info:'The admin needs more info about ' + ba.business_name + (ba.reviewer_note ? ': “' + ba.reviewer_note + '”' : ''), rejected:ba.business_name + ' wasn’t approved as a business' + (ba.reviewer_note ? ': “' + ba.reviewer_note + '”' : ''), approved:ba.business_name + ' is approved ✓ You can post events now.' }[ba.status];
     if (bt) out.push({ kind:'business', key:'biz|' + ba.status + '|' + ba.reviewed_at, ts:ba.reviewed_at, text:bt, ref:{ biz:true } });
   }
+  if (personId === viewerId) MYCLAIMS.forEach(function(c){
+    if (!c.reviewed_at || c.reviewed_at < cutoff || c.status === 'claimed') return;
+    if (c.status === 'approved' && (c.proof === 'qr' || c.proof === 'none')) return;   // OK'd the moment you claimed it: you already saw the code
+    var t = c.status === 'approved' ? '🎁 ' + c.business_name + ' OK’d your claim for ' + c.title + ' — show code ' + c.code + ' to get ' + c.reward
+          : c.status === 'redeemed' ? '🎁 Reward given: ' + c.reward + ' from ' + c.business_name
+          : c.business_name + ' couldn’t accept your claim for ' + c.title;
+    out.push({ kind:'bounty', key:'bounty|' + c.id + '|' + c.status, ts:c.reviewed_at, text:t, ref:{ rewards:true } });
+  });
   out.sort(function(a, b){ return a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0; });
   return out;
 }
@@ -6742,11 +6781,13 @@ function dueBothFree(fid){
   return null;
 }
 function remClient(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+var MYCLAIMS = [];   // bounties you've claimed (fc_my_bounty_claims, section 89)
 function loadReminders(sb){
   if (!sb) return Promise.resolve();
   return Promise.all([
     sb.from('friend_calendar_reminders').select('*').eq('user_id', viewerId).then(function(r){ if (!r.error) REMINDERS = r.data || []; }),
-    sb.from('friend_calendar_catchup').select('*').eq('user_id', viewerId).then(function(r){ if (!r.error) CATCHUP = r.data || []; })
+    sb.from('friend_calendar_catchup').select('*').eq('user_id', viewerId).then(function(r){ if (!r.error) CATCHUP = r.data || []; }),
+    sb.rpc('fc_my_bounty_claims').then(function(r){ if (!r.error && Array.isArray(r.data)) MYCLAIMS = r.data; })
   ]).catch(function(){});   // until SQL 80 runs: no reminders, nothing breaks
 }
 function remSave(r){
@@ -6982,13 +7023,13 @@ function refreshAlertsData(){
 }
 function renderNotifsList(){
   var prefs = prefsOf(viewerId), nudges = nudgesFor(viewerId), mine = liveAlerts(viewerId);
-  var remHtml = remAlertsHtml(), html = '<h4>Alerts</h4>' + remHtml;
+  var remHtml = remAlertsHtml(), html = '<h4>Alerts</h4>' + (MYCLAIMS.length ? '<button class="btn ghost small" id="n-rewards" style="margin:-4px 0 10px">🎁 My rewards' + (MYCLAIMS.filter(function(c){ return c.status === 'approved'; }).length ? ' · ' + MYCLAIMS.filter(function(c){ return c.status === 'approved'; }).length + ' to pick up' : '') + '</button>' : '') + remHtml;
   nudges.forEach(function(n){
     html += '<div class="nudge" data-nk="' + esc(n.key) + '"><b>' + (n.solid ? 'Everyone' : 'Everyone, at least open,') + ' in ' + esc(n.groupName) + (n.solid ? ' is free ' : ' is around ') + esc(longDate(n.date)) + ', ' + fmtRange(n.start, n.end) + (n.area ? ' in ' + esc(n.area) : '') + '</b>'
       + '<div class="acts"><button class="btn small" data-nudge-open="' + n.date + '">Set something up</button> <button class="btn small danger" data-nudge-dismiss="' + n.key + '">Dismiss</button></div></div>';
   });
   html += mine.length ? mine.map(function(n){
-    return '<div class="nrow' + (alertIsRead(n) ? '' : ' unread') + '" data-nkey="' + esc(n.key) + '" data-nkind="' + n.kind + '"' + (n.ref && n.ref.thread ? ' data-nthread="' + n.ref.thread + '"' : '') + (n.ref && n.ref.biz ? ' data-nbiz="1"' : '') + (n.ref && n.ref.date ? ' data-ndate="' + n.ref.date + '"' : '') + '>' + esc(n.text) + (n.ts ? '<div class="nt">' + fmtTs(n.ts) + '</div>' : '') + '</div>';
+    return '<div class="nrow' + (alertIsRead(n) ? '' : ' unread') + '" data-nkey="' + esc(n.key) + '" data-nkind="' + n.kind + '"' + (n.ref && n.ref.thread ? ' data-nthread="' + n.ref.thread + '"' : '') + (n.ref && n.ref.biz ? ' data-nbiz="1"' : '') + (n.ref && n.ref.rewards ? ' data-nrw="1"' : '') + (n.ref && n.ref.date ? ' data-ndate="' + n.ref.date + '"' : '') + '>' + esc(n.text) + (n.ts ? '<div class="nt">' + fmtTs(n.ts) + '</div>' : '') + '</div>';
   }).join('') : (nudges.length || /class="nudge rem"/.test(remHtml) ? '' : '<div style="color:var(--soft)">Nothing new.</div>');
   html += '<div class="sec">Tell me about</div>' + NOTIF_TYPES.map(function(t){
     return '<label class="check"><input type="checkbox" class="np" value="' + t[0] + '"' + (prefs[t[0]] ? ' checked' : '') + '/> ' + t[1] + '</label>';
@@ -7000,6 +7041,7 @@ function renderNotifsList(){
     r.addEventListener('click', function(){
       markAlertsSeen([r.dataset.nkey]); renderBadges();
       if (r.dataset.nbiz) openBizAccount();
+      else if (r.dataset.nrw) openMyRewards(renderNotifs);
       else if (r.dataset.nthread) renderThread(r.dataset.nthread);
       else if (r.dataset.ndate) { var d = parseDate(r.dataset.ndate); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(r.dataset.ndate); }
     });
@@ -7016,6 +7058,7 @@ function renderNotifsList(){
   });
   document.getElementById('n-close').addEventListener('click', function(){ closeSheet(); renderAll(); });
   document.getElementById('n-phone').addEventListener('click', openNotifySettings);
+  var nrw = document.getElementById('n-rewards'); if (nrw) nrw.addEventListener('click', function(){ openMyRewards(renderNotifs); });
   bindRemAlerts(card, renderNotifsList);
 }
 // A plan gets its own chat with everyone invited.
