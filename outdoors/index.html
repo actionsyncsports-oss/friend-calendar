@@ -98,6 +98,7 @@ button{font-family:inherit}
 .modebtn{position:absolute;left:10px;top:10px;z-index:1000;border:none;border-radius:999px;padding:8px 14px;font:700 14px var(--sans,system-ui);background:rgba(15,23,42,.88);color:#fde68a;box-shadow:0 0 0 1.5px rgba(234,179,8,.6),0 4px 14px rgba(0,0,0,.4);cursor:pointer}
 .modebtn.on{background:#eab308;color:#0f172a}
 .pin{position:relative}
+.pin .bzn.ok{background:#16a34a;color:#fff}
 .pin .bzn{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#db2777;color:#fff;font:700 10px/16px system-ui;text-align:center;padding:0 3px}
 .bounty-reward{margin-top:8px;font-size:15px;font-weight:800;color:#fdba74}
 .bounty-code.wait b{font-size:30px;letter-spacing:0}.bounty-code.no{background:rgba(248,113,113,.1);box-shadow:inset 0 0 0 1.5px rgba(248,113,113,.5)}.bounty-code .rinfo{margin-top:8px;font-size:14px;color:#fde68a;font-weight:700;white-space:pre-line}
@@ -192,7 +193,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04g · outdoors</div>
+<div class="stamp">V04h · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1553,6 +1554,8 @@ function bizWhy(b){
   return out.join(' · ');
 }
 function forYou(b){ return b.following || (b.match && b.match.length); }
+// An event belongs in "For you" if you're going, you follow the business, or the business offers what you like.
+function evForYou(e){ var b = bizById(e.business_id); return BIZ_ALL || !ME || e.mine_going || e.following || !!(b && forYou(b)); }
 function bizShown(){ return BIZ.biz.filter(function(b){ return BIZ_ALL || !ME || forYou(b); }); }
 function bizById(id){ return BIZ.biz.filter(function(b){ return b.id === id; })[0]; }
 function openNow(h){
@@ -1584,13 +1587,17 @@ function drawBizMarkers(){
     var m = L.marker([b.lat, b.lng], { icon:bizPin((BIZ_ICON[b.type] || '🏪') + (n ? '<span class="bzn">' + n + '</span>' : ''), b.following ? '#eab308' : '#a16207', 34), title:b.name, zIndexOffset:700 });
     m.on('click', function(){ openBiz(b.id); }); m.addTo(_bizLayer);
   });
-  if (MODE !== 'biz' && z < 11) return;
   BIZ.events.forEach(function(e){
-    if (e.at_biz) return;
-    if (MODE === 'biz' && !BIZ_ALL && ME && !e.following && !(bizById(e.business_id) && forYou(bizById(e.business_id)))) return;
-    var m = L.marker([e.lat, e.lng], { icon:bizPin('🎟️', '#db2777', 28), title:e.title, zIndexOffset:750 });
+    var mine = !!e.mine_going;   // events you've joined always show, at any zoom, wherever they are
+    if (!mine) {
+      if (MODE !== 'biz' && z < 11) return;
+      if (e.at_biz && (MODE !== 'biz' || bizShown().some(function(b){ return b.id === e.business_id; }))) return;   // counted on the business pin
+      if (MODE === 'biz' && !evForYou(e)) return;
+    }
+    var m = L.marker([e.lat, e.lng], { icon:bizPin(mine ? '🎟️<span class="bzn ok">✓</span>' : '🎟️', mine ? '#16a34a' : '#db2777', mine ? 32 : 28), title:e.title + (mine ? ' · you’re going' : ''), zIndexOffset:mine ? 790 : 750 });
     m.on('click', function(){ openBizEvent(e.id); }); m.addTo(_bizLayer);
   });
+  if (MODE !== 'biz' && z < 11) return;
   BIZ.bounties.forEach(function(y){
     var m = L.marker([y.lat, y.lng], { icon:bizPin('🎯', y.my_code ? '#64748b' : '#f97316', 30), title:y.title, zIndexOffset:760 });
     m.on('click', function(){ openBounty(y.id); }); m.addTo(_bizLayer);
@@ -1611,7 +1618,8 @@ function renderBiz(){
   document.getElementById('tabs').innerHTML = '<button class="fchip' + (BIZ_ALL ? '' : ' on') + '" data-bzall="0">★ For you</button><button class="fchip' + (BIZ_ALL ? ' on' : '') + '" data-bzall="1">All local businesses</button>';
   var bs = bizShown().map(function(b){ return { b:b, d:distTo(b) }; }).sort(function(a, c){ return a.d - c.d; });
   var shownIds = {}; bs.forEach(function(x){ shownIds[x.b.id] = 1; });
-  var evs = BIZ.events.filter(function(e){ return BIZ_ALL || !ME || shownIds[e.business_id] || e.following; });
+  var evs = BIZ.events.filter(function(e){ return evForYou(e) || shownIds[e.business_id]; })
+    .sort(function(a, c){ return (c.mine_going ? 1 : 0) - (a.mine_going ? 1 : 0) || (a.date < c.date ? -1 : a.date > c.date ? 1 : 0); });
   var bys = BIZ.bounties.slice().sort(function(a, c){ return distTo(a) - distTo(c); });
   document.getElementById('fh-l').textContent = bs.length + (bs.length === 1 ? ' business' : ' businesses') + (BIZ_ALL || !ME ? ' nearby' : ' for you');
   document.getElementById('fh-r').textContent = evs.length + ' events · ' + bys.length + ' bounties';
@@ -1630,7 +1638,7 @@ function renderBiz(){
   document.getElementById('feed').innerHTML = h;
 }
 function evRowHtml(e){
-  return '<div class="row" data-be="' + esc(e.id) + '"><div class="dot" style="background:#db2777">🎟️</div><div style="min-width:0;flex:1"><div class="nm">' + esc(e.title) + '</div>'
+  return '<div class="row" data-be="' + esc(e.id) + '"><div class="dot" style="background:' + (e.mine_going ? '#16a34a' : '#db2777') + '">🎟️</div><div style="min-width:0;flex:1"><div class="nm">' + esc(e.title) + (e.mine_going ? ' <span style="color:#4ade80;font-size:12px;font-weight:700">✓ You’re going</span>' : '') + '</div>'
     + '<div class="mt">' + esc(evWhen(e)) + ' · ' + esc(e.business_name) + '</div>'
     + '<div class="mt">' + esc(e.at_biz ? 'At ' + e.business_name : e.place_name || 'On the map') + ' · ' + e.going + ' going' + (e.signup ? ' · ' + signTxt(e) : '') + '</div></div></div>';
 }
