@@ -87,6 +87,14 @@ button{font-family:inherit}
 .legend .lg-h{font-weight:700;color:var(--text,#e5e7eb);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none}
 .legend .lg-x{margin-left:auto;padding-left:8px;transition:transform .15s}
 .legend.min .lg-b{display:none}
+.modebtn{position:absolute;left:10px;top:10px;z-index:1000;border:none;border-radius:999px;padding:8px 14px;font:700 14px var(--sans,system-ui);background:rgba(15,23,42,.88);color:#fde68a;box-shadow:0 0 0 1.5px rgba(234,179,8,.6),0 4px 14px rgba(0,0,0,.4);cursor:pointer}
+.modebtn.on{background:#eab308;color:#0f172a}
+.pin{position:relative}
+.pin .bzn{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:#db2777;color:#fff;font:700 10px/16px system-ui;text-align:center;padding:0 3px}
+.bounty-reward{margin-top:8px;font-size:15px;font-weight:800;color:#fdba74}
+.bounty-code{margin-top:12px;border-radius:14px;padding:12px;background:rgba(249,115,22,.12);box-shadow:inset 0 0 0 1.5px rgba(249,115,22,.5);text-align:center}
+.bounty-code div{font-size:12px;color:var(--soft)}.bounty-code b{display:block;font-size:32px;letter-spacing:6px;margin:4px 0;font-family:ui-monospace,monospace}.bounty-code span{font-size:13px}
+.tags .tg.ok{background:rgba(234,179,8,.22);color:#fde68a}
 .pickbar{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 64px);z-index:2500;background:#a855f7;color:#fff;border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.35;box-shadow:0 6px 20px rgba(0,0,0,.45)}
 .pickbar button{margin-left:6px;border:none;border-radius:999px;padding:5px 12px;background:rgba(255,255,255,.22);color:#fff;font-weight:700;cursor:pointer}
 .legend.min .lg-x{transform:rotate(-90deg)}
@@ -160,6 +168,7 @@ button{font-family:inherit}
       <div id="map"></div>
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
+      <button class="modebtn" id="modebtn" type="button" title="Switch between the outdoors map and local businesses">🏪 Local</button>
       <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#cbd5e1;height:3px"></i>Paved path</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div><div><i style="background:repeating-linear-gradient(90deg,#38bdf8 0 8px,transparent 8px 11px)"></i>Canoe / kayak route</div><div><i style="background:#2dd4bf"></i>Whitewater run</div></div></div>
     </div>
     <div class="feed-wrap">
@@ -173,7 +182,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04b · outdoors</div>
+<div class="stamp">V04c · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -459,6 +468,7 @@ function passes(p, sel){
 }
 function pinHtml(p, sel){ return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div>'; }
 function render(){
+  if (MODE === 'biz') { renderBiz(); return; }
   var all = inCircle(), w = wide();
   var list = all.filter(function(x){ return passes(x.p, FSEL); });
   // Counts: what you'd get by adding each filter to what's on now.
@@ -725,7 +735,7 @@ function openPlace(id, fromMap){
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
     + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
-    + (plansAt(p).length ? '<div class="fsec">📅 Plans here</div><div id="pl-plans">' + plansAt(p).map(planRowHtml).join('') + '</div>' : '')
+    + (plansAt(p).length ? '<div class="fsec">📅 Plans here</div><div id="pl-plans">' + plansAt(p).map(planRowHtml).join('') + '</div>' : '') + bizAtHtml(p)
     + (PICK ? '' : '<a class="btn" id="pl-plan" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + calUrl('/?open=planat&' + placeQs(p)) + '">📅 Plan something here</a>')
     + (CHECKIN_CATS.test(p.cat) ? '<button class="btn" id="pl-did" style="width:100%;margin-top:8px">' + ({ pts:'✅ Added to your Activity · +10 trace', already:'✅ Already in your Activity for today', ok:'✅ In your Activity for today' }[DID[p.id + '|' + todayStr()]] || '✅ I did this today') + '</button>'
         + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px;text-align:center">Adds it to your Activity and Trace (+10). GPS recording is coming.</div>' : '')
@@ -739,6 +749,7 @@ function openPlace(id, fromMap){
   var sb = document.getElementById('pl-shape'); if (sb) sb.addEventListener('click', function(){ showShape(p); });
   var pk = document.getElementById('pl-pick'); if (pk) pk.addEventListener('click', function(){ usePickedSpot(p); });
   var pls = document.getElementById('pl-plans'); if (pls) pls.addEventListener('click', function(e){ var r = e.target.closest('[data-plan]'); if (r) openPlan(r.dataset.plan); });
+  document.querySelectorAll('#sheet .bz-at [data-be],#sheet .bz-at [data-by]').forEach(function(r){ r.addEventListener('click', function(){ if (r.dataset.be) openBizEvent(r.dataset.be); else openBounty(r.dataset.by); }); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
   var did = document.getElementById('pl-did'); if (did) did.addEventListener('click', function(){ if (!DID[p.id + '|' + todayStr()]) checkIn(p); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
@@ -1365,6 +1376,7 @@ function setMe(u){
   if (ME && sbc()) sbc().rpc('as_is_admin').then(function(r){ IS_ADMIN = !r.error && r.data === true; }, function(){});
   _updBox = null; loadUpdates();
   if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); } else { LOGS = {}; PLANS = {}; drawPlanMarkers(); render(); }
+  loadBiz(true);
 }
 function openSignIn(after){
   var sh = document.getElementById('sheet');
@@ -1413,7 +1425,7 @@ if (window.AS && AS.auth) { AS.auth.ready().then(function(r){ setMe(r && r.user)
 // You see your own, ones you're invited to or joined, your friends' (when shared with you) and public ones.
 // "Plan something here" and "Pick a spot on the map" both hand over to Friend Calendar's own plan form.
 var PLANS = {}, _planBox = null, _planLayer = L.layerGroup().addTo(map), _planMarkers = {};
-var PICK = new URLSearchParams(location.search).get('pick') === 'plan';
+var PICK = (function(k){ return /^(plan|biz|event|bounty)$/.test(k || '') ? k : null; })(new URLSearchParams(location.search).get('pick'));
 function calUrl(path){ return CAL + path; }
 function placeQs(p){ return 'pid=' + encodeURIComponent(p.id) + '&pn=' + encodeURIComponent((p.name || CATS[p.cat].label).slice(0, 80)) + '&lat=' + p.lat + '&lng=' + p.lng; }
 function hr(h){ h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? 'am' : 'pm'); }
@@ -1477,15 +1489,217 @@ function openPlan(id){
     });
   });
 }
-// Pick mode: Friend Calendar's plan form sent you here to choose a spot.
+// Pick mode: Friend Calendar sent you here to choose a spot -- for a plan, the business itself, an event or a bounty.
+// Tap a place and "Use this spot", or tap anywhere on the map to drop a pin there.
+var PICK_BACK = { plan:'planresume', biz:'bizspot', event:'bizevresume', bounty:'bountyresume' };
+var PICK_WHAT = { plan:'your plan', biz:'your business', event:'your event', bounty:'your bounty' };
+var _pickPin = null;
 if (PICK) {
   var _pb = document.createElement('div');
   _pb.className = 'pickbar';
-  _pb.innerHTML = '📍 <b>Pick a spot for your plan</b> — tap a place, then “Use this spot”. <button type="button" id="pick-x">Cancel</button>';
+  _pb.innerHTML = '📍 <b>Pick a spot for ' + PICK_WHAT[PICK] + '</b> — tap a place, or tap the map to drop a pin. <button type="button" id="pick-x">Cancel</button>';
   document.body.appendChild(_pb);
-  document.getElementById('pick-x').addEventListener('click', function(){ location.href = calUrl('/?open=planresume'); });
+  document.getElementById('pick-x').addEventListener('click', function(){ location.href = calUrl('/?open=' + PICK_BACK[PICK]); });
+  map.on('click', function(ev){
+    if (document.getElementById('sheet').classList.contains('on')) return;
+    var ll = ev.latlng, pt = { id:'pin', name:'Dropped pin', lat:Math.round(ll.lat * 1e5) / 1e5, lng:Math.round(ll.lng * 1e5) / 1e5, cat:'view' };
+    if (_pickPin) map.removeLayer(_pickPin);
+    _pickPin = L.marker(ll, { icon:L.divIcon({ className:'', html:'<div class="pin sel" style="background:#a855f7">📍</div>', iconSize:[34, 34], iconAnchor:[17, 30] }) }).addTo(map);
+    var box = document.createElement('div');
+    box.innerHTML = '<div style="font-size:13px;margin-bottom:6px">Use this point for ' + PICK_WHAT[PICK] + '?</div><button class="btn pri" type="button" style="width:100%">📍 Use this point</button>';
+    box.querySelector('button').addEventListener('click', function(){ usePickedSpot(pt); });
+    _pickPin.bindPopup(box, { closeButton:true }).openPopup();
+  });
 }
-function usePickedSpot(p){ location.href = calUrl('/?open=planresume&' + placeQs(p)); }
+function usePickedSpot(p){ location.href = calUrl('/?open=' + PICK_BACK[PICK] + '&' + placeQs(p)); }
+
+// ---- Local: the business map, business events and bounties (fc_map_business, section 87) ----
+// A separate map, like Friend Calendar's separate Following calendar: businesses you follow, or that offer
+// something you like ("Offers burgers · you like burgers"). Their events and bounties at outdoor spots also
+// show on the outdoors map. Works signed out (no follows or likes then, so it shows everything nearby).
+var MODE = 'out', BIZ = { biz:[], events:[], bounties:[] }, _bizBox = null, _bizLayer = L.layerGroup().addTo(map), BIZ_ALL = false, CATL = {};
+var BIZ_ICON = { bar:'🍺', restaurant:'🍽️', cafe:'☕', venue:'🎤', gym:'🏋️', shop:'🛍️', guide:'🧭', club:'👥', other:'🏪' };
+var BIZ_TYPE = { bar:'Bar or pub', restaurant:'Restaurant', cafe:'Café', venue:'Venue', gym:'Gym or studio', shop:'Shop', guide:'Guide or outfitter', club:'Club or league', other:'Local business' };
+// What businesses offer, in words: read from Friend Calendar's shared list without loading it as a script
+// (it has its own CATS, which would clash with the map's).
+fetch('/catalog.js').then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
+  try { (new Function(t + ';return CATALOG;'))().forEach(function(c){ CATL[c[0]] = c[1]; }); } catch (e) {}
+  if (MODE === 'biz') render();
+}, function(){});
+function offerLabel(k){ return CATL[k] || String(k).replace(/^[a-z]+:/, '').replace(/[-_]/g, ' '); }
+function bizWhy(b){
+  var m = (b.match || []).map(offerLabel), out = [];
+  if (b.following) out.push('★ You follow');
+  if (m.length === 1) out.push('Offers ' + m[0].toLowerCase() + ' · you like ' + m[0].toLowerCase());
+  else if (m.length) out.push('Offers ' + m.slice(0, 3).join(', ').toLowerCase() + ' · things you like');
+  return out.join(' · ');
+}
+function forYou(b){ return b.following || (b.match && b.match.length); }
+function bizShown(){ return BIZ.biz.filter(function(b){ return BIZ_ALL || !ME || forYou(b); }); }
+function bizById(id){ return BIZ.biz.filter(function(b){ return b.id === id; })[0]; }
+function openNow(h){
+  if (!h) return '';
+  var d = new Date(), wd = (d.getDay() + 6) % 7, hr = d.getHours() + d.getMinutes() / 60, r = h[wd] && h[wd][0], y = h[(wd + 6) % 7] && h[(wd + 6) % 7][0];
+  if ((r && hr >= r[0] && hr < r[1]) || (y && y[1] > 24 && hr < y[1] - 24)) return '<span style="color:#4ade80;font-weight:700">Open now</span>' + (r && hr >= r[0] ? ' · until ' + hr12(r[1]) : '');
+  return '<span style="color:#fca5a5;font-weight:700">Closed now</span>' + (r && hr < r[0] ? ' · opens ' + hr12(r[0]) : '');
+}
+function hr12(h){ return h === 24 ? 'midnight' : hr(h); }
+function evWhen(x){ return x.all_day || x.start_hour == null ? planWhen({ date:x.date, start_hour:0, end_hour:0 }).split(' · ')[0] + ' · all day' : planWhen(x); }
+function loadBiz(force){
+  var sb = sbc(); if (!sb || (wide() && MODE !== 'biz')) return;
+  var b = map.getBounds().pad(0.5), box = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+  if (!force && _bizBox && box[0] >= _bizBox[0] && box[1] >= _bizBox[1] && box[2] <= _bizBox[2] && box[3] <= _bizBox[3]) return;
+  var big = map.getBounds().pad(1.5);
+  sb.rpc('fc_map_business', { s:big.getSouth(), w:big.getWest(), n:big.getNorth(), e:big.getEast() }).then(function(r){
+    if (r.error || !r.data) return;   // database not updated yet (section 87)
+    _bizBox = [big.getSouth(), big.getWest(), big.getNorth(), big.getEast()];
+    BIZ = { biz:r.data.biz || [], events:r.data.events || [], bounties:r.data.bounties || [] };
+    drawBizMarkers(); if (MODE === 'biz') render();
+  });
+}
+function bizPin(html, bg, size){ return L.divIcon({ className:'', html:'<div class="pin" style="background:' + bg + ';width:' + size + 'px;height:' + size + 'px;font-size:' + Math.round(size / 2) + 'px">' + html + '</div>', iconSize:[size, size], iconAnchor:[size / 2, size / 2] }); }
+function drawBizMarkers(){
+  _bizLayer.clearLayers();
+  var z = map.getZoom();
+  if (MODE === 'biz') bizShown().forEach(function(b){
+    var n = BIZ.events.filter(function(e){ return e.business_id === b.id && e.at_biz; }).length;
+    var m = L.marker([b.lat, b.lng], { icon:bizPin((BIZ_ICON[b.type] || '🏪') + (n ? '<span class="bzn">' + n + '</span>' : ''), b.following ? '#eab308' : '#a16207', 34), title:b.name, zIndexOffset:700 });
+    m.on('click', function(){ openBiz(b.id); }); m.addTo(_bizLayer);
+  });
+  if (MODE !== 'biz' && z < 11) return;
+  BIZ.events.forEach(function(e){
+    if (e.at_biz) return;
+    if (MODE === 'biz' && !BIZ_ALL && ME && !e.following && !(bizById(e.business_id) && forYou(bizById(e.business_id)))) return;
+    var m = L.marker([e.lat, e.lng], { icon:bizPin('🎟️', '#db2777', 28), title:e.title, zIndexOffset:750 });
+    m.on('click', function(){ openBizEvent(e.id); }); m.addTo(_bizLayer);
+  });
+  BIZ.bounties.forEach(function(y){
+    var m = L.marker([y.lat, y.lng], { icon:bizPin('🎯', y.my_code ? '#64748b' : '#f97316', 30), title:y.title, zIndexOffset:760 });
+    m.on('click', function(){ openBounty(y.id); }); m.addTo(_bizLayer);
+  });
+}
+function setMode(md){
+  MODE = md;
+  var out = md !== 'biz';
+  [_layer, _lineLayer, _logLayer].forEach(function(l){ if (out && !FOCUS && !map.hasLayer(l)) l.addTo(map); if (!out && map.hasLayer(l)) map.removeLayer(l); });
+  document.getElementById('legend').style.display = out ? '' : 'none';
+  document.getElementById('modebtn').innerHTML = out ? '🏪 Local' : '🏞 Outdoors';
+  document.getElementById('modebtn').classList.toggle('on', !out);
+  try { localStorage.setItem('aso_mode', md); } catch (e) {}
+  closeSheet(); drawBizMarkers(); loadBiz(true); render(); document.getElementById('feed').scrollTop = 0;
+}
+function distTo(x){ return haversine(CIRCLE.lat, CIRCLE.lng, x.lat, x.lng); }
+function renderBiz(){
+  document.getElementById('tabs').innerHTML = '<button class="fchip' + (BIZ_ALL ? '' : ' on') + '" data-bzall="0">★ For you</button><button class="fchip' + (BIZ_ALL ? ' on' : '') + '" data-bzall="1">All local businesses</button>';
+  var bs = bizShown().map(function(b){ return { b:b, d:distTo(b) }; }).sort(function(a, c){ return a.d - c.d; });
+  var shownIds = {}; bs.forEach(function(x){ shownIds[x.b.id] = 1; });
+  var evs = BIZ.events.filter(function(e){ return BIZ_ALL || !ME || shownIds[e.business_id] || e.following; });
+  var bys = BIZ.bounties.slice().sort(function(a, c){ return distTo(a) - distTo(c); });
+  document.getElementById('fh-l').textContent = bs.length + (bs.length === 1 ? ' business' : ' businesses') + (BIZ_ALL || !ME ? ' nearby' : ' for you');
+  document.getElementById('fh-r').textContent = evs.length + ' events · ' + bys.length + ' bounties';
+  var h = '';
+  if (!ME) h += '<div class="note" style="margin-top:0">Sign in to see the places you follow and the ones that offer what you like. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
+  else if (!bs.length && !BIZ_ALL) h += '<div class="empty">No businesses you follow or that offer what you like around here yet. <a href="#" data-bzall="1" style="color:var(--cyan)">See all local businesses</a>. Follow places from their QR code or page in Friend Calendar, and add likes in your profile.</div>';
+  h += bs.slice(0, 100).map(function(x){
+    var b = x.b, why = bizWhy(b), ne = BIZ.events.filter(function(e){ return e.business_id === b.id; }).length;
+    return '<div class="row" data-bz="' + esc(b.id) + '"><div class="dot" style="background:' + (b.following ? '#eab308' : '#a16207') + '">' + (BIZ_ICON[b.type] || '🏪') + '</div><div style="min-width:0;flex:1">'
+      + '<div class="nm">' + esc(b.name) + '</div><div class="mt">' + esc(BIZ_TYPE[b.type] || 'Local business') + ' · ' + km(x.d) + ' away' + (ne ? ' · ' + ne + ' event' + (ne === 1 ? '' : 's') : '') + '</div>'
+      + (why ? '<div class="mt" style="color:#fde68a">' + esc(why) + '</div>' : '') + '</div></div>';
+  }).join('');
+  if (evs.length) h += '<div class="fsec" style="margin:12px 4px 6px">🎟 Coming up</div>' + evs.slice(0, 60).map(evRowHtml).join('');
+  if (bys.length) h += '<div class="fsec" style="margin:12px 4px 6px">🎯 Bounties</div>' + bys.slice(0, 60).map(bountyRowHtml).join('');
+  if (!bs.length && !evs.length && !bys.length && (BIZ_ALL || !ME)) h += '<div class="empty">No local businesses on the map around here yet. Businesses add themselves from Business tools in Friend Calendar.</div>';
+  document.getElementById('feed').innerHTML = h;
+}
+function evRowHtml(e){
+  return '<div class="row" data-be="' + esc(e.id) + '"><div class="dot" style="background:#db2777">🎟️</div><div style="min-width:0;flex:1"><div class="nm">' + esc(e.title) + '</div>'
+    + '<div class="mt">' + esc(evWhen(e)) + ' · ' + esc(e.business_name) + '</div>'
+    + '<div class="mt">' + esc(e.at_biz ? 'At ' + e.business_name : e.place_name || 'On the map') + ' · ' + e.going + ' going' + (e.signup ? ' · ' + signTxt(e) : '') + '</div></div></div>';
+}
+function signTxt(e){ return e.cap ? e.signed + ' of ' + e.cap + ' signed up' : e.signed + ' signed up'; }
+function bountyRowHtml(y){
+  return '<div class="row" data-by="' + esc(y.id) + '"><div class="dot" style="background:' + (y.my_code ? '#64748b' : '#f97316') + '">🎯</div><div style="min-width:0;flex:1"><div class="nm">' + esc(y.title) + '</div>'
+    + '<div class="mt">🎁 ' + esc(y.reward) + ' · ' + esc(y.business_name) + '</div>'
+    + '<div class="mt">' + (y.my_code ? 'You claimed this · code ' + esc(y.my_code) : (y.max_claims - y.claims) + ' left · until ' + esc(shortDay(y.ends))) + ' · ' + km(distTo(y)) + ' away</div></div></div>';
+}
+function shortDay(d){ return new Date(d + 'T12:00:00').toLocaleDateString('en', { month:'short', day:'numeric' }); }
+document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-bzall]'); if (b && MODE === 'biz') { BIZ_ALL = b.dataset.bzall === '1'; drawBizMarkers(); render(); } });
+document.getElementById('feed').addEventListener('click', function(e){
+  var t = e.target.closest('[data-bz],[data-be],[data-by],[data-bzall]'); if (!t) return;
+  e.preventDefault();
+  if (t.dataset.bzall) { BIZ_ALL = true; drawBizMarkers(); render(); }
+  else if (t.dataset.bz) openBiz(t.dataset.bz); else if (t.dataset.be) openBizEvent(t.dataset.be); else openBounty(t.dataset.by);
+});
+function sheetOpen(html, lat, lng){
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  sh.innerHTML = html + '<button class="btn" id="bz-x" style="width:100%;margin-top:12px">Close</button>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  if (lat != null) map.panTo([lat, lng]);
+  document.getElementById('bz-x').addEventListener('click', closeSheet);
+  return sh;
+}
+function dirBtn(lat, lng){ return '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lng + '">Directions</a>'; }
+function openBiz(id){
+  var b = bizById(id); if (!b) return;
+  var evs = BIZ.events.filter(function(e){ return e.business_id === id; }), bys = BIZ.bounties.filter(function(y){ return y.business_id === id; }), why = bizWhy(b);
+  var sh = sheetOpen('<div class="cat" style="color:#eab308">' + (BIZ_ICON[b.type] || '🏪') + ' ' + esc(BIZ_TYPE[b.type] || 'Local business') + ' · ✓ verified</div><h3>' + esc(b.name) + '</h3>'
+    + '<div style="font-size:13px;color:var(--soft);margin-top:2px">' + esc([b.address, b.town].filter(Boolean).join(', ')) + '</div>'
+    + (b.hours ? '<div style="font-size:13.5px;margin-top:6px">' + openNow(b.hours) + '</div>' : '')
+    + (why ? '<div style="font-size:13.5px;margin-top:6px;color:#fde68a">' + esc(why) + '</div>' : '')
+    + ((b.offers || []).length ? '<div class="fsec">What they offer</div><div class="tags">' + b.offers.slice(0, 16).map(function(k){ return '<span class="tg' + ((b.match || []).indexOf(k) !== -1 ? ' ok' : '') + '">' + esc(offerLabel(k)) + '</span>'; }).join('') + '</div>' : '')
+    + (evs.length ? '<div class="fsec">🎟 Coming up</div><div id="bz-evs">' + evs.map(evRowHtml).join('') + '</div>' : '')
+    + (bys.length ? '<div class="fsec">🎯 Bounties</div><div id="bz-bys">' + bys.map(bountyRowHtml).join('') + '</div>' : '')
+    + '<div style="font-size:12.5px;color:var(--soft);margin-top:8px">' + b.followers + ' follower' + (b.followers === 1 ? '' : 's') + (b.following ? ' · including you' : '') + '</div>'
+    + '<div class="acts"><a class="btn pri" href="' + calUrl('/?b=' + encodeURIComponent(b.id)) + '">' + (b.following ? 'Open in Friend Calendar' : '★ Follow in Friend Calendar') + '</a>' + dirBtn(b.lat, b.lng) + '</div>', b.lat, b.lng);
+  sh.querySelectorAll('[data-be]').forEach(function(r){ r.addEventListener('click', function(){ openBizEvent(r.dataset.be); }); });
+  sh.querySelectorAll('[data-by]').forEach(function(r){ r.addEventListener('click', function(){ openBounty(r.dataset.by); }); });
+}
+function openBizEvent(id){
+  var e = BIZ.events.filter(function(x){ return x.id === id; })[0]; if (!e) return;
+  var full = e.cap && e.signed >= e.cap;
+  var sh = sheetOpen('<div class="cat" style="color:#f472b6">🎟 ' + (e.special ? 'App-only special' : 'Event') + ' · ' + esc(e.business_name) + '</div><h3>' + esc(e.title) + '</h3>'
+    + '<div style="font-size:14px;margin-top:6px">' + esc(evWhen(e)) + '</div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-top:4px">' + esc(e.at_biz ? 'At ' + e.business_name : 'At ' + (e.place_name || 'this spot')) + '</div>'
+    + (e.note ? '<div style="font-size:13.5px;margin-top:8px;white-space:pre-line">' + esc(e.note) + '</div>' : '')
+    + '<div style="font-size:13.5px;margin-top:8px"><b>' + e.going + '</b> going' + (e.mine_going ? ' — including you' : '') + (e.signup ? ' · ' + signTxt(e) + (full ? ' · <b style="color:#fca5a5">full</b>' : '') : '') + '</div>'
+    + '<div class="acts">' + (e.signup && !full ? '<a class="btn pri" href="' + calUrl('/?reg=' + encodeURIComponent(e.id)) + '">' + (e.signup === 'form' ? '📝 Register' : '✋ Sign up') + '</a>' : '')
+    + '<a class="btn' + (e.signup && !full ? '' : ' pri') + '" href="' + calUrl('/?e=' + encodeURIComponent(e.id)) + '">Open in Friend Calendar</a>'
+    + (bizById(e.business_id) ? '<button class="btn" id="be-biz">' + esc(e.business_name) + '</button>' : '') + dirBtn(e.lat, e.lng) + '</div>', e.lat, e.lng);
+  var bb = sh.querySelector('#be-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(e.business_id); });
+}
+function openBounty(id, msg){
+  var y = BIZ.bounties.filter(function(x){ return x.id === id; })[0]; if (!y) return;
+  var left = y.max_claims - y.claims;
+  var sh = sheetOpen('<div class="cat" style="color:#fb923c">🎯 Bounty · ' + esc(y.business_name) + '</div><h3>' + esc(y.title) + '</h3>'
+    + '<div class="bounty-reward">🎁 ' + esc(y.reward) + '</div>'
+    + (y.task ? '<div style="font-size:14px;margin-top:8px;white-space:pre-line">' + esc(y.task) + '</div>' : '')
+    + '<div style="font-size:13px;color:var(--soft);margin-top:6px">At ' + esc(y.place_name || 'this spot') + ' · until ' + esc(shortDay(y.ends)) + ' · ' + Math.max(left, 0) + ' of ' + y.max_claims + ' left</div>'
+    + (y.my_code ? '<div class="bounty-code"><div>Your code</div><b>' + esc(y.my_code) + '</b><span>' + (y.my_status === 'redeemed' ? '✓ Redeemed' : y.my_status === 'rejected' ? 'Not accepted by ' + esc(y.business_name) : 'Show this at ' + esc(y.business_name) + ' to get your reward') + '</span></div>'
+      : y.mine ? '<div class="note">This is your bounty. See claims in Business tools in Friend Calendar.</div>'
+      : left <= 0 ? '<div class="note">All the rewards for this one have been claimed.</div>'
+      : '<div class="fsec">Done it?</div>' + (y.proof === 'note' ? '<textarea id="by-note" rows="2" maxlength="400" placeholder="Say what you did, e.g. Picked up a full bag by the bridge" style="width:100%;box-sizing:border-box"></textarea>' : '')
+        + '<div id="by-err" style="color:#fca5a5;font-size:13px;margin-top:6px">' + esc(msg || '') + '</div><button class="btn pri" id="by-claim" style="width:100%;margin-top:6px">✅ I did it — get my code</button>'
+        + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code and what you wrote, not your name.</div>')
+    + '<div class="acts">' + (bizById(y.business_id) ? '<button class="btn" id="by-biz">' + esc(y.business_name) + '</button>' : '') + dirBtn(y.lat, y.lng) + '</div>', y.lat, y.lng);
+  var bb = sh.querySelector('#by-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(y.business_id); });
+  var cb = sh.querySelector('#by-claim'); if (cb) cb.addEventListener('click', function(){
+    if (!ME) { openSignIn(function(){ openBounty(id); }); return; }
+    var nt = sh.querySelector('#by-note');
+    if (nt && nt.value.trim().length < 3) { sh.querySelector('#by-err').textContent = 'Say what you did (a few words is fine).'; nt.focus(); return; }
+    cb.disabled = true; cb.textContent = 'Claiming…';
+    sbc().rpc('fc_claim_bounty', { p_bounty:id, p_note:nt ? nt.value : '' }).then(function(r){
+      if (r.error) { openBounty(id, r.error.message); return; }
+      y.my_code = r.data.code; y.my_status = r.data.status; if (!r.data.again) y.claims += 1;
+      drawBizMarkers(); openBounty(id);
+    });
+  });
+}
+// A place's own sheet lists events and bounties set at it.
+function bizAtHtml(p){
+  var evs = BIZ.events.filter(function(e){ return e.place_id === p.id && !e.at_biz; }), bys = BIZ.bounties.filter(function(y){ return y.place_id === p.id; });
+  return (evs.length ? '<div class="fsec">🎟 Events here</div><div class="bz-at">' + evs.map(evRowHtml).join('') + '</div>' : '')
+    + (bys.length ? '<div class="fsec">🎯 Bounties here</div><div class="bz-at">' + bys.map(bountyRowHtml).join('') + '</div>' : '');
+}
 // ---- Phone back button ----
 // Back always comes back to the plain map: it closes the details sheet, the Filters panel, search results, or
 // "Only showing" in that order. On the plain map, the first back says "Press back again to exit" and a second
@@ -1545,7 +1759,7 @@ document.getElementById('locate').addEventListener('click', function(){ locate(f
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
-map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); loadPlans(); }, 350); });
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); loadPlans(); loadBiz(); }, 350); drawBizMarkers(); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
   // A link like /outdoors/?at=49.1,-123.2&place=<id> (from the admin app) opens that spot.
@@ -1556,6 +1770,10 @@ map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv);
   } else if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
   map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('aso_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
   drawCircle(); render(); ensureCells();
+  L.DomEvent.disableClickPropagation(document.getElementById('modebtn'));
+  document.getElementById('modebtn').addEventListener('click', function(){ setMode(MODE === 'biz' ? 'out' : 'biz'); });
+  var md = null; try { md = localStorage.getItem('aso_mode'); } catch (e) {}
+  if (q.get('local') === '1' || (md === 'biz' && !PICK)) setMode('biz'); else loadBiz(true);
 })();
 </script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});</script>
