@@ -127,6 +127,17 @@ button{font-family:inherit}
 .tg.ok{background:rgba(34,197,94,.16);color:#86efac}
 .tg.lsh{background:rgba(251,191,36,.15);color:#fcd34d}
 .tg.no{background:rgba(239,68,68,.16);color:#fca5a5}
+.mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:8px}
+.mtile{position:relative;aspect-ratio:1/1;border-radius:9px;overflow:hidden;background:#0a1220;border:1px solid var(--border);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:22px}
+.mtile img{width:100%;height:100%;object-fit:cover;display:block}
+.mtile .gifb{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:5px}
+.mtile .pvb{position:absolute;right:4px;top:4px;background:rgba(0,0,0,.7);font-size:10px;padding:1px 4px;border-radius:5px}
+.mpin{width:40px;height:40px;border-radius:10px;border:2px solid #fff;overflow:hidden;background:#0ea5e9;box-shadow:0 2px 8px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-size:18px;box-sizing:border-box}
+.mpin img{width:100%;height:100%;object-fit:cover;display:block}
+.xhair{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;z-index:1200;pointer-events:none}
+.xhair:before,.xhair:after{content:'';position:absolute;background:#38bdf8;box-shadow:0 0 0 1.5px rgba(0,0,0,.6)}
+.xhair:before{left:22px;top:0;width:2px;height:46px}.xhair:after{top:22px;left:0;height:2px;width:46px}
+.picbar{display:flex;align-items:center;gap:8px;background:#0b1724;border:1px solid rgba(56,189,248,.35);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;cursor:pointer}
 .empty{font-size:13px;color:var(--soft);padding:18px 6px;text-align:center;line-height:1.5}
 .status{position:absolute;left:50%;transform:translateX(-50%);top:10px;z-index:900;background:rgba(10,13,20,.88);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;color:var(--text);display:none;white-space:nowrap}
 .basebar{position:absolute;right:10px;top:10px;z-index:900;display:flex;flex-direction:column;gap:4px}
@@ -193,7 +204,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04j · outdoors</div>
+<div class="stamp">V04k · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -279,15 +290,105 @@ var SKI = {
 };
 function isSki(p){ var k = skiKind(p); return !!k && k !== 'shoe'; }
 var USE_G = { Snowmobile:['🛷', '#60a5fa'], Motorized:['🏍️', '#a78bfa'], 'Horse / hiking':['🐎', '#b45309'] };
-function glyphOf(p){ if (p.cat === 'surf' && p.k === 'kite') return '🪁'; var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].g; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? '🚵' : CATS[p.cat].g; }
+function glyphOf(p){ if (p.cat === 'surf' && p.k === 'kite') return '🪁'; if (p.cat === 'climb' && climbKinds(p).ferrata) return '🪜'; if (p.cat === 'climb' && climbKinds(p).ice && !climbKinds(p).sport && !climbKinds(p).trad) return '🧊'; var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].g; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][0] : p.cat === 'trail' && p.f === 'b' ? (bikeKinds(p).road ? '🚴' : '🚵') : CATS[p.cat].g; }
 function colorOf(p){ var k = (p.cat === 'run' || p.cat === 'ski') && skiKind(p); if (k) return SKI[k].color; return p.cat === 'trail' && USE_G[p.t.rs_use] ? USE_G[p.t.rs_use][1] : p.cat === 'trail' && p.f === 'b' ? '#ef4444' : CATS[p.cat].color; }
 function trailUse(p){ return p.t.rs_use || (p.f === 'b' ? 'Bike' : p.f === 'bh' ? 'Hike & bike' : 'Hike'); }
+// ---- Kinds within a sport ----
+// Biking: mountain, gravel & rail trails, road & paved, downhill & bike parks, BMX & pump tracks -- read from the
+// trail's surface, its bike rating and route type. Absence never reads as a kind: a trail with nothing listed is a dirt trail.
+var PAVEDS = /^(asphalt|paved|concrete|concrete:plates|concrete:lanes|paving_stones|sett|chipseal|metal)$/;
+var GRAVELS = /^(gravel|fine_gravel|compacted|pebblestone)$/;
+var RAILTRAIL = /rail[ -]?trail|railway|rail bed|\bkvr\b|kettle valley|trans[ -]?canada trail|great trail|galloping goose|columbia (&|and) western|petit train du nord/i;
+var BIKEK = { mtb:'Mountain bike trail', gravel:'Gravel / rail trail', road:'Road route or paved path', dh:'Downhill / bike park', bmx:'BMX / pump track' };
+var BIKET = { mtb:'MTB', gravel:'Gravel', road:'Paved', dh:'Downhill', bmx:'BMX' };
+function bikeKinds(p){
+  if (!isBike(p)) return {};
+  var t = p.t || {}, k = {}, sf = t.surface || '', nm = p.name || '';
+  if (p.cat === 'bike') {
+    if (/bmx|pump/i.test((t.sport || '') + ' ' + nm)) k.bmx = 1;
+    if (/mtb|mountain_biking|downhill/.test(t.sport || '') || /bike park|dirt ?jump|skills park|freeride/i.test(nm)) k.dh = 1;
+    if (!k.bmx && !k.dh) k.bmx = 1;
+    return k;
+  }
+  if (p.cat === 'run') { k.dh = 1; return k; }   // summer bike trails on ski runs: lift-served
+  var rated = t['mtb:scale:imba'] != null || t['mtb:scale'] != null;
+  if (t.route === 'bicycle') { if (GRAVELS.test(sf) || RAILTRAIL.test(nm)) k.gravel = 1; else k.road = 1; return k; }
+  if (rated || t.route === 'mtb') { k.mtb = 1; if (t['mtb:scale:imba'] === '4' || parseInt(t['mtb:scale'], 10) >= 4) k.dh = 1; return k; }
+  if (PAVEDS.test(sf)) { k.road = 1; return k; }
+  if (GRAVELS.test(sf) || RAILTRAIL.test(nm)) { k.gravel = 1; return k; }
+  if (sf === 'unpaved' && /^(track|cycleway)$/.test(t.highway || '')) { k.gravel = 1; return k; }
+  if (t.highway === 'cycleway' && !sf) { k.road = 1; return k; }   // a cycleway with no surface listed is nearly always paved
+  k.mtb = 1; return k;
+}
+// Climbing: p.t.cl from the build (climb.py) -- s sport, t trad, b bouldering, r top rope, i ice, m mixed, f via ferrata.
+// Many crags don't list their style yet; those show under Climbing only, never guessed into a kind.
+function climbKinds(p){
+  if (p.cat !== 'climb') return {};
+  var t = p.t || {}, c = t.cl || '', k = {};
+  if (t.indoor === 'yes' || /sports_centre|fitness_centre|sports_hall/.test(t.leisure || '') || (t.building && t.building !== 'no')) {
+    k.gym = 1; if (/b/.test(c) || /boulder/i.test(p.name || '')) k.bgym = 1; return k;
+  }
+  if (/s/.test(c)) k.sport = 1; if (/t/.test(c)) k.trad = 1; if (/b/.test(c)) k.boulder = 1;
+  if (/[im]/.test(c)) k.ice = 1; if (/f/.test(c) || t.highway === 'via_ferrata') k.ferrata = 1;
+  if (/r/.test(c) && !k.sport && !k.trad) k.rope = 1;
+  return k;
+}
+function climbSub(p){
+  var k = climbKinds(p);
+  if (k.gym) return k.bgym ? 'Bouldering gym' : 'Climbing gym';
+  if (k.ferrata) return 'Via ferrata';
+  var n = [['sport', 'sport'], ['trad', 'trad'], ['rope', 'top rope'], ['ice', 'ice']].filter(function(x){ return k[x[0]]; }).map(function(x){ return x[1]; });
+  var s = n.length ? n.join(' & ') + ' climbing' + (k.boulder ? ' · bouldering' : '') : k.boulder ? 'bouldering' : 'outdoor climbing';
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+// Paddling: canoeing, kayaking and stand-up paddleboarding are their own sports. A rental or club counts for what it
+// says it has (boat:* tags, rental=*, sport=*, or its name); one that doesn't say shows under Paddling only.
+var BOAT_W = { canoe:'canoe', kayak:'kayak', sup:'SUP', raft:'raft' };
+function boats(p){
+  var t = p.t || {}, b = {};
+  ['canoe', 'kayak', 'sup', 'raft'].forEach(function(k){ if (/^(yes|designated)$/.test(t['boat:' + k] || '')) b[k] = 1; });
+  var tx = ((t.rental || '') + ';' + (t.sport || '')).toLowerCase();
+  if (/canoe|dragon_boat/.test(tx)) b.canoe = 1;
+  if (/kayak/.test(tx)) b.kayak = 1;
+  if (/(^|[;_ ])sup($|[;_ ])|paddle_?board|stand_up_paddle|paddleboarding/.test(tx)) b.sup = 1;
+  if (/raft/.test(tx)) b.raft = 1;
+  if (!Object.keys(b).length) {
+    var nm = (p.name || '').toLowerCase();
+    if (/canoe/.test(nm)) b.canoe = 1;
+    if (/kayak/.test(nm)) b.kayak = 1;
+    if (/\bsup\b|paddle ?board|stand[ -]?up paddl/.test(nm)) b.sup = 1;
+    if (/\braft/.test(nm)) b.raft = 1;
+  }
+  return Object.keys(b).length ? b : null;
+}
+function paddleKinds(p){
+  if (p.cat === 'launch' || (/^(putin|takeout|putout)$/.test(p.k || '') && (isW(p, 'paddle') || isW(p, 'whitewater')))) return { canoe:1, kayak:1, sup:1 };
+  if (!isW(p, 'paddle')) return {};
+  if (p.k === 'route') return p.type === 'bckayak' || /kayak/.test(p.t.route || '') && !/canoe/.test(p.t.route || '') ? { kayak:1 } : { canoe:1, kayak:1 };
+  if (p.k === 'portage') return { canoe:1, kayak:1 };
+  if (p.k === 'rental' || p.k === 'club') { var b = boats(p) || {}; return { canoe:b.canoe, kayak:b.kayak, sup:b.sup }; }
+  return {};
+}
+function wkLabel(p){
+  if ((p.k === 'rental' || p.k === 'club') && WKIND[p.k]) {
+    var b = boats(p), n = b ? ['canoe', 'kayak', 'sup', 'raft'].filter(function(k){ return b[k]; }).map(function(k){ return BOAT_W[k]; }) : [];
+    if (!n.length) return p.k === 'club' ? 'Paddling club' : 'Boat rental';
+    var s = (n.length > 2 ? n.slice(0, -1).join(', ') + ' & ' + n[n.length - 1] : n.join(' & ')) + (p.k === 'club' ? ' club' : ' rental');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  return WKIND[p.k];
+}
 
 // Filters. Pick any number: places matching any of them are listed. "Dog friendly" narrows the
 // others instead (Hiking + Dog friendly = dog-friendly hikes); on its own it lists everywhere dogs can go.
 var FILTERS = [
   ['hike',      'Hiking',            isHike],
   ['bike',      'Biking',            isBike],
+  ['bk_mtb',    '🚵 Mountain biking',  function(p){ return !!bikeKinds(p).mtb; }],
+  ['bk_gravel', '🪨 Gravel & rail trails', function(p){ return !!bikeKinds(p).gravel; }],
+  ['bk_road',   '🚴 Road & paved paths', function(p){ return !!bikeKinds(p).road; }],
+  ['bk_dh',     '⬇️ Downhill & bike parks', function(p){ return !!bikeKinds(p).dh; }],
+  ['bk_bmx',    '🛞 BMX & pump tracks', function(p){ return !!bikeKinds(p).bmx; }],
   ['dog',       'Dog friendly',      function(p){ return inDogTab(p); }],
   ['camp',      'Camping',           function(p){ return p.cat === 'camp'; }],
   ['wc',        'Washrooms',         function(p){ return p.cat === 'wc' || (p.cat !== 'trail' && p.t.toilets === 'yes'); }],
@@ -301,8 +402,17 @@ var FILTERS = [
   ['hotspring', 'Hot springs',       function(p){ return p.cat === 'hotspring'; }],
   ['cabin',     'Cabins & huts',     function(p){ return p.cat === 'cabin'; }],
   ['climb',     'Climbing',          function(p){ return p.cat === 'climb'; }],
+  ['cl_sport',  '🧗 Sport climbing',   function(p){ return !!climbKinds(p).sport; }],
+  ['cl_trad',   '⛰ Trad climbing',    function(p){ return !!climbKinds(p).trad; }],
+  ['cl_boulder','🪨 Bouldering',       function(p){ return !!climbKinds(p).boulder; }],
+  ['cl_ice',    '🧊 Ice & mixed',      function(p){ return !!climbKinds(p).ice; }],
+  ['cl_ferrata','🪜 Via ferrata',      function(p){ return !!climbKinds(p).ferrata; }],
+  ['cl_gym',    '🏢 Climbing gyms',    function(p){ return !!climbKinds(p).gym; }],
   ['lake',      'Beaches & launches',function(p){ return p.cat === 'beach' || p.cat === 'launch'; }],
-  ['paddle',    'Canoe & kayak',     function(p){ return isW(p, 'paddle') || p.cat === 'launch' || (p.cat === 'whitewater' && /^put/.test(p.k || '')) || (p.cat === 'whitewater' && p.k === 'takeout'); }],
+  ['paddle',    'Paddling (all)',    function(p){ return isW(p, 'paddle') || p.cat === 'launch' || (p.cat === 'whitewater' && /^put/.test(p.k || '')) || (p.cat === 'whitewater' && p.k === 'takeout'); }],
+  ['pd_canoe',  '🛶 Canoeing',         function(p){ return !!paddleKinds(p).canoe; }],
+  ['pd_kayak',  '🚣 Kayaking',         function(p){ return !!paddleKinds(p).kayak; }],
+  ['pd_sup',    '🏄 Stand-up paddleboarding (SUP)', function(p){ return !!paddleKinds(p).sup; }],
   ['whitewater','Whitewater & rafting',function(p){ return isW(p, 'whitewater'); }],
   ['surf',      'Surfing',           function(p){ return isW(p, 'surf'); }],
   ['horse',     '🐎 Horseback riding', function(p){ var t = p.t || {}; return t.rs_use === 'Horse / hiking' || t.highway === 'bridleway' || t.route === 'horse' || /^(yes|designated|permissive)$/.test(t.horse || ''); }],
@@ -476,7 +586,7 @@ function inCircle(){
   return out.sort(function(a, b){ return a.d - b.d; });
 }
 function passes(p, sel){
-  var types = sel.filter(function(k){ return k !== 'dog' && k !== 'logs'; }), dog = sel.indexOf('dog') !== -1;
+  var types = sel.filter(function(k){ return k !== 'dog' && k !== 'logs' && k !== 'pics'; }), dog = sel.indexOf('dog') !== -1;
   if (sel.length && !types.length && !dog) return false;   // only "Conditions" picked: no places
   if (dog && !inDogTab(p)) return false;
   return !types.length || types.some(function(k){ return FBY[k][2](p); });
@@ -496,12 +606,15 @@ function render(){
     else { var trial = FSEL.concat([f[0]]); all.forEach(function(x){ if (passes(x.p, trial) && (f[0] === 'dog' || f[2](x.p))) n++; }); }
     FCOUNT[f[0]] = n;
   });
-  var nplace = FSEL.filter(function(k){ return k !== 'logs'; }).length;
+  var nplace = FSEL.filter(function(k){ return k !== 'logs' && k !== 'pics'; }).length;
+  var showPics = FSEL.indexOf('pics') !== -1, picsIn = mediaInCircle(), onlyPics = showPics && FSEL.length === 1;
   document.getElementById('tabs').innerHTML = '<button class="fchip fbtn' + (nplace ? ' on' : '') + '" data-fpanel="1">☰ Filters' + (nplace ? '<span class="n">' + nplace + '</span>' : '') + '</button>'
-    + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>';
+    + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>'
+    + '<button class="fchip' + (showPics ? ' on' : '') + '" data-f="pics">📷 Photos' + (ME && picsIn.length ? '<span class="n">' + picsIn.length + '</span>' : '') + '</button>';
   FCOUNT.logs = logsIn.length;
   var onlyLogs = showLogs && FSEL.length === 1;
-  document.getElementById('fh-l').textContent = onlyLogs && !ME ? 'Conditions' : onlyLogs ? logsIn.length + ' conditions report' + (logsIn.length === 1 ? '' : 's') + ' · newest first'
+  document.getElementById('fh-l').textContent = onlyPics ? (ME && !wide() ? picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs · newest first' : 'Photos & GIFs')
+    : onlyLogs && !ME ? 'Conditions' : onlyLogs ? logsIn.length + ' conditions report' + (logsIn.length === 1 ? '' : 's') + ' · newest first'
     : list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
   if (document.getElementById('fpan').classList.contains('on')) drawFPanel();
@@ -510,9 +623,10 @@ function render(){
       return '<span class="c' + (COND_AGE === a[0] ? ' on' : '') + '" data-age="' + a[0] + '">' + a[1] + '</span>'; }).join('') + '</div>';
   var logHtml = showLogs ? (!ME ? '<div class="empty">Conditions come from field logs people post — trail state, snow, water, hazards. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see them.</div>'
         : ageBar + (logsIn.length ? logsIn.slice(0, 150).map(logRowHtml).join('') : '<div class="empty">No conditions reported in the circle' + (COND_AGE ? ' in that time' : ' yet') + '. Open a trail or place and report what you find.</div>'))
-      : (logsAll.length ? '<div class="logbar" data-showlogs="1">🌦 <b>' + logsAll.length + ' conditions report' + (logsAll.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsAll[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
-  var note = logHtml + (w ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
-  if (onlyLogs) feed.innerHTML = note;
+      : onlyPics ? '' : (logsAll.length ? '<div class="logbar" data-showlogs="1">🌦 <b>' + logsAll.length + ' conditions report' + (logsAll.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsAll[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var picHtml = showPics ? picsFeedHtml(picsIn) : (!onlyLogs && picsIn.length ? '<div class="picbar" data-showpics="1">📷 <b>' + picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs</b> in the circle<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var note = picHtml + logHtml + (w && !onlyPics ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
+  if (FSEL.length && !nplace) feed.innerHTML = note;   // only Conditions and / or Photos picked
   else if (!list.length) {
     var loading = Object.keys(TILES).some(function(k){ return TILES[k] === 'loading'; }) || MAJOR_LOADED === 1 || Object.keys(MAJORS).some(function(k){ return MAJORS[k] === 'loading'; });
     feed.innerHTML = note + '<div class="empty">' + (loading ? 'Loading places in the circle…' : 'Nothing listed in the circle' + (FSEL.length ? ' for these filters' : '') + '. Move the map or zoom out.') + '</div>';
@@ -523,8 +637,10 @@ function render(){
       if (p.cat === 'lift' && LIFT[p.t.aerialway]) sub = LIFT[p.t.aerialway];
       if ((p.cat === 'run' || p.cat === 'ski') && skiKind(p)) sub = p.cat === 'ski' ? SKI[skiKind(p)].area : SKI[skiKind(p)].label;
       if (p.cat === 'dog' && p.t.dogkind) sub = DOGKIND[p.t.dogkind];
-      if (WKIND[p.k] && /^(paddle|whitewater|surf)$/.test(p.cat)) sub = p.t.route_type || WKIND[p.k];
-      if (p.x && WKIND[p.k]) sub += ' · ' + WKIND[p.k];
+      if (WKIND[p.k] && /^(paddle|whitewater|surf)$/.test(p.cat)) sub = p.t.route_type || wkLabel(p);
+      if (p.x && WKIND[p.k]) sub += ' · ' + wkLabel(p);
+      if (p.cat === 'climb') sub = climbSub(p);
+      if (p.cat === 'bike') sub = bikeKinds(p).bmx ? 'BMX / pump track' : 'Bike park';
       if (p.len && WLINE.test(p.cat)) sub += ' · ' + lenKm(p.len);
       if (p.t.rs_closed) tags.push('<span class="tg hz">Closure</span>');
       if (/TEMPORARILY CLOSED/i.test(p.t.dg_note || '')) tags.push('<span class="tg hz">Dog area closed</span>');
@@ -535,7 +651,7 @@ function render(){
       if (r) tags.push('<span class="tg">' + esc(r) + '</span>');
       if (p.dog) tags.push('<span class="tg ' + DOG[p.dog].cls + '">' + DOG[p.dog].short + '</span>');
       if (p.t.fee === 'yes') tags.push('<span class="tg">Fee</span>'); else if (p.t.fee === 'no') tags.push('<span class="tg">Free</span>');
-      if (p.cat === 'climb') tags.push('<span class="tg">' + (p.t.indoor === 'yes' || p.t.leisure === 'sports_centre' || p.t.building ? 'Gym' : 'Outdoor') + '</span>');
+      if (p.cat === 'trail' && isBike(p)) { var bk = bikeKinds(p); ['dh', 'mtb', 'gravel', 'road'].some(function(x){ if (bk[x]) { tags.push('<span class="tg">🚲 ' + BIKET[x] + '</span>'); return true; } }); }
       if (p.cat !== 'wc' && p.t.toilets === 'yes') tags.push('<span class="tg">Washroom</span>');
       if (p.t.ele) tags.push('<span class="tg">' + esc(Math.round(parseFloat(p.t.ele)) || p.t.ele) + ' m</span>');
       return '<div class="row' + (SEL === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div class="dot" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div><div style="min-width:0;flex:1">'
@@ -565,13 +681,15 @@ function render(){
     _markers[p.id] = m.addTo(_layer);
   });
   Object.keys(_markers).forEach(function(id){ if (!keep[id] && id !== SEL) { _layer.removeLayer(_markers[id]); delete _markers[id]; } });
-  drawLogMarkers(logsIn); queueLines();
+  drawLogMarkers(logsIn); drawMediaMarkers(showPics ? picsIn : []); queueLines();
 }
+var UMB = { ski:/^ski_/, bike:/^bk_/, climb:/^cl_/, paddle:/^pd_/ };
+function umbOf(k){ for (var u in UMB) if (UMB[u].test(k)) return u; return null; }
 function toggleF(k){
   if (!k) FSEL = [];
   else if (FSEL.indexOf(k) !== -1) FSEL = FSEL.filter(function(x){ return x !== k; });
-  else if (k === 'ski') FSEL = FSEL.filter(function(x){ return !/^ski_/.test(x); }).concat(['ski']);           // the whole umbrella
-  else if (/^ski_/.test(k)) FSEL = FSEL.filter(function(x){ return x !== 'ski'; }).concat([k]);                // one skiing sport
+  else if (UMB[k]) FSEL = FSEL.filter(function(x){ return !UMB[k].test(x); }).concat([k]);                       // the whole umbrella
+  else if (umbOf(k)) FSEL = FSEL.filter(function(x){ return x !== umbOf(k); }).concat([k]);                         // one kind within it
   else FSEL = FSEL.concat([k]);
   try { localStorage.setItem('aso_f', JSON.stringify(FSEL)); } catch (err) {}
   render(); document.getElementById('feed').scrollTop = 0;
@@ -584,9 +702,11 @@ document.getElementById('tabs').addEventListener('click', function(e){
 
 // ---- Filters pop-out: every filter in groups (with counts for the circle), conditions age, and map options ----
 var FGROUPS = [
-  ['Activities', ['hike', 'bike', 'camp', 'climb', 'discgolf']],
+  ['Activities', ['hike', 'camp', 'discgolf']],
+  ['Biking', ['bike', 'bk_mtb', 'bk_gravel', 'bk_road', 'bk_dh', 'bk_bmx']],
+  ['Climbing', ['climb', 'cl_sport', 'cl_trad', 'cl_boulder', 'cl_ice', 'cl_ferrata', 'cl_gym']],
   ['Snow', ['ski', 'ski_alpine', 'ski_xc', 'ski_tour', 'ski_bc', 'shoe']],
-  ['Water', ['paddle', 'whitewater', 'surf', 'lake']],
+  ['Water', ['paddle', 'pd_canoe', 'pd_kayak', 'pd_sup', 'whitewater', 'surf', 'lake']],
   ['Riding & motorized', ['horse', 'snowmobile', 'atv']],
   ['Views & parks', ['hotspring', 'view', 'picnic', 'park']],
   ['Dogs', ['dog']],
@@ -603,6 +723,9 @@ function drawFPanel(){
     return '<div class="fsec">' + g[0] + '</div>'
       + (g[0] === 'Dogs' ? '<div class="fpan-hint">Narrows whatever else you pick — Hiking + Dog friendly = dog-friendly hikes.</div>' : '')
       + (g[0] === 'Snow' ? '<div class="fpan-hint">Skiing is all of them; pick one or more kinds to narrow it.</div>' : '')
+      + (g[0] === 'Biking' ? '<div class="fpan-hint">Biking is all of them; pick one or more kinds to narrow it.</div>' : '')
+      + (g[0] === 'Climbing' ? '<div class="fpan-hint">Climbing is every crag and gym. Many crags don’t list their style yet — those show under Climbing only.</div>' : '')
+      + (g[0] === 'Water' ? '<div class="fpan-hint">Canoe, kayak and SUP are separate: a rental shows under what it rents. One that doesn’t say shows under Paddling (all).</div>' : '')
       + '<div class="chipset">' + g[1].map(function(k){ return chip(k, FBY[k][1]); }).join('') + '</div>';
   }).join('');
   h += '<div class="fsec">Conditions reports</div><div class="chipset">' + chip('logs', '🌦 Show reports') + '</div>'
@@ -623,6 +746,9 @@ document.getElementById('fpan-done').addEventListener('click', closeFPanel);
 document.getElementById('fpan-bg').addEventListener('click', closeFPanel);
 document.getElementById('feed').addEventListener('click', function(e){
   var lb = e.target.closest('[data-showlogs]'); if (lb) { FSEL = FSEL.concat(['logs']); render(); return; }
+  var pb = e.target.closest('[data-showpics]'); if (pb) { FSEL = FSEL.concat(['pics']); render(); return; }
+  var md = e.target.closest('[data-media]'); if (md) { openMedia(md.dataset.media); return; }
+  if (e.target.closest('[data-addmedia]')) { openMediaForm(null); return; }
   var ag = e.target.closest('[data-age]'); if (ag) { COND_AGE = +ag.dataset.age; try { localStorage.setItem('aso_cage', COND_AGE); } catch (err) {} render(); return; }
   var si = e.target.closest('[data-signin]'); if (si) { e.preventDefault(); openSignIn(); return; }
   var lg = e.target.closest('[data-log]'); if (lg) { openLog(lg.dataset.log); return; }
@@ -639,7 +765,7 @@ function openPlace(id, fromMap){
   if (!fromMap) map.panTo([p.lat, p.lng]);
   var c = CATS[p.cat], t = p.t, kv = [], d = haversine(CIRCLE.lat, CIRCLE.lng, p.lat, p.lng);
   function add(k, v){ if (v != null && v !== '') kv.push('<b>' + k + '</b><span>' + v + '</span>'); }
-  var sub = p.cat === 'climb' ? (t.indoor === 'yes' || t.leisure === 'sports_centre' || t.building ? 'Climbing gym' : 'Outdoor climbing')
+  var sub = p.cat === 'climb' ? climbSub(p)
     : p.cat === 'cabin' ? (t.tourism === 'alpine_hut' ? 'Alpine hut' : t.tourism === 'wilderness_hut' ? 'Wilderness hut' : 'Shelter')
     : p.cat === 'park' ? (t.boundary === 'national_park' ? 'National park' : t.leisure === 'nature_reserve' ? 'Nature reserve' : 'Protected area')
     : p.cat === 'trail' && t.route ? ({ hiking:'Hiking route', foot:'Walking route', mtb:'Mountain bike route', bicycle:'Cycling route' })[t.route]
@@ -647,19 +773,27 @@ function openPlace(id, fromMap){
     : p.cat === 'lift' ? (LIFT[t.aerialway] || 'Lift')
     : p.cat === 'run' ? (skiKind(p) ? SKI[skiKind(p)].label : t['piste:type'] === 'sled' ? 'Sledding' : 'Ski run')
     : p.cat === 'ski' ? SKI[skiKind(p) || 'alpine'].area
-    : p.cat === 'bike' ? (/bmx/.test(t.sport || '') ? 'BMX / pump track' : 'Bike park')
+    : p.cat === 'bike' ? (bikeKinds(p).bmx ? 'BMX / pump track' : 'Bike park')
     : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind]
     : t.route_type ? t.route_type
-    : /^(paddle|whitewater|surf)$/.test(p.cat) && WKIND[p.k] ? WKIND[p.k]
-    : p.x && WKIND[p.k] ? c.label + ' · ' + WKIND[p.k] : c.label;
+    : /^(paddle|whitewater|surf)$/.test(p.cat) && WKIND[p.k] ? wkLabel(p)
+    : p.x && WKIND[p.k] ? c.label + ' · ' + wkLabel(p) : c.label;
   add('Distance', km(d) + ' from the circle’s centre');
   if (p.len && WLINE.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
   if (wwGrade(p)) add('Grade', esc(wwGrade(p)));
   if (t.uses) add('Allowed', esc(t.uses));
   if (t.note) add('Note', esc(t.note));
   if (t['whitewater:rapid_name'] && t['whitewater:rapid_name'] !== p.name) add('Rapid', esc(t['whitewater:rapid_name']));
-  var boats = ['canoe', 'kayak', 'sup', 'raft'].filter(function(b){ return t['boat:' + b] === 'yes'; });
-  if (boats.length) add('Rents', esc(boats.map(function(b){ return { canoe:'Canoes', kayak:'Kayaks', sup:'Paddleboards', raft:'Rafts' }[b]; }).join(', ')));
+  if (p.k === 'rental' || p.k === 'club') {
+    var bt = boats(p), bl = bt ? ['canoe', 'kayak', 'sup', 'raft'].filter(function(b){ return bt[b]; }).map(function(b){ return { canoe:'Canoes', kayak:'Kayaks', sup:'Stand-up paddleboards (SUP)', raft:'Rafts' }[b]; }) : [];
+    add(p.k === 'club' ? 'Boats' : 'Rents', bl.length ? esc(bl.join(', ')) : 'Not listed — call ahead to ask what they have');
+  }
+  if (isBike(p) && p.cat !== 'bike') { var bk = bikeKinds(p); add('Bike type', esc(['mtb', 'gravel', 'road', 'dh'].filter(function(x){ return bk[x]; }).map(function(x){ return BIKEK[x]; }).join(', '))); }
+  if (p.cat === 'climb') {
+    var ck = climbKinds(p), cn = [['sport', 'Sport (bolted)'], ['trad', 'Trad'], ['rope', 'Top rope'], ['boulder', 'Bouldering'], ['ice', 'Ice / mixed'], ['ferrata', 'Via ferrata']].filter(function(x){ return ck[x[0]]; }).map(function(x){ return x[1]; });
+    if (!ck.gym) add('Climbing', cn.length ? esc(cn.join(', ')) : 'Style not listed');
+    if (t.via_ferrata_scale) add('Via ferrata grade', esc(t.via_ferrata_scale));
+  }
   if (t['surf:break']) add('Break', esc(t['surf:break'].replace(/_/g, ' ')));
   if (t['mtb:scale:imba'] && IMBA[t['mtb:scale:imba']]) add('Bike rating', esc(IMBA[t['mtb:scale:imba']][0] + ' — ' + IMBA[t['mtb:scale:imba']][1]));
   if (t['mtb:scale'] != null && t['mtb:scale'] !== '') add('MTB scale', 'S' + esc(t['mtb:scale']));
@@ -748,6 +882,8 @@ function openPlace(id, fromMap){
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
     + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
+    + '<div class="fsec">📷 Photos & GIFs</div><div id="pl-media">' + placeMediaHtml(p) + '</div>'
+    + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
@@ -768,6 +904,10 @@ function openPlace(id, fromMap){
   var pls = document.getElementById('pl-plans'); if (pls) pls.addEventListener('click', function(e){ var r = e.target.closest('[data-plan]'); if (r) openPlan(r.dataset.plan); });
   document.querySelectorAll('#sheet .bz-at [data-be],#sheet .bz-at [data-by]').forEach(function(r){ r.addEventListener('click', function(){ if (r.dataset.be) openBizEvent(r.dataset.be); else openBounty(r.dataset.by); }); });
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
+  document.getElementById('pl-addmedia').addEventListener('click', function(){ openMediaForm({ place:p }); });
+  document.getElementById('pl-media').addEventListener('click', function(e){ var m = e.target.closest('[data-media]'); if (m) openMedia(m.dataset.media); else if (e.target.closest('[data-signin]')) { e.preventDefault(); openSignIn(function(){ openPlace(p.id, true); }); } });
+  var unsigned = mediaFor(p).map(function(m){ return m.thumb_path || m.path; }).filter(function(x){ return !murl(x); });
+  if (unsigned.length) signMedia(unsigned).then(function(){ var el = document.getElementById('pl-media'); if (el && SEL_SHEET === p.id) el.innerHTML = placeMediaHtml(p); });
   var did = document.getElementById('pl-did'); if (did) did.addEventListener('click', function(){ if (!DID[p.id + '|' + todayStr()]) checkIn(p); });
   document.getElementById('pl-addupd').addEventListener('click', function(){ openUpdForm(p); });
   document.getElementById('pl-upd').addEventListener('click', function(e){
@@ -813,7 +953,7 @@ function closeSheet(){ document.getElementById('sheet').classList.remove('on'); 
 var FOCUS = null, _focusPin = null, _focusBar = null;
 function focusOn(p){
   FOCUS = p.id;
-  [_layer, _lineLayer, _logLayer, _circle].forEach(function(l){ if (l && map.hasLayer(l)) map.removeLayer(l); });
+  [_layer, _lineLayer, _logLayer, _mediaLayer, _circle].forEach(function(l){ if (l && map.hasLayer(l)) map.removeLayer(l); });
   if (_focusPin) map.removeLayer(_focusPin);
   _focusPin = L.marker([p.lat, p.lng], { icon:L.divIcon({ className:'', html:pinHtml(p, true), iconSize:[34, 34], iconAnchor:[17, 17] }), title:p.name || CATS[p.cat].label, keyboard:false }).addTo(map);
   _focusPin.on('click', function(){ openPlace(p.id, true); });
@@ -831,7 +971,7 @@ function focusOff(){
   FOCUS = null;
   if (_focusPin) { map.removeLayer(_focusPin); _focusPin = null; }
   if (_focusBar) _focusBar.style.display = 'none';
-  [_layer, _lineLayer, _logLayer].forEach(function(l){ if (!map.hasLayer(l)) l.addTo(map); });
+  [_layer, _lineLayer, _logLayer, _mediaLayer].forEach(function(l){ if (!map.hasLayer(l)) l.addTo(map); });
   drawCircle();
 }
 function deselect(){
@@ -952,7 +1092,11 @@ function drawMinor(b){
 
 // ---- Field logs (same table as the ActionSync map: a log posted here shows there too) ----
 var ME = null, LOGS = {}, _logQ = null, _logBox = null, _logLayer = L.layerGroup().addTo(map), _logMarkers = {};
-var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['climbing','Climbing'],['paddling','Paddling'],['surfing','Surfing'],['swimming','Swimming'],['other','Other']];
+var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['road_cycling','Road cycling'],['bmx','BMX / pump track'],
+  ['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],
+  ['climbing','Rock climbing'],['bouldering','Bouldering'],['ice_climbing','Ice climbing'],['via_ferrata','Via ferrata'],
+  ['canoeing','Canoeing'],['kayaking','Kayaking'],['sup','Stand-up paddleboarding'],['whitewater','Whitewater / rafting'],['paddling','Paddling (other)'],
+  ['surfing','Surfing'],['swimming','Swimming'],['other','Other']];
 var FL_CONDS = {
   hiking:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Snow covered','Icy','Well-flagged','Overgrown'],
   running:['Dry / Dusty','Muddy','Rocky','Rooted','Snow patches','Icy','Overgrown'],
@@ -964,7 +1108,16 @@ var FL_CONDS = {
   ski_touring:['Powder','Good skinning','Skin track in','Wind affected','Crust','Icy','Wet heavy','Spring corn'],
   backcountry_skiing:['Powder','Wind slab','Wind affected','Crust','Facets','Cornices','Wet slides','Spring corn'],
   climbing:['Dry','Seeping','Wet','Polished','Sharp','Loose','Newly cleaned','Lichen'],
+  bouldering:['Dry','Seeping','Wet','Polished','Sharp','Landings clear','Landings wet','Chalked up'],
+  ice_climbing:['Fat ice','Thin ice','Brittle','Plastic / hero ice','Dripping','Not formed','Snow loaded above','Crowded'],
+  via_ferrata:['Dry','Wet','Icy','Cables OK','Damaged cable','Rockfall','Crowded'],
+  road_cycling:['Dry','Wet','Gravel on shoulder','Potholes','Construction','Windy','Busy traffic'],
+  bmx:['Dry','Wet','Dusty','Fresh dirt','Ruts','Freshly groomed'],
   paddling:['Glassy','Choppy','Swiftwater','High and pushy','Low and technical','Wind','Wood / strainers','Portage clear'],
+  canoeing:['Glassy','Choppy','Windy','Current','Low water','High water','Wood / strainers','Portage clear','Campsites busy'],
+  kayaking:['Glassy','Choppy','Windy','Swell','Strong current','Tide rips','Fog','Boat traffic'],
+  sup:['Glassy','Light chop','Choppy','Windy','Current','Cold water','Boat wakes','Crowded'],
+  whitewater:['High and pushy','Medium flow','Low and technical','Wood / strainers','Cold','Portage clear'],
   surfing:['Clean','Choppy','Blown out','Flat','Small','Head high','Overhead','Crowded','Offshore wind','Onshore wind'],
   swimming:['Warm','Cold','Clear','Murky','Calm','Choppy'],
   other:['Good','Fair','Poor','Excellent','Dangerous']
@@ -1071,14 +1224,27 @@ function checkinOptions(p){
   if (sk === 'xc') return [['xc_skiing', '🎿 Cross-country skiing'], ['snowshoeing', '🥾 Snowshoeing'], ['fat_biking', '🚲 Fat biking']];
   if (sk === 'tour' || sk === 'bc') return [['ski_touring', '🎿 Ski touring'], ['splitboarding', '🏂 Splitboarding'], ['snowshoeing', '🥾 Snowshoeing']];
   if (sk === 'shoe') return [['snowshoeing', '🥾 Snowshoeing'], ['hiking', '🥾 Hiking']];
-  if (p.cat === 'climb') return [['climbing', '🧗 Climbing'], ['bouldering', '🧗 Bouldering']];
+  if (p.cat === 'climb') {
+    var ck = climbKinds(p), co = [];
+    if (ck.sport || ck.trad || ck.rope || ck.gym) co.push(['climbing', '🧗 Climbing']);
+    if (ck.boulder || ck.bgym) co.push(['bouldering', '🧗 Bouldering']);
+    if (ck.ice) co.push(['ice_climbing', '🧊 Ice climbing']);
+    if (ck.ferrata) co.push(['via_ferrata', '🪜 Via ferrata']);
+    return co.length ? co : [['climbing', '🧗 Climbing'], ['bouldering', '🧗 Bouldering'], ['ice_climbing', '🧊 Ice climbing']];
+  }
+  if (p.cat === 'bike') return bikeKinds(p).bmx ? [['bmx', '🛞 BMX / pump track'], ['mtb', '🚵 Biking']] : [['mtb', '🚵 Mountain biking'], ['bmx', '🛞 BMX / pump track']];
+  if (isW(p, 'paddle') && (p.k === 'rental' || p.k === 'club') && boats(p)) {
+    var pk = paddleKinds(p), po = [['canoe', 'canoeing', '🛶 Canoeing'], ['kayak', 'kayaking', '🛶 Kayaking'], ['sup', 'sup', '🏄 Paddleboarding']].filter(function(x){ return pk[x[0]]; }).map(function(x){ return [x[1], x[2]]; });
+    if (po.length) return po;
+  }
   if (p.cat === 'discgolf') return [['disc_golf', '🥏 Disc golf']];
   if (p.cat === 'hotspring') return [['soaking', '♨️ Soak'], ['hiking', '🥾 Hiking']];
   if (isW(p, 'surf')) return [['surfing', '🏄 Surfing'], ['kitesurfing', '🪁 Kitesurfing'], ['windsurfing', '🏄 Windsurfing'], ['sup', '🏄 Paddleboarding'], ['swimming', '🏊 Swimming']];
   if (isW(p, 'whitewater')) return [['rafting', '🛟 Rafting'], ['whitewater_kayaking', '🛶 Whitewater kayaking'], ['canoeing', '🛶 Canoeing'], ['sup', '🏄 Paddleboarding']];
   if (isW(p, 'paddle') || p.cat === 'launch') return [['canoeing', '🛶 Canoeing'], ['kayaking', '🛶 Kayaking'], ['sup', '🏄 Paddleboarding'], ['swimming', '🏊 Swimming']];
   if (p.cat === 'beach') return [['swimming', '🏊 Swimming'], ['paddling', '🛶 Paddling'], ['walking', '🚶 Walking'], ['dog_walking', '🐕 Dog walk']];
-  return [['hiking', '🥾 Hiking'], ['mtb', '🚵 Biking'], ['trail_running', '🏃 Running'], ['dog_walking', '🐕 Dog walk'], ['snowshoeing', '❄️ Snowshoeing']];
+  var bk = bikeKinds(p), bo = bk.road ? ['road_cycling', '🚴 Cycling'] : bk.gravel ? ['gravel', '🚴 Gravel riding'] : ['mtb', '🚵 Biking'];
+  return [['hiking', '🥾 Hiking'], bo, ['trail_running', '🏃 Running'], ['dog_walking', '🐕 Dog walk'], ['snowshoeing', '❄️ Snowshoeing']];
 }
 // Your friends (accepted crew) and pets, for "who were you with". Loaded once, when the pop-up first opens.
 var WITH = null;
@@ -1142,6 +1308,369 @@ function checkIn(p){
     }
   };
 }
+// ---- Photos & GIFs on the map (table map_media + the private 'map-media' bucket, SQL section 90) ----
+// Pinned at a place (a trail, a crag, a launch…), anywhere on the map, or with a conditions report. A GIF can be
+// made right on the phone from a short video (gifenc, MIT licence, loaded only when you make one). Files are
+// private: the map gets short-lived signed links for the ones you're allowed to see.
+var MEDIA = {}, _mediaBox = null, _mediaLayer = L.layerGroup().addTo(map), _mediaMarkers = {}, MURL = {}, MEDIA_ERR = null;
+function mediaSqlMissing(e){ return /map_media|map-media|bucket not found|fc_map_media|does not exist/i.test((e && (e.message || e.error)) || ''); }
+function loadMedia(){
+  var sb = sbc(); if (!ME || !sb || wide()) return;
+  var dLat = CIRCLE.r / 111320 * 1.3, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)) * 1.3;
+  var box = [CIRCLE.lat - dLat, CIRCLE.lng - dLng, CIRCLE.lat + dLat, CIRCLE.lng + dLng];
+  if (_mediaBox && box[0] >= _mediaBox[0] && box[1] >= _mediaBox[1] && box[2] <= _mediaBox[2] && box[3] <= _mediaBox[3]) return;
+  var big = [box[0] - dLat, box[1] - dLng, box[2] + dLat, box[3] + dLng];
+  sb.rpc('fc_map_media', { s:big[0], w:big[1], n:big[2], e:big[3] }).then(function(r){
+    if (r.error) { MEDIA_ERR = mediaSqlMissing(r.error) ? 'sql' : r.error.message; render(); return; }
+    MEDIA_ERR = null; _mediaBox = big; (r.data || []).forEach(function(m){ MEDIA[m.id] = m; });
+    render();
+    signMedia((r.data || []).slice(0, 150).map(function(m){ return m.thumb_path || m.path; })).then(function(){ _mediaMarkerKey = ''; render(); });
+  });
+}
+// Signed links, an hour each, asked for in batches and kept until they're nearly out of date.
+function signMedia(paths){
+  var sb = sbc(); if (!sb) return Promise.resolve();
+  paths = paths.filter(function(x, i, a){ return x && a.indexOf(x) === i && !(MURL[x] && MURL[x].exp > Date.now() + 120000); });
+  if (!paths.length) return Promise.resolve();
+  return sb.storage.from('map-media').createSignedUrls(paths, 3600).then(function(r){
+    (r.data || []).forEach(function(x){ if (x && x.signedUrl && !x.error) MURL[x.path] = { url:x.signedUrl, exp:Date.now() + 3500000 }; });
+  }, function(){});
+}
+function murl(x){ return x && MURL[x] ? MURL[x].url : ''; }
+function mediaAll(){ return Object.keys(MEDIA || {}).map(function(k){ return MEDIA[k]; }).sort(function(a, b){ return a.created_at < b.created_at ? 1 : -1; }); }
+function mediaInCircle(){ return !ME || wide() ? [] : mediaAll().filter(function(m){ return haversine(CIRCLE.lat, CIRCLE.lng, m.lat, m.lng) <= CIRCLE.r; }); }
+function mediaFor(p){ return mediaAll().filter(function(m){ return m.place_id === p.id; }); }
+function mediaForLog(id){ return mediaAll().filter(function(m){ return m.log_id === id; }); }
+function mediaTile(m){
+  var u = murl(m.thumb_path || m.path);
+  return '<div class="mtile" data-media="' + esc(m.id) + '">' + (u ? '<img src="' + esc(u) + '" alt="" loading="lazy"/>' : '<span>' + (m.kind === 'gif' ? '🎞' : '📷') + '</span>')
+    + (m.kind === 'gif' ? '<b class="gifb">GIF</b>' : '') + (m.privacy === 'private' ? '<span class="pvb" title="Only you">🔒</span>' : '') + '</div>';
+}
+function picsFeedHtml(list){
+  if (!ME) return '<div class="empty">Photos and GIFs people pin to the map — trails, crags, launches, the view from the top. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see them and add yours.</div>';
+  var add = '<button class="btn pri" data-addmedia="1" style="width:100%;margin-bottom:8px">📷 Add a photo or GIF</button>';
+  if (MEDIA_ERR === 'sql') return add + '<div class="empty">Photos need a quick database update first (section 90).</div>';
+  if (wide()) return add + '<div class="empty">Zoom in to see photos here.</div>';
+  return add + (list.length ? '<div class="mgrid">' + list.slice(0, 150).map(mediaTile).join('') + '</div>' + (list.length > 150 ? '<div class="empty">Showing the newest 150. Zoom in for the rest.</div>' : '')
+    : '<div class="empty">No photos in the circle yet. Add the first — pin it to a trail, a crag, a launch or anywhere on the map. A short video becomes a GIF.</div>');
+}
+function placeMediaHtml(p){
+  if (!ME) return '<div class="note" style="margin-top:0">Sign in to see photos and GIFs of this spot and add yours. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
+  var ms = mediaFor(p);
+  return ms.length ? '<div class="mgrid">' + ms.slice(0, 30).map(mediaTile).join('') + '</div>' : '<div class="note" style="margin-top:0">No photos here yet. Add one — a photo, or a GIF from a short video.</div>';
+}
+var _mediaMarkerKey = '';
+function drawMediaMarkers(list){
+  if (!_mediaLayer) return;   // before this part of the script has run
+  var keep = {}, show = map.getZoom() >= 9 && MODE !== 'biz' ? list.slice(0, 120) : [];
+  show.forEach(function(m){
+    var u = murl(m.thumb_path || m.path); keep[m.id] = 1;
+    if (_mediaMarkers[m.id] && _mediaMarkers[m.id]._u === u) return;
+    if (_mediaMarkers[m.id]) _mediaLayer.removeLayer(_mediaMarkers[m.id]);
+    var mk = L.marker([m.lat, m.lng], { icon:L.divIcon({ className:'', html:'<div class="mpin">' + (u ? '<img src="' + esc(u) + '" alt=""/>' : (m.kind === 'gif' ? '🎞' : '📷')) + '</div>', iconSize:[40, 40], iconAnchor:[20, 20] }), keyboard:false, zIndexOffset:600, title:m.caption || m.place_name || 'Photo' });
+    mk._u = u; mk.on('click', function(){ openMedia(m.id); });
+    _mediaMarkers[m.id] = mk.addTo(_mediaLayer);
+  });
+  Object.keys(_mediaMarkers).forEach(function(id){ if (!keep[id]) { _mediaLayer.removeLayer(_mediaMarkers[id]); delete _mediaMarkers[id]; } });
+  queue3D();
+}
+function openMedia(id){
+  var m = MEDIA[id]; if (!m) return;
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  var p = m.place_id && PLACES[m.place_id], lg = m.log_id && LOGS[m.log_id], full = murl(m.path), when = m.taken_at || m.created_at;
+  sh.innerHTML = '<div class="cat" style="color:#38bdf8">' + (m.kind === 'gif' ? '🎞 GIF' : '📷 Photo') + (m.sport && SPORT_LABEL[m.sport] ? ' · ' + esc(SPORT_LABEL[m.sport]) : '') + '</div>'
+    + '<h3>' + esc(m.place_name || 'Photo') + '</h3>'
+    + '<img id="md-img" alt="" src="' + esc(full || murl(m.thumb_path)) + '" style="width:100%;max-height:70vh;object-fit:contain;border-radius:12px;margin-top:8px;background:#000;min-height:120px;display:block"/>'
+    + (m.caption ? '<div style="font-size:14px;margin-top:10px;line-height:1.5;white-space:pre-line">' + esc(m.caption) + '</div>' : '')
+    + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(m.mine ? 'You' : m.who) + ' · ' + (m.taken_at ? 'taken ' : '') + esc(agoTxt(when)) + (m.privacy === 'private' ? ' · 🔒 only you can see this' : '') + '</div>'
+    + '<div id="md-err" style="color:#fca5a5;font-size:13px;margin-top:6px"></div>'
+    + '<div class="acts">' + (p ? '<button class="btn pri" id="md-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
+    + (lg ? '<button class="btn" id="md-log">Open the report</button>' : '')
+    + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + m.lat + ',' + m.lng + '">Directions</a>'
+    + (m.mine || IS_ADMIN ? '<button class="btn" id="md-del" style="color:#fca5a5">' + (m.mine ? 'Delete' : '🛡 Delete (admin)') + '</button>' : '') + '</div>'
+    + '<div class="note">Photos are posted by people using ActionSync and show what it looked like then — conditions change.</div>'
+    + '<button class="btn" id="md-x" style="width:100%;margin-top:12px">Close</button>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  map.panTo([m.lat, m.lng]);
+  if (!full) signMedia([m.path]).then(function(){ var im = document.getElementById('md-img'); if (im && murl(m.path)) im.src = murl(m.path); });
+  document.getElementById('md-x').addEventListener('click', closeSheet);
+  var bp = document.getElementById('md-place'); if (bp) bp.addEventListener('click', function(){ openPlace(p.id, false); });
+  var bl = document.getElementById('md-log'); if (bl) bl.addEventListener('click', function(){ openLog(lg.id); });
+  var del = document.getElementById('md-del'); if (del) del.addEventListener('click', function(){
+    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
+    del.disabled = true;
+    sbc().from('map_media').delete().eq('id', m.id).select('id').then(function(r){
+      if (r.error || !r.data || !r.data.length) { del.disabled = false; document.getElementById('md-err').textContent = 'Couldn’t delete: ' + ((r.error && r.error.message) || 'not allowed'); return; }
+      sbc().storage.from('map-media').remove([m.path].concat(m.thumb_path ? [m.thumb_path] : [])).then(function(){}, function(){});
+      delete MEDIA[m.id]; closeSheet(); render();
+    });
+  });
+}
+// A picture shrunk on the phone to a JPEG (max side in px) -- for the photo itself (1600) and its thumbnail (400).
+function imgJpeg(src, max, q){
+  return new Promise(function(ok, bad){
+    var img = new Image();
+    img.onload = function(){
+      var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, k = Math.min(1, max / Math.max(W, H)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
+      var x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(function(b){ if (b) ok({ blob:b, w:c.width, h:c.height, ow:W, oh:H }); else bad(); }, 'image/jpeg', q || 0.8);
+    };
+    img.onerror = function(){ bad(); };
+    img.src = src;
+  });
+}
+// Where and when a photo was taken, from its EXIF (when the phone kept it): { lat, lng, taken }.
+function readExif(file){
+  if (!file || !file.slice || !/jpe?g/i.test(file.type || file.name || '')) return Promise.resolve(null);
+  return file.slice(0, 196608).arrayBuffer().then(function(buf){
+    var v = new DataView(buf); if (v.getUint16(0) !== 0xFFD8) return null;
+    var o = 2;
+    while (o + 10 < v.byteLength) {
+      var mk = v.getUint16(o), len = v.getUint16(o + 2);
+      if (mk === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) return tiff(o + 10);
+      if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+      o += 2 + len;
+    }
+    return null;
+    function tiff(t){
+      var le = v.getUint16(t) === 0x4949;
+      function u16(x){ return v.getUint16(x, le); } function u32(x){ return v.getUint32(x, le); }
+      function ifd(x){ var n = u16(x), out = {}; for (var i = 0; i < n; i++) { var e = x + 2 + i * 12; out[u16(e)] = { count:u32(e + 4), at:e + 8 }; } return out; }
+      function rat(e, k){ var off = t + u32(e.at); return u32(off + k * 8) / (u32(off + k * 8 + 4) || 1); }
+      function str(e){ var off = e.count > 4 ? t + u32(e.at) : e.at, r = ''; for (var i = 0; i < e.count - 1; i++) r += String.fromCharCode(v.getUint8(off + i)); return r; }
+      var i0 = ifd(t + u32(t + 4)), res = {};
+      if (i0[0x8769]) { var ex = ifd(t + u32(i0[0x8769].at)); if (ex[0x9003]) { var d = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d)/.exec(str(ex[0x9003])); if (d) res.taken = new Date(+d[1], d[2] - 1, +d[3], +d[4], +d[5]).toISOString(); } }
+      if (i0[0x8825]) {
+        var g = ifd(t + u32(i0[0x8825].at));
+        if (g[2] && g[4]) {
+          var dms = function(e){ return rat(e, 0) + rat(e, 1) / 60 + rat(e, 2) / 3600; }, la = dms(g[2]), ln = dms(g[4]);
+          if (g[1] && String.fromCharCode(v.getUint8(g[1].at)) === 'S') la = -la;
+          if (g[3] && String.fromCharCode(v.getUint8(g[3].at)) === 'W') ln = -ln;
+          if (isFinite(la) && isFinite(ln) && (la || ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180) { res.lat = Math.round(la * 1e5) / 1e5; res.lng = Math.round(ln * 1e5) / 1e5; }
+        }
+      }
+      return res;
+    }
+  }).catch(function(){ return null; });
+}
+// Video -> GIF, all on the phone: frames every 1/10 s from the part you pick, max 480 px, 256 colours a frame.
+var _gifenc = null;
+function loadGifenc(){ return _gifenc ? Promise.resolve(_gifenc) : import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/dist/gifenc.esm.js').then(function(m){ _gifenc = m; return m; }); }
+function makeGif(v, start, len, maxSide, prog){
+  return loadGifenc().then(function(G){
+    var fps = 10, n = Math.max(2, Math.round(len * fps)), W = v.videoWidth, H = v.videoHeight;
+    if (!W || !H) throw new Error('Couldn’t read that video');
+    var k = Math.min(1, maxSide / Math.max(W, H)), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k));
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var cx = c.getContext('2d', { willReadFrequently:true }), gif = G.GIFEncoder(), i = 0, thumb = null;
+    function seek(t){
+      return new Promise(function(ok){
+        var done = false, f = function(){ if (done) return; done = true; v.removeEventListener('seeked', f); setTimeout(ok, 0); };
+        v.addEventListener('seeked', f); setTimeout(f, 2000); v.currentTime = t;
+      });
+    }
+    function step(){
+      if (i >= n) { gif.finish(); return thumb.then(function(tb){ return { blob:new Blob([gif.bytes()], { type:'image/gif' }), thumb:tb, w:w, h:h }; }); }
+      return seek(Math.min(Math.max(0, v.duration - 0.05), start + i / fps)).then(function(){
+        cx.drawImage(v, 0, 0, w, h);
+        if (i === 0) thumb = new Promise(function(ok){ c.toBlob(ok, 'image/jpeg', 0.8); });
+        var d = cx.getImageData(0, 0, w, h).data, pal = G.quantize(d, 256), idx = G.applyPalette(d, pal);
+        gif.writeFrame(idx, w, h, { palette:pal, delay:Math.round(1000 / fps) });
+        i++; prog(i / n); return step();
+      });
+    }
+    return step();
+  });
+}
+// Upload the file (+ thumbnail) into your own folder, then add the row. Returns the new row.
+function postMedia(o){
+  var sb = sbc(), bk = sb.storage.from('map-media'), base = ME.id + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  var path = base + (o.kind === 'gif' ? '.gif' : '.jpg'), tp = o.thumb ? base + '-t.jpg' : null;
+  return bk.upload(path, o.blob, { contentType:o.kind === 'gif' ? 'image/gif' : 'image/jpeg', upsert:false }).then(function(r){
+    if (r.error) throw r.error;
+    return tp ? bk.upload(tp, o.thumb, { contentType:'image/jpeg', upsert:false }) : {};
+  }).then(function(r){
+    if (r && r.error) throw r.error;
+    var rec = { user_id:ME.id, kind:o.kind, path:path, thumb_path:tp, w:o.w || null, h:o.h || null, caption:o.caption || null, sport:o.sport || null,
+                lat:o.lat, lng:o.lng, place_id:o.place_id || null, place_name:o.place_name || null, log_id:o.log_id || null, privacy:o.privacy || 'public', taken_at:o.taken_at || null };
+    return sb.from('map_media').insert(rec).select('id, created_at').single().then(function(x){
+      if (x.error) { bk.remove([path].concat(tp ? [tp] : [])).then(function(){}, function(){}); throw x.error; }
+      rec.id = x.data.id; rec.created_at = x.data.created_at; rec.mine = true; rec.who = 'You';
+      MEDIA[rec.id] = rec; MURL[path] = { url:URL.createObjectURL(o.blob), exp:9e15 }; if (tp) MURL[tp] = { url:URL.createObjectURL(o.thumb), exp:9e15 };
+      return rec;
+    });
+  });
+}
+// Pick a spot: move the map under a cross-hair, then "Use this spot".
+function mediaPickSpot(done){
+  closeSheet(); if (typeof close3D === 'function' && document.getElementById('map3d') && document.getElementById('map3d').style.display === 'block') close3D();
+  var x = document.createElement('div'); x.className = 'xhair'; map.getContainer().appendChild(x);
+  var bar = document.createElement('div'); bar.className = 'pickbar';
+  bar.innerHTML = '📍 <b>Move the map</b> so the cross is on the spot. <button type="button" data-ok="1">Use this spot</button><button type="button">Cancel</button>';
+  document.body.appendChild(bar);
+  bar.addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    x.remove(); bar.remove(); var c = map.getCenter();
+    done(b.dataset.ok ? { lat:Math.round(c.lat * 1e5) / 1e5, lng:Math.round(c.lng * 1e5) / 1e5, name:pinName(c) } : null);
+  });
+}
+function kb(n){ return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+// Add a photo or GIF: at a place (ctx.place), or anywhere -- the circle's centre, a spot you pick, where you are,
+// or where the photo was taken.
+function openMediaForm(ctx){
+  if (!ME) { openSignIn(function(){ openMediaForm(ctx); }); return; }
+  ctx = ctx || {};
+  var p = ctx.place || null, sh = document.getElementById('sheet');
+  var st = { kind:null, blob:null, thumb:null, w:0, h:0, prev:'', vid:'', vlen:0, start:0, len:3, made:false, exif:null, cap:'', sport:p ? defaultSport(p) : '',
+             priv:'public', where:p ? 'place' : 'centre', pin:null, gps:null, busy:false };
+  function title(){ var a = whereAt(); return a ? a.name : 'Add a photo or GIF'; }
+  function whereAt(){
+    if (st.where === 'place' && p) return { lat:p.lat, lng:p.lng, name:p.name || CATS[p.cat].label, place_id:p.id, place_name:p.name || CATS[p.cat].label };
+    if (st.where === 'pin' && st.pin) return { lat:st.pin.lat, lng:st.pin.lng, name:st.pin.name, place_name:st.pin.name };
+    if (st.where === 'gps' && st.gps) return { lat:st.gps.lat, lng:st.gps.lng, name:pinName(L.latLng(st.gps.lat, st.gps.lng)), place_name:pinName(L.latLng(st.gps.lat, st.gps.lng)) };
+    if (st.where === 'exif' && st.exif && st.exif.lat != null) return { lat:st.exif.lat, lng:st.exif.lng, name:pinName(L.latLng(st.exif.lat, st.exif.lng)), place_name:pinName(L.latLng(st.exif.lat, st.exif.lng)) };
+    if (st.where === 'centre') { var nm = pinName(L.latLng(CIRCLE.lat, CIRCLE.lng)); return { lat:Math.round(CIRCLE.lat * 1e5) / 1e5, lng:Math.round(CIRCLE.lng * 1e5) / 1e5, name:nm, place_name:nm }; }
+    return null;
+  }
+  function keep(){ var c = document.getElementById('mf-cap'); if (c) st.cap = c.value; }
+  function chip(k, label){ return '<span class="c' + (st.where === k ? ' on' : '') + '" data-where="' + k + '">' + label + '</span>'; }
+  function draw(){
+    var a = whereAt(), isVid = st.kind === 'video';
+    sh.innerHTML = '<div class="cat" style="color:#38bdf8">📷 Add a photo or GIF</div><h3>' + esc(title()) + '</h3>'
+      + '<div class="acts" style="margin-top:8px"><label class="btn' + (st.kind ? '' : ' pri') + '" style="cursor:pointer">📷 Photo or GIF<input type="file" id="mf-ph" accept="image/*" style="display:none"/></label>'
+      + '<label class="btn" style="cursor:pointer">🎞 Video → GIF<input type="file" id="mf-vd" accept="video/*" style="display:none"/></label></div>'
+      + (isVid ? '<div style="margin-top:10px"><video id="mf-vid" src="' + st.vid + '" playsinline muted preload="auto" style="width:100%;max-height:260px;border-radius:10px;background:#000;display:' + (st.made ? 'none' : 'block') + '"></video>'
+          + '<div class="fsec">Start at <span id="mf-stv">' + st.start.toFixed(1) + ' s</span></div><input type="range" id="mf-start" min="0" max="' + Math.max(0, st.vlen - st.len).toFixed(1) + '" step="0.1" value="' + st.start + '" style="width:100%"/>'
+          + '<div class="fsec">Length</div><div class="chipset" id="mf-len">' + [2, 3, 4, 6].map(function(x){ return '<span class="c' + (st.len === x ? ' on' : '') + '" data-len="' + x + '">' + x + ' s</span>'; }).join('') + '</div>'
+          + '<button class="btn' + (st.made ? '' : ' pri') + '" id="mf-make" style="width:100%;margin-top:8px">' + (st.made ? '↻ Make it again' : '🎞 Make GIF') + '</button><div id="mf-prog" style="font-size:12px;color:var(--soft);margin-top:6px"></div></div>' : '')
+      + (st.prev ? '<img src="' + st.prev + '" alt="" style="width:100%;max-height:340px;object-fit:contain;border-radius:12px;margin-top:10px;background:#000;display:block"/>'
+          + (st.kind === 'gif' || st.made ? '<div style="font-size:12px;color:var(--soft);margin-top:4px">GIF · ' + st.w + '×' + st.h + ' · ' + kb(st.blob.size) + '</div>' : '') : '')
+      + '<div class="fsec">Where</div><div class="chipset" id="mf-where">'
+      + (p ? chip('place', '📍 At ' + esc(p.name || CATS[p.cat].label)) : '')
+      + chip('centre', '◎ Middle of the circle')
+      + chip('pin', st.pin ? '📌 ' + esc(st.pin.name) : '📌 Pick on the map')
+      + chip('gps', st.gps ? '🧭 Where I am' : '🧭 Where I am now')
+      + (st.exif && st.exif.lat != null ? chip('exif', '📸 Where it was taken') : '') + '</div>'
+      + (a ? '' : '<div style="font-size:12px;color:var(--soft);margin-top:4px">' + (st.where === 'gps' ? 'Finding you…' : 'Pick a spot.') + '</div>')
+      + '<div class="fsec">Activity <span style="text-transform:none;letter-spacing:0;font-weight:500">· optional</span></div><select class="fin" id="mf-sport"><option value="">—</option>'
+      + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === st.sport ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
+      + '<div class="fsec">Caption</div><textarea class="fin" id="mf-cap" rows="2" maxlength="300" placeholder="Conditions, the view, a tip for the next person…">' + esc(st.cap) + '</textarea>'
+      + '<div class="fsec">Who can see it</div><div class="chipset" id="mf-priv"><span class="c' + (st.priv === 'public' ? ' on' : '') + '" data-pv="public">Everyone</span><span class="c' + (st.priv === 'private' ? ' on' : '') + '" data-pv="private">Just me</span></div>'
+      + '<div id="mf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
+      + '<div class="acts"><button class="btn pri" id="mf-post"' + (st.busy ? ' disabled' : '') + '>' + (st.busy ? 'Posting…' : 'Post') + '</button><button class="btn" id="mf-x">Cancel</button></div>'
+      + '<div class="note">Your name is shown with it. Ask before posting people’s faces, and keep private property out of it.</div>';
+    var v = document.getElementById('mf-vid');
+    if (v) {
+      var meta = function(){
+        if (!isFinite(v.duration)) {   // some recorded clips don't say how long they are until you seek past the end
+          var fix = function(){ if (!isFinite(v.duration)) return; v.removeEventListener('durationchange', fix); meta(); };
+          v.addEventListener('durationchange', fix); try { v.currentTime = 1e7; } catch (e) {} return;
+        }
+        st.vlen = v.duration || 0; var r = document.getElementById('mf-start'); if (r) r.max = Math.max(0, st.vlen - st.len).toFixed(1);
+        try { v.currentTime = Math.min(st.start, Math.max(0, st.vlen - 0.1)); } catch (e) {}
+      };
+      if (v.readyState >= 1) meta(); else v.addEventListener('loadedmetadata', meta);
+    }
+  }
+  function err(m){ var e = document.getElementById('mf-err'); if (e) e.textContent = m; }
+  function reset(){ ['prev', 'vid'].forEach(function(k){ if (st[k]) try { URL.revokeObjectURL(st[k]); } catch (e) {} }); st.kind = st.blob = st.thumb = st.exif = null; st.prev = st.vid = ''; st.made = false; st.w = st.h = 0; st.start = 0; st.vlen = 0; if (st.where === 'exif') st.where = p ? 'place' : 'centre'; }
+  function pickFile(f, video){
+    keep(); reset();
+    if (video || /^video\//.test(f.type || '') || /\.(mov|mp4|m4v|webm|3gp)$/i.test(f.name || '')) { st.kind = 'video'; st.vid = URL.createObjectURL(f); draw(); return; }
+    if (/gif/i.test(f.type || '')) {
+      if (f.size > 9.5 * 1048576) { draw(); err('That GIF is ' + kb(f.size) + ' — the most is 9.5 MB.'); return; }
+      st.kind = 'gif'; st.blob = f; st.prev = URL.createObjectURL(f);
+      imgJpeg(st.prev, 400, 0.75).then(function(r){ st.thumb = r.blob; st.w = r.ow; st.h = r.oh; keep(); draw(); }, function(){ err('Couldn’t read that GIF.'); });
+      return;
+    }
+    var u = URL.createObjectURL(f);
+    Promise.all([imgJpeg(u, 1600, 0.82), imgJpeg(u, 400, 0.75), readExif(f)]).then(function(rs){
+      URL.revokeObjectURL(u);
+      st.kind = 'photo'; st.blob = rs[0].blob; st.thumb = rs[1].blob; st.w = rs[0].w; st.h = rs[0].h; st.prev = URL.createObjectURL(st.blob); st.exif = rs[2];
+      if (st.exif && st.exif.lat != null && !p) st.where = 'exif';
+      keep(); draw();
+    }, function(){ URL.revokeObjectURL(u); draw(); err('Couldn’t read that photo. Try another.'); });
+  }
+  function make(){
+    var v = document.getElementById('mf-vid'), b = document.getElementById('mf-make'), pr = document.getElementById('mf-prog'); if (!v || st.busy) return;
+    try { var pp = v.play(); if (pp && pp.then) pp.then(function(){ v.pause(); }, function(){}); else v.pause(); } catch (e) {}
+    st.busy = true; b.disabled = true; b.textContent = 'Making your GIF…'; pr.textContent = 'Loading the GIF maker…';
+    err('');
+    var ready = new Promise(function(ok){
+      var n = 0; (function chk(){ if (v.videoWidth && v.readyState >= 2 && isFinite(v.duration) && v.duration > 0) ok(true); else if (++n > 60) ok(false); else setTimeout(chk, 150); })();
+    });
+    var tries = [480, 360, 280];
+    ready.then(function(okv){
+    if (!okv) { st.busy = false; b.disabled = false; b.textContent = '🎞 Make GIF'; pr.textContent = ''; err('Couldn’t read that video. Try another, or a shorter clip.'); return; }
+    st.vlen = v.duration; if (st.start > Math.max(0, st.vlen - st.len)) st.start = Math.max(0, st.vlen - st.len);
+    (function go(i){
+      makeGif(v, st.start, st.len, tries[i], function(f){ pr.textContent = 'Frame ' + Math.round(f * st.len * 10) + ' of ' + st.len * 10; }).then(function(r){
+        if (r.blob.size > 9.5 * 1048576 && i + 1 < tries.length) { pr.textContent = 'A bit big — making it smaller…'; go(i + 1); return; }
+        st.busy = false;
+        if (r.blob.size > 9.5 * 1048576) { b.disabled = false; b.textContent = '🎞 Make GIF'; err('That GIF came out too big. Try a shorter length.'); return; }
+        if (st.prev) try { URL.revokeObjectURL(st.prev); } catch (e) {}
+        st.blob = r.blob; st.thumb = r.thumb; st.w = r.w; st.h = r.h; st.prev = URL.createObjectURL(r.blob); st.made = true; keep(); draw();
+      }, function(e){ st.busy = false; b.disabled = false; b.textContent = '🎞 Make GIF'; pr.textContent = ''; err('Couldn’t make the GIF: ' + ((e && e.message) || 'try a different video')); });
+    })(0);
+    });
+  }
+  function post(){
+    keep();
+    if (!st.blob || (st.kind === 'video' && !st.made)) { err(st.kind === 'video' ? 'Make the GIF first.' : 'Pick a photo, a GIF or a video first.'); return; }
+    var a = whereAt(); if (!a) { err(st.where === 'gps' ? 'Still finding where you are…' : 'Pick where it goes.'); return; }
+    st.busy = true; var b = document.getElementById('mf-post'); b.disabled = true; b.textContent = 'Posting…';
+    var sp = document.getElementById('mf-sport'); st.sport = sp ? sp.value : st.sport;
+    postMedia({ kind:st.kind === 'photo' ? 'photo' : 'gif', blob:st.blob, thumb:st.thumb, w:st.w, h:st.h, lat:a.lat, lng:a.lng, place_id:a.place_id, place_name:a.place_name,
+                caption:st.cap.trim(), sport:st.sport, privacy:st.priv, taken_at:st.exif && st.exif.taken || null }).then(function(rec){
+      sh.onclick = sh.onchange = sh.oninput = null;
+      if (!p && FSEL.indexOf('pics') === -1) FSEL = FSEL.concat(['pics']);
+      render(); if (p) openPlace(p.id, true); else openMedia(rec.id);
+    }, function(e){
+      st.busy = false; b.disabled = false; b.textContent = 'Post';
+      err(mediaSqlMissing(e) ? 'Photos need a quick database update first (section 90).' : 'Couldn’t post: ' + ((e && e.message) || 'check your connection'));
+    });
+  }
+  draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onchange = function(e){
+    var t = e.target;
+    if ((t.id === 'mf-ph' || t.id === 'mf-vd') && t.files && t.files[0]) { pickFile(t.files[0], t.id === 'mf-vd'); return; }
+    if (t.id === 'mf-sport') st.sport = t.value;
+  };
+  sh.oninput = function(e){
+    if (e.target.id !== 'mf-start') return;
+    st.start = +e.target.value; var l = document.getElementById('mf-stv'); if (l) l.textContent = st.start.toFixed(1) + ' s';
+    var v = document.getElementById('mf-vid'); if (v) { v.style.display = 'block'; try { v.currentTime = st.start; } catch (er) {} }
+  };
+  sh.onclick = function(e){
+    var t = e.target;
+    if (t.id === 'mf-x') { sh.onclick = sh.onchange = sh.oninput = null; reset(); if (p) openPlace(p.id, true); else closeSheet(); return; }
+    if (t.id === 'mf-post') { post(); return; }
+    if (t.id === 'mf-make') { make(); return; }
+    if (t.dataset.len) {
+      st.len = +t.dataset.len; var mx = Math.max(0, st.vlen - st.len); if (st.start > mx) st.start = mx;
+      sh.querySelectorAll('[data-len]').forEach(function(x){ x.classList.toggle('on', +x.dataset.len === st.len); });
+      var r = document.getElementById('mf-start'); if (r) { r.max = mx.toFixed(1); r.value = st.start; } var l = document.getElementById('mf-stv'); if (l) l.textContent = st.start.toFixed(1) + ' s';
+      return;
+    }
+    if (t.dataset.pv) { st.priv = t.dataset.pv; sh.querySelectorAll('[data-pv]').forEach(function(x){ x.classList.toggle('on', x.dataset.pv === st.priv); }); return; }
+    var w = t.dataset.where; if (!w) return;
+    keep();
+    if (w === 'pin') {
+      mediaPickSpot(function(spot){
+        if (spot) { st.pin = spot; st.where = 'pin'; }
+        draw(); sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+      });
+      return;
+    }
+    st.where = w; draw();
+    if (w === 'gps' && !st.gps) {
+      if (!navigator.geolocation) { err('This phone can’t share its location here.'); return; }
+      navigator.geolocation.getCurrentPosition(function(pos){ st.gps = { lat:Math.round(pos.coords.latitude * 1e5) / 1e5, lng:Math.round(pos.coords.longitude * 1e5) / 1e5 }; keep(); if (document.getElementById('mf-where')) draw(); },
+        function(){ st.where = p ? 'place' : 'centre'; keep(); if (document.getElementById('mf-where')) { draw(); err('Couldn’t get your location — allow it in your browser, or pick on the map.'); } }, { enableHighAccuracy:true, timeout:15000, maximumAge:60000 });
+    }
+  };
+}
 function openLog(id){
   var l = LOGS[id]; if (!l) return;
   document.getElementById('sheet').onclick = document.getElementById('sheet').onchange = null;
@@ -1153,6 +1682,7 @@ function openLog(id){
     + (arr(l.conditions).length ? '<div class="fsec">Conditions</div><div class="tags">' + arr(l.conditions).map(function(c){ return '<span class="tg">' + esc(c) + '</span>'; }).join('') + '</div>' : '')
     + (arr(l.hazards).length ? '<div class="fsec">Hazards</div><div class="tags">' + arr(l.hazards).map(function(h){ return '<span class="tg hz">⚠ ' + esc(HAZ_LABEL[h] || h) + '</span>'; }).join('') + '</div>' : '')
     + (l.photo_url && /^https:\/\//.test(l.photo_url) ? '<img src="' + esc(l.photo_url) + '" alt="" style="width:100%;border-radius:12px;margin-top:12px"/>' : '')
+    + (mediaForLog(l.id).length ? '<div class="mgrid" id="lg-media" style="margin-top:12px">' + mediaForLog(l.id).map(mediaTile).join('') + '</div>' : '')
     + '<div class="acts">' + (p ? '<button class="btn pri" id="lg-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
     + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + l.lat + ',' + l.lng + '">Directions</a>'
     + (l.mine ? '<button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
@@ -1166,6 +1696,12 @@ function openLog(id){
   map.panTo([l.lat, l.lng]);
   document.getElementById('lg-x').addEventListener('click', closeSheet);
   bindHelpful(l);
+  var lgm = document.getElementById('lg-media');
+  if (lgm) {
+    lgm.addEventListener('click', function(e){ var m = e.target.closest('[data-media]'); if (m) openMedia(m.dataset.media); });
+    var lu = mediaForLog(l.id).map(function(m){ return m.thumb_path || m.path; }).filter(function(x){ return !murl(x); });
+    if (lu.length) signMedia(lu).then(function(){ var el = document.getElementById('lg-media'); if (el) el.innerHTML = mediaForLog(l.id).map(mediaTile).join(''); });
+  }
   var op = document.getElementById('lg-place'); if (op) op.addEventListener('click', function(){ openPlace(p.id, false); });
   if (document.getElementById('lg-admin')) adminLogBox(l);
   var del = document.getElementById('lg-del'); if (del) del.addEventListener('click', function(){
@@ -1208,16 +1744,19 @@ function defaultSport(p){
   if (!p) return 'hiking';
   var sk = skiKind(p);
   if (sk) return { alpine:'skiing', xc:'xc_skiing', tour:'ski_touring', bc:'backcountry_skiing', shoe:'snowshoeing' }[sk];
-  if (p.cat === 'climb') return 'climbing';
-  if (p.cat === 'bike' || (p.cat === 'trail' && (p.f === 'b' || ((p.f || '').indexOf('b') !== -1 && (p.t['mtb:scale:imba'] || p.t['mtb:scale']))))) return 'mtb';
+  if (p.cat === 'climb') { var ck = climbKinds(p); return ck.ferrata ? 'via_ferrata' : ck.ice && !ck.sport && !ck.trad ? 'ice_climbing' : ck.boulder && !ck.sport && !ck.trad ? 'bouldering' : 'climbing'; }
+  if (p.cat === 'bike') return bikeKinds(p).bmx ? 'bmx' : 'mtb';
+  if (p.cat === 'trail' && (p.f === 'b' || ((p.f || '').indexOf('b') !== -1 && (p.t['mtb:scale:imba'] || p.t['mtb:scale'])))) { var bk = bikeKinds(p); return bk.road ? 'road_cycling' : bk.gravel ? 'gravel' : 'mtb'; }
   if (isW(p, 'surf')) return 'surfing';
+  if (isW(p, 'whitewater') && p.cat !== 'launch') return 'whitewater';
+  if (isW(p, 'paddle')) { var pk = Object.keys(paddleKinds(p)).filter(function(k){ return paddleKinds(p)[k]; }); if (pk.length === 1) return { canoe:'canoeing', kayak:'kayaking', sup:'sup' }[pk[0]]; if (p.k === 'route' || p.k === 'portage') return 'canoeing'; }
   if (p.cat === 'launch' || p.cat === 'beach' || p.cat === 'paddle' || p.cat === 'whitewater') return 'paddling';
   if (p.cat === 'hotspring') return 'swimming';
   return 'hiking';
 }
 function openLogForm(p){
   if (!ME) { openSignIn(function(){ openLogForm(p); }); return; }
-  var sport = defaultSport(p), rating = 0, conds = {}, haz = {}, priv = 'public';
+  var sport = defaultSport(p), rating = 0, conds = {}, haz = {}, priv = 'public', lfPh = null;
   var sh = document.getElementById('sheet');
   function draw(){
     sh.innerHTML = '<div class="cat" style="color:#f59e0b">🌦 Report conditions (field log)</div><h3>' + esc(p ? (p.name || CATS[p.cat].label) : 'This spot') + '</h3>'
@@ -1226,6 +1765,9 @@ function openLogForm(p){
       + '<div class="fsec">Conditions</div><div class="chipset" id="lf-conds">' + (FL_CONDS[sport] || FL_CONDS.other).concat(FL_DOG).map(function(c){ return '<span class="c' + (conds[c] ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</span>'; }).join('') + '</div>'
       + '<div class="fsec">Hazards</div><div class="chipset" id="lf-haz">' + FL_HAZ.map(function(h){ return '<span class="c hz' + (haz[h[0]] ? ' on' : '') + '" data-h="' + h[0] + '">⚠ ' + esc(h[1]) + '</span>'; }).join('') + '</div>'
       + '<div class="fsec">Notes</div><textarea class="fin" id="lf-note" rows="4" maxlength="1000" placeholder="Trail conditions, what you saw, tips for the next person…"></textarea>'
+      + '<div class="fsec">Photo <span style="text-transform:none;letter-spacing:0;font-weight:500">· optional</span></div>'
+      + '<label class="btn" style="display:block;text-align:center;cursor:pointer">📷 ' + (lfPh ? 'Change photo' : 'Add a photo') + '<input type="file" id="lf-photo" accept="image/*" style="display:none"/></label>'
+      + (lfPh ? '<img src="' + lfPh.url + '" alt="" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:6px"/>' : '')
       + '<div class="fsec">Who can see it</div><div class="chipset" id="lf-priv"><span class="c' + (priv === 'public' ? ' on' : '') + '" data-p="public">Everyone</span><span class="c' + (priv === 'private' ? ' on' : '') + '" data-p="private">Just me</span></div>'
       + '<div id="lf-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
       + '<div class="acts"><button class="btn pri" id="lf-save">Post conditions</button><button class="btn" id="lf-x">Cancel</button></div>'
@@ -1243,7 +1785,17 @@ function openLogForm(p){
     if (t.dataset.p) { priv = t.dataset.p; sh.querySelectorAll('[data-p]').forEach(function(x){ x.classList.toggle('on', x.dataset.p === priv); }); return; }
     if (t.id === 'lf-save') save();
   };
-  sh.onchange = function(e){ if (e.target.id === 'lf-sport') { note = document.getElementById('lf-note').value; sport = e.target.value; conds = {}; draw(); document.getElementById('lf-note').value = note; } };
+  sh.onchange = function(e){
+    if (e.target.id === 'lf-photo' && e.target.files && e.target.files[0]) {
+      var f = e.target.files[0], u = URL.createObjectURL(f);
+      Promise.all([imgJpeg(u, 1600, 0.82), imgJpeg(u, 400, 0.75), readExif(f)]).then(function(rs){
+        URL.revokeObjectURL(u); note = document.getElementById('lf-note').value;
+        lfPh = { blob:rs[0].blob, thumb:rs[1].blob, w:rs[0].w, h:rs[0].h, url:URL.createObjectURL(rs[0].blob), taken:rs[2] && rs[2].taken };
+        draw(); document.getElementById('lf-note').value = note;
+      }, function(){ URL.revokeObjectURL(u); document.getElementById('lf-err').textContent = 'Couldn’t read that photo. Try another.'; });
+      return;
+    }
+    if (e.target.id === 'lf-sport') { note = document.getElementById('lf-note').value; sport = e.target.value; conds = {}; draw(); document.getElementById('lf-note').value = note; } };
   function save(){
     var txt = document.getElementById('lf-note').value.trim(), cl = Object.keys(conds).filter(function(k){ return conds[k]; }), hl = Object.keys(haz).filter(function(k){ return haz[k]; });
     var err = document.getElementById('lf-err');
@@ -1259,8 +1811,13 @@ function openLogForm(p){
         return;
       }
       var l = Object.assign({}, rec, { id:r.data.id, created_at:r.data.created_at, mine:true, who:'You', photo_url:null });
-      LOGS[l.id] = l; HELP[l.id] = { n:0, mine:false }; sh.onclick = sh.onchange = null; render();
-      if (p) openPlace(p.id, true); else closeSheet();
+      LOGS[l.id] = l; HELP[l.id] = { n:0, mine:false };
+      var done = function(msg){ sh.onclick = sh.onchange = null; render(); if (p) openPlace(p.id, true); else closeSheet(); if (msg && p) showErr(msg); };
+      if (!lfPh) { done(); return; }
+      btn.textContent = 'Sending your photo…';
+      postMedia({ kind:'photo', blob:lfPh.blob, thumb:lfPh.thumb, w:lfPh.w, h:lfPh.h, lat:at[0], lng:at[1], place_id:rec.place_id, place_name:rec.place_name,
+                  log_id:l.id, sport:sport, privacy:priv, taken_at:lfPh.taken || null, caption:null }).then(function(){ done(); },
+        function(e){ done('Your report is posted, but the photo couldn’t be sent' + (mediaSqlMissing(e) ? ' — photos need a quick database update first (section 90).' : ': ' + ((e && e.message) || 'try again'))); });
     });
   }
 }
@@ -1392,7 +1949,7 @@ function setMe(u){
   ME = u || null; MEPROF = null; IS_ADMIN = false; meButton(); if (ME) loadMeProf();
   if (ME && sbc()) sbc().rpc('as_is_admin').then(function(r){ IS_ADMIN = !r.error && r.data === true; }, function(){});
   _updBox = null; loadUpdates();
-  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); } else { LOGS = {}; PLANS = {}; drawPlanMarkers(); render(); }
+  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); } else { LOGS = {}; PLANS = {}; MEDIA = {}; drawPlanMarkers(); render(); }
   loadBiz(true);
   qrClaimCheck();
 }
@@ -1612,7 +2169,7 @@ function drawBizMarkers(){
 function setMode(md){
   MODE = md;
   var out = md !== 'biz';
-  [_layer, _lineLayer, _logLayer].forEach(function(l){ if (out && !FOCUS && !map.hasLayer(l)) l.addTo(map); if (!out && map.hasLayer(l)) map.removeLayer(l); });
+  [_layer, _lineLayer, _logLayer, _mediaLayer].forEach(function(l){ if (out && !FOCUS && !map.hasLayer(l)) l.addTo(map); if (!out && map.hasLayer(l)) map.removeLayer(l); });
   document.getElementById('legend').style.display = out ? '' : 'none';
   document.getElementById('modebtn').innerHTML = out ? '🏪 Local' : '🏞 Outdoors';
   document.getElementById('modebtn').classList.toggle('on', !out);
@@ -1885,7 +2442,7 @@ function m3Collect(){
     }
     if (l instanceof L.Marker && l.options.icon && l.options.icon.options && l.options.icon.options.html) pins.push(l);
   }
-  [_lineLayer, _layer, _bizLayer, _planLayer, _logLayer].forEach(function(g){ if (g && map.hasLayer(g)) walk(g); });
+  [_lineLayer, _layer, _bizLayer, _planLayer, _logLayer, _mediaLayer].forEach(function(g){ if (g && map.hasLayer(g)) walk(g); });
   return { lines:{ type:'FeatureCollection', features:feats }, pins:pins };
 }
 function m3Sync(){
@@ -2002,7 +2559,7 @@ document.getElementById('locate').addEventListener('click', function(){ locate(f
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
-map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadUpdates(); loadPlans(); loadBiz(); }, 350); drawBizMarkers(); });
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadMedia(); loadUpdates(); loadPlans(); loadBiz(); }, 350); drawBizMarkers(); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
   // A link like /outdoors/?at=49.1,-123.2&place=<id> (from the admin app) opens that spot.

@@ -314,6 +314,19 @@ if os.path.exists(_gf):
         p['pv'] = 'gov'; p['dog'] = None; places.append(p); _byid[p['id']] = p; _nw['gov:' + p['type']] += 1
         shapes[p['id']] = _g['shapes'][p['id']]
     del _g
+# Climbing kinds (climb.py -> <name>.climb.json): t.cl on crags and gyms, plus ice climbs, via ferratas and climbing walls.
+_nc = Counter()
+for _f in PBFS:
+    _cf = side(_f, 'climb.json')
+    if not os.path.exists(_cf): continue
+    _c = json.load(open(_cf, encoding='utf-8'))
+    for p in places:
+        if p['cat'] == 'climb' and p['id'] in _c['tags']: p['t']['cl'] = _c['tags'][p['id']]; _nc['tagged'] += 1
+    for p in _c['places']:
+        if p['id'] in _byid: continue
+        p['pv'] = base(_f); p['dog'] = None; places.append(p); _byid[p['id']] = p; _nc['new'] += 1
+    del _c
+print('climbing kinds', dict(_nc), flush=True)
 del _byid
 print('water places', dict(_nw), flush=True)
 
@@ -930,7 +943,8 @@ for k, v in mtiles.items():
     json.dump(v, open('%s/m/%s.json' % (OUT, k), 'w', encoding='utf-8'), separators=(',', ':'))
 print('unnamed trail tiles', len(mtiles), sum(len(v) for v in mtiles.values()), flush=True)
 MAJOR = ('ski', 'hotspring', 'cabin', 'camp', 'trailhead', 'dog', 'climb', 'beach', 'park', 'discgolf', 'bike', 'paddle', 'whitewater', 'surf')
-MK = ('name', 'fee', 'website', 'contact:website', 'ele', 'operator', 'tourism', 'leisure', 'boundary', 'natural', 'sport', 'climbing', 'indoor', 'building', 'reservation', 'toilets', 'drinking_water', 'route', 'whitewater:section_grade', 'whitewater:rapid_grade', 'whitewater:maximum_grade', 'surf:break', 'route_type')
+MK = ('name', 'fee', 'website', 'contact:website', 'ele', 'operator', 'tourism', 'leisure', 'boundary', 'natural', 'sport', 'climbing', 'indoor', 'building', 'reservation', 'toilets', 'drinking_water', 'route', 'whitewater:section_grade', 'whitewater:rapid_grade', 'whitewater:maximum_grade', 'surf:break', 'route_type',
+      'cl', 'boat:canoe', 'boat:kayak', 'boat:sup', 'boat:raft', 'rental', 'highway')
 major = [dict({k: v for k, v in p.items() if k != 'pts'}, t={k: p['t'][k] for k in MK if k in p['t']}) for p in places if p['cat'] in MAJOR and (p.get('name') or p['cat'] in ('hotspring', 'cabin', 'ski'))]
 # Zoomed-out places come in 5-degree blocks (all of Canada in one file would be too much for a phone).
 MTILE = 5; mblocks = {}
