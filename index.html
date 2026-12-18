@@ -8845,7 +8845,7 @@ function petPickHtml(pt){
   var have = PETX.carers.filter(function(c){ return c.pet_id === pt.id; }).map(function(c){ return c.carer_id; });
   if (!PETX.options) return '<div class="pempty" style="padding:8px 0 0">Loading…</div>';
   var opts = PETX.options.filter(function(o){ return have.indexOf(o.id) === -1; });
-  return '<div style="margin-top:8px;padding:10px;border:1px dashed var(--line, rgba(127,127,127,.35));border-radius:12px"><div class="s" style="margin-bottom:6px">Who can walk ' + esc(pt.name) + '? They’ll be able to record walks for ' + esc(pt.name) + ' and you’ll get a notification each time.</div>'
+  return '<div style="margin-top:8px;padding:10px;border:1px dashed var(--line, rgba(127,127,127,.35));border-radius:12px"><div class="s" style="margin-bottom:6px">Who can walk ' + esc(pt.name) + '? They’ll be able to log walks for ' + esc(pt.name) + ' and you’ll get a notification each time.</div>'
     + (opts.length ? '<div class="pchips">' + opts.map(function(o){ return '<button data-carer-on="' + esc(pt.id) + '|' + esc(o.id) + '">' + (o.business_type === 'dogwalk' || o.business_type === 'petcare' ? '🦮 ' : o.is_biz ? '🏪 ' : '') + esc(o.name) + '</button>'; }).join('') + '</div>'
       : '<div class="s">Nobody to pick yet.</div>')
     + '<div class="s" style="margin-top:8px">Not listed? Add them as a friend, or follow their business (scan their QR code) — then they show up here.</div></div>';
