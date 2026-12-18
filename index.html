@@ -2148,7 +2148,7 @@ function renderDaySheet(){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
       + pb.map(function(b){
-          if (b.walk) return '<div class="bar planbar walkb" data-walk-open="' + esc(b.walk.id) + '" title="' + esc((b.walk.pets || []).join(' & ') + ' walked' + (b.walk.i_walked ? '' : ' with ' + b.walk.walker_name) + ', ' + walkTime(b.a) + '–' + walkTime(b.b) + ' · ' + (+b.walk.km).toFixed(1) + ' km')
+          if (b.walk) return '<div class="bar planbar walkb" data-walk-open="' + esc(b.walk.id) + '" title="' + esc((b.walk.pets || []).join(' & ') + ' walked' + (b.walk.place_name ? ' at ' + b.walk.place_name : '') + (b.walk.i_walked ? '' : ' with ' + b.walk.walker_name) + ', ' + walkTime(b.a) + '–' + walkTime(b.b) + ' · ' + (+b.walk.km).toFixed(1) + ' km')
             + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">🐕 ' + esc((b.walk.pets || []).join(' & ')) + '</div>';
           return '<div class="bar planbar' + (b.st === 'maybe' ? ' maybe' : '') + '"' + (b.mine ? ' data-dp-chat="' + esc(b.p.id) + '"' : '') + ' title="' + esc(b.p.title) + ', ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' (maybe)' : '')
             + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">' + esc(b.p.title) + '</div>';
@@ -8687,7 +8687,7 @@ function renderProfileSection(card, me){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
       var ci = s.source === 'checkin';
       return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"' + (s.walk_id ? ' data-walk-open="' + esc(s.walk_id) + '"' : '') + '><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
-        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 recorded walk' : ' · GPS') + '</div>'
+        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
         + (withText(s) ? '<div class="s">with ' + esc(withText(s)) + '</div>' : '') + '</div>'
         + (ci ? '<button class="btn danger small" data-sess-del="' + esc(s.id) + '" aria-label="Remove">×</button>' : '') + '</div>';
     }).join('') : '<div class="pempty">Nothing yet. On the <a href="/outdoors/" style="color:inherit">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here. GPS recording is coming.</div>');
@@ -8734,9 +8734,9 @@ function renderProfileSection(card, me){
       + (PET_WALKS.length ? '<div class="sec">Recent walks</div>' + PET_WALKS.slice(0, 12).map(function(w){
           var a = new Date(w.started_at);
           return '<div class="pitem" data-walk-open="' + esc(w.id) + '" style="cursor:pointer"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b><div class="s">' + esc(prettyDay(dstrFromDate(a))) + ' · ' + walkTime(a) + ' · '
-            + (w.minutes >= 60 ? Math.floor(w.minutes / 60) + ' h ' + (w.minutes % 60) + ' min' : w.minutes + ' min') + ' · ' + (+w.km).toFixed(1) + ' km · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
+            + (w.minutes >= 60 ? Math.floor(w.minutes / 60) + ' h ' + (w.minutes % 60) + ' min' : w.minutes + ' min') + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + (+w.km).toFixed(1) + ' km' : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
         }).join('') : '')
-      + (pets.length && PETX.ready ? '<div class="pempty" style="padding-top:8px">Record a walk with <a href="/outdoors/" style="color:inherit">🐕 Walk on the map</a>. Your walker gets the same button for the pets you give them, and you get a notification with the route when they finish.</div>' : '')
+      + (pets.length && PETX.ready ? '<div class="pempty" style="padding-top:8px">Log a walk on the <a href="/outdoors/" style="color:inherit">Outdoors map</a>: open the trail or park and tap <b>🐕 Log a dog walk here</b> — the km come from the trail. Walkers you add get the same button for your pets, and you get a notification when they log one.</div>' : '')
       + '<div class="sec">Add a pet</div>'
       + '<div class="row2"><div class="field"><input type="text" id="pet-name" maxlength="40" placeholder="Name (e.g. Max)"/></div>'
       + '<div class="field"><select id="pet-kind">' + ['Dog', 'Cat', 'Bird', 'Horse', 'Rabbit', 'Reptile', 'Ferret', 'Goat', 'Pig', 'Llama', 'Other'].map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></div></div>'
@@ -8771,7 +8771,7 @@ function renderProfileSection(card, me){
       + '<div class="sec">Distance (per km)</div>'
       + [['Snowshoeing, swimming', 15], ['Hiking, ski touring', 10], ['Walking, dog walks', 7.5], ['Paddling', 5], ['Running, cross-country skiing', 3.75], ['Skateboard, scooter', 2.5], ['Mountain bike, BMX, inline skates', 2], ['Road cycling', 1.5]].map(function(r){
           return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
-      + '<div class="pempty" style="padding-top:8px">Faster sports earn less per km, so a km on foot counts more than a km on wheels. Trail check-ins count the trail’s length (up to 30 km, and 300 distance Trace a day); recorded walks also get +½ a minute. Pets earn Trace on their walks too.</div>'
+      + '<div class="pempty" style="padding-top:8px">Faster sports earn less per km, so a km on foot counts more than a km on wheels. Check-ins and dog walks count the trail’s length (up to 30 km, and 300 distance Trace a day from check-ins). Pets earn +10 plus the km on each walk or check-in they come along to.</div>'
       + '<div class="pempty" style="padding-top:4px">Points for getting out, helping others and supporting local businesses. Your streak counts days in a row you got out.</div>');
   }
   card.innerHTML = '<h4>My profile</h4>' + h + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
