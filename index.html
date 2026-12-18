@@ -4372,11 +4372,11 @@ function renderProfileIfOpen(){ if (profileOpen()) renderProfile(); }
 function loadMyBusiness(){
   var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve();
   return Promise.all([
-    sb.from('profiles').select('kind,verified').eq('id', viewerId).maybeSingle(),
+    sb.from('profiles').select('kind,verified,business_type').eq('id', viewerId).maybeSingle(),
     sb.from('business_applications').select('business_name,business_type,website,location,description,claims,contact_phone,status,reviewer_note,submitted_at,reviewed_at').eq('applicant_id', viewerId).order('submitted_at', { ascending:false }).limit(1)
   ]).then(function(rs){
     var p = rs[0].data || {}, a = (rs[1].data || [])[0] || null;
-    MYBIZ = (p.kind === 'business' || a) ? { kind:p.kind || 'person', verified:!!p.verified, app:a } : null;
+    MYBIZ = (p.kind === 'business' || a) ? { kind:p.kind || 'person', verified:!!p.verified, type:p.business_type || (a && a.business_type) || '', app:a } : null;
     renderBizCard();
     renderCalToggle();
     renderFollowing();
@@ -8904,6 +8904,17 @@ function renderProfile(){
   bindPhotoRow(card, renderProfile);
   bindNameRow(card, me);
   var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
+  var da = card.querySelector('#pf-delacct'); if (da) da.addEventListener('click', openDeleteAccount);
+  var bt = card.querySelector('#pf-btype'); if (bt) bt.addEventListener('change', function(){
+    var v = bt.value, sb = AS.auth.client(), lbl = (BIZ_TYPES.filter(function(t){ return t[0] === v; })[0] || [0, v])[1];
+    if (!v || !sb) return;
+    bt.disabled = true;
+    sb.from('profiles').update({ business_type:v }).eq('id', viewerId).then(function(r){
+      bt.disabled = false;
+      if (r.error) { showToast('Couldn’t change it: ' + r.error.message); bt.value = (MYBIZ && MYBIZ.type) || ''; return; }
+      if (MYBIZ) MYBIZ.type = v; showToast('Business type: ' + lbl);
+    }, function(){ bt.disabled = false; showToast('Couldn’t change it — check your connection'); });
+  });
   card.querySelectorAll('[data-ptop]').forEach(function(b){ b.addEventListener('click', function(){
     var area = card.querySelector('#area-me') && card.querySelector('[data-pcat="' + AREA_TAB + '"]');
     if (area) area.click();                       // saves My area before switching
@@ -8924,13 +8935,66 @@ function renderProfile(){
 // Account type, in My profile: switch to a business (needs an admin's approval), or see where that stands.
 function bizRowHtml(){
   var st = bizState(), line, btn;
-  if (st === 'verified') { line = '<b>Business account ✓ Verified</b>'; btn = 'Business tools'; }
+  if (st === 'verified') { line = '<b>Business account ✓ Verified</b><div class="field" style="margin:8px 0 0"><label>What kind of business</label><select id="pf-btype">'
+      + BIZ_TYPES.map(function(t){ return '<option value="' + t[0] + '"' + ((MYBIZ && MYBIZ.type) === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('')
+      + ((MYBIZ && MYBIZ.type) && !BIZ_TYPES.some(function(t){ return t[0] === MYBIZ.type; }) ? '<option value="' + esc(MYBIZ.type) + '" selected>' + esc(MYBIZ.type) + '</option>' : '')
+      + (MYBIZ && MYBIZ.type ? '' : '<option value="" selected>Pick one…</option>') + '</select></div>'; btn = 'Business tools'; }
   else if (st === 'pending') { line = '<b>Business account: waiting for approval</b><br>An admin is checking it. You’ll see it here once it’s approved.'; btn = 'See the application'; }
   else if (st === 'more_info') { line = '<b>Business account: the admin needs more info</b>'; btn = 'Update and resend'; }
   else if (st === 'rejected') { line = '<b>Business account: not approved</b>'; btn = 'Apply again'; }
   else { line = '<b>Account type: Personal</b><br>Run a bar, café, gym, shop or club? Change this to a business account to post events, get QR posters and have followers. <b>An admin has to approve it first</b> &mdash; until then everything works as it does now.'; btn = 'Change to a business account'; }
   return '<div style="border:1.5px solid var(--rule);border-radius:12px;padding:10px 12px;margin:18px 0 4px;font-size:13px;line-height:1.45">' + line
-    + '<button class="btn small" id="pf-biz" style="display:block;margin-top:8px">' + btn + '</button></div>';
+    + '<button class="btn small" id="pf-biz" style="display:block;margin-top:8px">' + btn + '</button></div>'
+    + '<div style="text-align:center;margin:14px 0 4px"><button class="btn small ghost" id="pf-delacct" style="color:var(--bad,#c0392b)">Delete my account</button></div>';
+}
+// Delete my account: removes their files (everything under their folder in each bucket), then every row in the database
+// that's theirs, then the sign-in itself (as_delete_my_account, SQL section 95). Asks them to type DELETE first.
+function openDeleteAccount(){
+  var card = document.getElementById('sheet-card'), sb = AS.auth.client(), biz = isBizAccount();
+  openSheet();
+  card.innerHTML = '<h4>Delete my account</h4><div style="font-size:14px;line-height:1.5">This deletes <b>everything</b>, for good: your profile, ' + (biz ? 'business page, events, bounties, sign-ups, followers, ' : '')
+    + 'calendar, plans, groups, crew, messages, activity, Trace, pets, walks, photos and map pins. Friends’ copies of things you shared go too. It can’t be undone.</div>'
+    + '<div class="field" style="margin-top:12px"><label>Type DELETE to confirm</label><input type="text" id="da-word" autocomplete="off" autocapitalize="characters" placeholder="DELETE"/></div>'
+    + '<div class="form-error" id="da-err"></div>'
+    + '<button class="btn" id="da-go" style="width:100%;background:var(--bad,#c0392b);border-color:var(--bad,#c0392b);color:#fff" disabled>Delete my account</button>'
+    + '<button class="btn ghost" id="da-x" style="width:100%;margin-top:6px">Cancel</button>';
+  var word = document.getElementById('da-word'), go = document.getElementById('da-go'), err = document.getElementById('da-err');
+  word.addEventListener('input', function(){ go.disabled = word.value.trim() !== 'DELETE'; });
+  document.getElementById('da-x').addEventListener('click', closeSheet);
+  go.addEventListener('click', function(){
+    if (word.value.trim() !== 'DELETE') return;
+    if (!sb || !viewerId) { err.textContent = 'Sign in first.'; return; }
+    go.disabled = true; go.textContent = 'Deleting your files…'; word.disabled = true;
+    var uid = viewerId;
+    function listAll(bk, prefix, depth){
+      return bk.list(prefix, { limit:1000 }).then(function(r){
+        var files = [], subs = [];
+        (r.data || []).forEach(function(it){ var pth = prefix + '/' + it.name; if (it.id) files.push(pth); else if (depth < 3) subs.push(listAll(bk, pth, depth + 1)); });
+        return Promise.all(subs).then(function(x){ return files.concat.apply(files, x); });
+      }, function(){ return []; });
+    }
+    Promise.all(['avatars', 'photos', 'map-media'].map(function(name){
+      var bk = sb.storage.from(name);
+      return listAll(bk, uid, 0).then(function(files){
+        var chunks = []; for (var i = 0; i < files.length; i += 100) chunks.push(files.slice(i, i + 100));
+        return Promise.all(chunks.map(function(c){ return bk.remove(c).then(function(){}, function(){}); }));
+      });
+    })).then(function(){
+      go.textContent = 'Deleting your account…';
+      return sb.rpc('as_delete_my_account', { p_confirm:'DELETE' });
+    }).then(function(r){
+      if (r.error) { go.disabled = false; word.disabled = false; go.textContent = 'Delete my account'; err.textContent = /as_delete_my_account|schema cache|does not exist/i.test(r.error.message) ? 'Account deletion needs a quick database update first (section 95).' : 'Couldn’t delete: ' + r.error.message; return; }
+      var d = r.data || {};
+      try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(function(w){ return w.pushManager.getSubscription(); }).then(function(x){ if (x) x.unsubscribe(); }, function(){}); } catch (e) {}
+      Promise.resolve(AS.auth.signOut()).catch(function(){}).then(function(){
+        try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+        card.innerHTML = '<h4>Your account is deleted</h4><div style="font-size:14px;line-height:1.5">' + (d.signin_deleted === false
+          ? 'All your data is gone, but your sign-in couldn’t be removed automatically. Email us and we’ll remove it.'
+          : 'Everything is gone, including your sign-in. Thanks for trying Friend Calendar.') + '</div><button class="btn" id="da-done" style="width:100%;margin-top:12px">Done</button>';
+        document.getElementById('da-done').addEventListener('click', function(){ location.replace('/'); });
+      });
+    }, function(e){ go.disabled = false; word.disabled = false; go.textContent = 'Delete my account'; err.textContent = 'Couldn’t delete — check your connection. ' + ((e && e.message) || ''); });
+  });
 }
 // Shown above every profile sub-tab (not just "My area"), so there's
 // always a place to set your name -- the only one visible before this
