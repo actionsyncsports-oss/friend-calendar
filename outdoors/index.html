@@ -247,8 +247,8 @@ function haversine(a, b, c, d){ var R = 6371000, r = Math.PI / 180, x = (c - a) 
 function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
 
 // ---- Categories: one place each, colour + glyph for the marker. ----
-// Location (GPS) features are archived for now (2026-12-18): the My location button, “🧭 Where I am now” when adding a
-// photo or pin, and centring on you on a first visit. The code stays; set this to true to bring them all back.
+// Location (GPS) features are archived for now (2026-12-18): the My location button and centring on you on a first visit.
+// (“🧭 Where I am now” when adding a photo or pin stays.) The code stays; set this to true to bring them back.
 var USE_GPS = false;
 var CATS = {
   dog:       { label:'Dog area',      plural:'Dog areas',     color:'#f59e0b', g:'🐕' },
@@ -1703,7 +1703,7 @@ function openMediaForm(ctx){
       + (p ? chip('place', '📍 At ' + esc(p.name || CATS[p.cat].label)) : '')
       + chip('centre', '◎ Middle of the circle')
       + chip('pin', st.pin ? '📌 ' + esc(st.pin.name) : '📌 Pick on the map')
-      + (USE_GPS ? chip('gps', st.gps ? '🧭 Where I am' : '🧭 Where I am now') : '')
+      + chip('gps', st.gps ? '🧭 Where I am' : '🧭 Where I am now')
       + (st.exif && st.exif.lat != null ? chip('exif', '📸 Where it was taken') : '') + '</div>'
       + (a ? '' : '<div style="font-size:12px;color:var(--soft);margin-top:4px">' + (st.where === 'gps' ? 'Finding you…' : 'Pick a spot.') + '</div>')
       + '<div class="fsec">Activity <span style="text-transform:none;letter-spacing:0;font-weight:500">· optional</span></div><select class="fin" id="mf-sport"><option value="">—</option>'
