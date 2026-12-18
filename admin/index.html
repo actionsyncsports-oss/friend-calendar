@@ -335,7 +335,7 @@
         + (admins === 1 && !userQ ? '<div class="warn">You’re the only admin. Appoint a second before you need one — the last admin can’t be removed, and there’s no other way back in.</div>' : '')
         + USERS.map(function(u){
           var mine = me && u.id === me.id;
-          var kind = u.kind === 'business' ? 'Business' : u.kind === 'responder' ? 'Responder' : 'Member';
+          var kind = u.kind === 'business' ? 'Business' + (u.business_type ? ' (' + bizType(u.business_type) + ')' : '') : u.kind === 'responder' ? 'Responder' : 'Member';
           return '<div class="card"><div class="t" style="font-size:16px">' + esc(u.name || 'No name') + (mine ? ' <span class="hint">(you)</span>' : '') + (u.is_admin ? '<span class="pill approved">Admin</span>' : '') + '</div>'
             + '<div class="m">' + esc(u.email || '') + ' · ' + kind + (u.verified ? ' ✓ verified' : '') + ' · ' + esc(u.tier || 'free') + '</div>'
             + '<div class="acts">'
@@ -454,7 +454,7 @@
   function appCard(a){
     var site = safeUrl(a.website), open = a.status === 'pending' || a.status === 'more_info';
     return '<div class="card"><div class="t">' + esc(a.business_name) + '<span class="pill ' + esc(a.status) + '">' + esc(ST[a.status] || a.status) + '</span>' + flagPill(a.applicant_id) + '</div>'
-      + '<div class="m">' + esc([a.business_type, a.location].filter(Boolean).join(' · ')) + ' · sent ' + esc(when(a.submitted_at)) + '</div>'
+      + '<div class="m">' + esc([bizType(a.business_type), a.location].filter(Boolean).join(' · ')) + ' · sent ' + esc(when(a.submitted_at)) + '</div>'
       + '<dl class="kv">'
       + (a.website ? '<dt>Website</dt><dd>' + (site ? '<a href="' + esc(site) + '" target="_blank" rel="noopener noreferrer">' + esc(a.website) + '</a>' : esc(a.website)) + '</dd>' : '')
       + (a.service_area ? '<dt>Area</dt><dd>' + esc(a.service_area) + '</dd>' : '')
@@ -487,7 +487,7 @@
       var rows = r.data || [];
       el.innerHTML = '<h2>Business accounts (' + rows.length + ')</h2>' + (rows.length ? rows.map(function(b){
         return '<div class="card"><div class="t">' + esc(b.name) + (b.verified ? '<span class="pill approved">✓ Verified</span>' : '<span class="pill rejected">Not verified</span>') + flagPill(b.id) + '</div>'
-          + '<div class="m">' + esc([b.business_type, b.service_area].filter(Boolean).join(' · ')) + ' · joined ' + esc(when(b.joined)) + '</div>'
+          + '<div class="m">' + esc([bizType(b.business_type), b.service_area].filter(Boolean).join(' · ')) + ' · joined ' + esc(when(b.joined)) + '</div>'
           + '<div class="acts"><button class="btn g" data-prof="' + esc(b.id) + '">Check full profile</button></div>'
           + '<label for="r-' + esc(b.id) + '">Reason (kept in the admin log)</label><input id="r-' + esc(b.id) + '" maxlength="200">'
           + '<div class="acts">' + (b.verified ? '<button class="btn g x" data-ver="0" data-id="' + esc(b.id) + '">Remove ✓ (stops posting)</button>' : '<button class="btn ok" data-ver="1" data-id="' + esc(b.id) + '">Give back ✓</button>') + '</div><div class="err" id="e-' + esc(b.id) + '"></div></div>';
@@ -506,7 +506,10 @@
   }
 
   // ---------- Full profile check ----------
-  var TYPE_LABEL = { bar:'bar or pub', restaurant:'restaurant', cafe:'café', venue:'venue', gym:'gym or studio', shop:'shop', guide:'guide or outfitter', club:'club or league', other:'business' };
+  function bizType(t){ var l = t ? (TYPE_LABEL[t] || t) : ''; return l ? l.charAt(0).toUpperCase() + l.slice(1) : ''; }
+  var TYPE_LABEL = { bar:'bar or pub', restaurant:'restaurant', cafe:'café', venue:'venue', gym:'gym or studio', shop:'shop', guide:'guide or outfitter', club:'club or league',
+    dogwalk:'dog walking & pet sitting', petcare:'dog training, grooming & pet care', rental:'rentals', lessons:'lessons & coaching', repair:'repair & tuning',
+    lodging:'campground or lodging', other:'something else' };
   // What's normal for each kind of business. Anything else gets a "check this" mark -- a prompt to look, not a verdict.
   var RULES = {
     bar:        { cats:['food','drink','out','indoor','sport','vibe'], odd:{ 'd:nonalc':'an alcohol-free night at a bar', 'v:kid':'kid-friendly at a bar', 'v:quiet':'a quiet bar', 'v:early':'early starts at a bar' }, text:/(booze|alcohol)[\s-]*free|\bdry bar\b|\bsober\b|no alcohol/i, textWhy:'says alcohol-free, but it’s a bar' },

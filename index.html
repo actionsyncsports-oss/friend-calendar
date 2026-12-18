@@ -727,6 +727,8 @@ function newId(p){ return p + '_' + Date.now().toString(36) + '_' + (++uid) + Ma
 
 var HMIN = 6, HMAX = 24;   // the calendar day runs 6am to midnight
 var TODAY = dstrFromDate(new Date());
+// Location (GPS) features are archived for now (2026-12-18): “Use where I am now” when a business pins its place. Set true to bring back.
+var USE_GPS = false;
 
 /* ---------------- TIME ZONES ---------------- */
 // Every block/plan/event's date+hour is a WALL-CLOCK time in its
@@ -5048,13 +5050,13 @@ function renderBizPlace(opts){
       + '<div class="field"><label>Street address (shown on the map)</label><input type="text" id="bp-addr" maxlength="120" placeholder="e.g. 502 Baker St, Nelson" value="' + esc((loc && loc.address) || opts.address || '') + '"/></div>'
       + '<div class="form-error" id="bp-err">' + esc(msg) + '</div>'
       + '<button class="btn" id="bp-pick" style="width:100%">📍 ' + (loc ? 'Move the pin on the map' : 'Pick the spot on the map') + '</button>'
-      + '<button class="btn ghost" id="bp-gps" style="width:100%;margin-top:6px">Use where I am now</button>'
+      + (USE_GPS ? '<button class="btn ghost" id="bp-gps" style="width:100%;margin-top:6px">Use where I am now</button>' : '')
       + (loc ? '<button class="btn ghost" id="bp-save" style="width:100%;margin-top:6px">Save address</button><button class="btn danger" id="bp-del" style="width:100%;margin-top:6px">Take it off the map</button>' : '')
       + '<button class="btn ghost" id="bp-back" style="width:100%;margin-top:10px">Back</button>';
     var addr = function(){ return document.getElementById('bp-addr').value.trim(); };
     document.getElementById('bp-back').addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else closeSheet(); });
     document.getElementById('bp-pick').addEventListener('click', function(){ try { localStorage.setItem('fc_bizspot_draft', JSON.stringify({ address:addr() })); } catch (e) {} location.href = '/outdoors/?pick=biz'; });
-    document.getElementById('bp-gps').addEventListener('click', function(){
+    if (document.getElementById('bp-gps')) document.getElementById('bp-gps').addEventListener('click', function(){
       var b = this; if (!navigator.geolocation) { msg = 'This phone won’t share its location.'; draw(); return; }
       b.disabled = true; b.textContent = 'Finding you…';
       navigator.geolocation.getCurrentPosition(function(pos){ save({ lat:Math.round(pos.coords.latitude * 1e5) / 1e5, lng:Math.round(pos.coords.longitude * 1e5) / 1e5, address:addr(), place_id:'' }); },

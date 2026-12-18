@@ -225,7 +225,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04n · outdoors</div>
+<div class="stamp">V04o · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -247,6 +247,9 @@ function haversine(a, b, c, d){ var R = 6371000, r = Math.PI / 180, x = (c - a) 
 function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
 
 // ---- Categories: one place each, colour + glyph for the marker. ----
+// Location (GPS) features are archived for now (2026-12-18): the My location button, “🧭 Where I am now” when adding a
+// photo or pin, and centring on you on a first visit. The code stays; set this to true to bring them all back.
+var USE_GPS = false;
 var CATS = {
   dog:       { label:'Dog area',      plural:'Dog areas',     color:'#f59e0b', g:'🐕' },
   trailhead: { label:'Trailhead',     plural:'Trailheads',    color:'#22c55e', g:'🪧' },
@@ -1700,7 +1703,7 @@ function openMediaForm(ctx){
       + (p ? chip('place', '📍 At ' + esc(p.name || CATS[p.cat].label)) : '')
       + chip('centre', '◎ Middle of the circle')
       + chip('pin', st.pin ? '📌 ' + esc(st.pin.name) : '📌 Pick on the map')
-      + chip('gps', st.gps ? '🧭 Where I am' : '🧭 Where I am now')
+      + (USE_GPS ? chip('gps', st.gps ? '🧭 Where I am' : '🧭 Where I am now') : '')
       + (st.exif && st.exif.lat != null ? chip('exif', '📸 Where it was taken') : '') + '</div>'
       + (a ? '' : '<div style="font-size:12px;color:var(--soft);margin-top:4px">' + (st.where === 'gps' ? 'Finding you…' : 'Pick a spot.') + '</div>')
       + '<div class="fsec">Activity <span style="text-transform:none;letter-spacing:0;font-weight:500">· optional</span></div><select class="fin" id="mf-sport"><option value="">—</option>'
@@ -3020,6 +3023,7 @@ function locate(quiet){
   }, { timeout:6000, maximumAge:60000 });
 }
 document.getElementById('locate').addEventListener('click', function(){ locate(false); });
+if (!USE_GPS) document.getElementById('locate').style.display = 'none';
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
@@ -3031,7 +3035,7 @@ map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv);
   if (at.length >= 2 && isFinite(at[0]) && isFinite(at[1]) && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) {
     map.setView([at[0], at[1]], at[2] > 0 && at[2] < 20 ? at[2] : 15);
     if (want) { var tries = 0, iv = setInterval(function(){ if (PLACES[want]) { clearInterval(iv); openPlace(want, false); } else if (++tries > 40) clearInterval(iv); }, 250); }
-  } else if (s && s.lat) map.setView([s.lat, s.lng], s.z); else locate(true);
+  } else if (s && s.lat) map.setView([s.lat, s.lng], s.z); else if (USE_GPS) locate(true);
   map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('aso_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
   drawCircle(); render(); ensureCells();
   L.DomEvent.disableClickPropagation(document.getElementById('modebar'));
