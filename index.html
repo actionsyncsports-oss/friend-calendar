@@ -204,7 +204,7 @@
   .pitem .s{font-size:12px;color:var(--soft)}
   .pempty{font-size:14px;color:var(--soft);padding:6px 0 10px;line-height:1.45}
   .pphotos{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-  .pphotos div{aspect-ratio:1/1;border-radius:8px;background:var(--rule) center/cover no-repeat;font-size:11px;color:var(--soft);display:flex;align-items:flex-end;padding:4px;overflow:hidden}
+  .pphotos div,.pphotos a{aspect-ratio:1/1;text-decoration:none;border-radius:8px;background:var(--rule) center/cover no-repeat;font-size:11px;color:var(--soft);display:flex;align-items:flex-end;padding:4px;overflow:hidden}
   .pstreak{display:flex;gap:3px;margin:6px 0 10px}
   .pstreak i{flex:1;height:26px;border-radius:5px;border:1.5px solid var(--rule)}
   .pstreak i.out{background:var(--ink);border-color:var(--ink)}
@@ -233,6 +233,9 @@
   .wcol .wbest{position:absolute;left:0;right:0;background:var(--larch-bg);border-top:2px solid var(--larch);border-bottom:2px solid var(--larch);pointer-events:none}
   .wcol .wbar{position:absolute;border-radius:3px;box-sizing:border-box}
   .wcol .wbar.open{opacity:.55;background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.7) 0 2px,transparent 2px 5px)}
+  .wcol .wplan{position:absolute;border-radius:4px;box-sizing:border-box;background:var(--accent);color:var(--on-accent);border:1.5px solid var(--card);
+    font:700 9px/1 var(--sans);padding:3px 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;writing-mode:vertical-rl;display:flex;align-items:center;z-index:1}
+  .wcol .wplan.maybe{background:var(--card);color:var(--accent);border:1.5px dashed var(--accent)}
 
   .dot.me{outline:1.5px solid var(--ink);outline-offset:1px}
 
@@ -512,6 +515,11 @@
   .bar{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--c)}
   .bar.open{background:repeating-linear-gradient(135deg,var(--c) 0 3px,transparent 3px 6px);box-shadow:inset 0 0 0 1.5px var(--c)}
   .bar.bestband{background:transparent;border:2px solid var(--larch);opacity:1;top:-3px;bottom:-3px;border-radius:7px}
+  /* A plan on someone's line: a labelled pill over their free time (dashed = maybe). */
+  .bar.planbar{top:-5px;bottom:-5px;border-radius:8px;background:var(--accent);color:var(--on-accent);font:700 10px/18px var(--sans, inherit);
+    padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:0 0 0 2px var(--card, #fff);z-index:1;cursor:pointer;min-width:6px}
+  .bar.planbar.maybe{background:var(--card, #fff);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+  .lane.hasplan{margin:10px 0}
   .scale{position:relative;height:14px;font-size:11px;color:var(--soft);margin:0 104px 6px 76px}
   .scale span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
   .scale span.mn{font-size:9.5px;opacity:.75}
@@ -1886,6 +1894,17 @@ function renderWeek(){
           + ';left:calc(' + (k * lane) + '% + 1px);width:calc(' + lane + '% - 2px);top:' + ((g.s - HMIN) * 24 + 1) + 'px;height:' + ((g.e - g.s) * 24 - 2) + 'px"></div>';
       });
     });
+    // Plans: a labelled block in the lane of each person going (dashed = maybe).
+    plansOnDay(date).forEach(function(x){
+      var ps = Math.max(HMIN, x.w.start), pe = Math.min(HMAX, x.w.end);
+      if (!(pe > ps)) return;
+      ids.forEach(function(id, k){
+        var st = x.p.rsvps[id];
+        if (st !== 'going' && st !== 'maybe') return;
+        col += '<div class="wplan' + (st === 'maybe' ? ' maybe' : '') + '" title="' + esc(x.p.title) + ' — ' + esc(personById(id).name) + (st === 'maybe' ? ' (maybe)' : '') + ', ' + shortRange(ps, pe)
+          + '" style="left:calc(' + (k * lane) + '% + 1px);width:calc(' + lane + '% - 2px);top:' + ((ps - HMIN) * 24 + 1) + 'px;height:' + ((pe - ps) * 24 - 2) + 'px">' + esc(x.p.title) + '</div>';
+      });
+    });
     body += col + '</div>';
   }
   document.getElementById('weekwrap').innerHTML = head + body;
@@ -2091,17 +2110,33 @@ function renderDaySheet(){
     html += '<div class="lane"><div class="nm"><b>Best</b></div><div class="track"><div class="bar bestband" style="left:'
       + ((an.best.start - HMIN) / span * 100) + '%;width:' + ((an.best.end - an.best.start) / span * 100) + '%"></div></div><div class="lanearea"><span class="lt">' + shortRange(an.best.start, an.best.end) + '</span></div></div>';
   }
+  // Plans you can see go on the line of everyone going (solid) or maybe (outlined), in your time.
+  var planBars = {};
+  plansOnDay(date).forEach(function(x){
+    var s = Math.max(HMIN, x.w.start), e = Math.min(HMAX, x.w.end);
+    if (!(e > s)) return;
+    Object.keys(x.p.rsvps).forEach(function(id){
+      var st = x.p.rsvps[id];
+      if (st !== 'going' && st !== 'maybe') return;
+      (planBars[id] = planBars[id] || []).push({ s:s, e:e, st:st, p:x.p, mine:x.mine });
+    });
+  });
   // People with nothing shared that day collapse into one line instead of a row of empty bars each.
-  var quiet = ids.filter(function(id){ return id !== viewerId && !segmentsFor(id, date).length; });
+  var quiet = ids.filter(function(id){ return id !== viewerId && !segmentsFor(id, date).length && !planBars[id]; });
   if (ids.length - quiet.length < 1) quiet = [];
   ids.filter(function(id){ return quiet.indexOf(id) === -1; }).forEach(function(id){
-    var p = personById(id), segs = segmentsFor(id, date);
+    var p = personById(id), segs = segmentsFor(id, date), pb = planBars[id] || [];
     var times = segs.map(function(g){ return '<span style="white-space:nowrap">' + shortRange(g.s, g.e) + (g.lvl === 1 ? ' <i>open</i>' : '') + '</span>'; }).join(', ');
-    html += '<div class="lane"><div class="nm">' + avatarHtml(p, 16, { me: id === viewerId }) + ' ' + esc(p.name) + '</div><div class="track">'
+    var ptimes = pb.map(function(b){ return '<span style="white-space:nowrap;color:var(--accent)">🗓 ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' <i>maybe</i>' : '') + '</span>'; }).join(', ');
+    html += '<div class="lane' + (pb.length ? ' hasplan' : '') + '"><div class="nm">' + avatarHtml(p, 16, { me: id === viewerId }) + ' ' + esc(p.name) + '</div><div class="track">'
       + segs.map(function(g){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
-      + '</div><div class="lanearea">' + (times ? '<span class="lt">' + times + '</span>' : '') + esc(placeLabelFor(id, date))
+      + pb.map(function(b){
+          return '<div class="bar planbar' + (b.st === 'maybe' ? ' maybe' : '') + '"' + (b.mine ? ' data-dp-chat="' + esc(b.p.id) + '"' : '') + ' title="' + esc(b.p.title) + ', ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' (maybe)' : '')
+            + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">' + esc(b.p.title) + '</div>';
+        }).join('')
+      + '</div><div class="lanearea">' + (times || ptimes ? '<span class="lt">' + [times, ptimes].filter(Boolean).join(', ') + '</span>' : '') + esc(placeLabelFor(id, date))
       + (id !== viewerId && hasKnownTz(id) && hoursAhead(tzOf(id), date, 12) ? ' · ' + aheadText(hoursAhead(tzOf(id), date, 12)) : '')
       + (hasKnownTz(id) ? '' : ' <span style="color:var(--busy)" title="They haven’t opened the app since time zones started saving, so this is showing as your own zone and may be off.">⚠ time zone unknown</span>') + '</div></div>';
   });
@@ -4273,7 +4308,9 @@ function askProfileSetup(then){
 /* ---------------- BUSINESS ACCOUNTS ----------------
  * A business applies (as_apply_business); an admin approves it in the admin app (/admin), which turns the
  * profile into a verified business. Posting events comes next; for now this collects and tracks applications. */
-var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Shop'],['guide','Guide or outfitter'],['club','Club or league'],['other','Something else']];
+var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Shop'],['guide','Guide or outfitter'],['club','Club or league'],
+  ['dogwalk','Dog walking & pet sitting'],['petcare','Dog training, grooming & pet care'],['rental','Rentals (bikes, boats, skis…)'],['lessons','Lessons & coaching'],
+  ['repair','Repair & tuning (bike, ski)'],['lodging','Campground or lodging'],['other','Something else']];
 var MYBIZ = null;   // { kind, verified, app:{ business_name, status, reviewer_note, submitted_at } } or null
 function bizFieldsHtml(b){
   b = b || {};
@@ -8513,6 +8550,43 @@ var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs']
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
 var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
 var PDATA = null, PDATA_AT = 0, PDATA_LOADING = false;
+// Your photos: the ones you pinned on the Outdoors map (map_media, private 'map-media' bucket) and older profile
+// photos from ActionSync V03 (profile_photos: a file in the private 'photos' bucket, a link, or a picture kept in the
+// row itself). Files get signed links that last an hour. -> { data:[{ id, caption, url, date, kind, href }] }
+function myPhotos(sb){
+  function sign(bucket, paths){
+    paths = paths.filter(Boolean); if (!paths.length) return Promise.resolve({});
+    return sb.storage.from(bucket).createSignedUrls(paths, 3600).then(function(r){
+      var m = {}; (r.data || []).forEach(function(x){ if (x && x.signedUrl && !x.error) m[x.path] = x.signedUrl; }); return m;
+    }, function(){ return {}; });
+  }
+  var mapQ = sb.from('map_media').select('id,kind,path,thumb_path,caption,place_name,lat,lng,taken_at,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(60)
+    .then(function(r){
+      var rows = r.data || [];
+      return sign('map-media', rows.map(function(m){ return m.thumb_path || m.path; })).then(function(u){
+        return rows.map(function(m){ return { id:m.id, kind:m.kind, caption:m.caption || m.place_name || '', url:u[m.thumb_path || m.path] || '', date:m.taken_at || m.created_at,
+          href:'/outdoors/?at=' + m.lat + ',' + m.lng + ',16' }; });
+      });
+    }, function(){ return []; });
+  var oldQ = sb.from('profile_photos').select('id,caption,image_url,storage_path,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60)
+    .then(function(r){
+      if (r.error) return sb.from('profile_photos').select('id,caption,image_url,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60);
+      return r;
+    }).then(function(r){
+      var rows = r.data || [];
+      return sign('photos', rows.map(function(p){ return p.storage_path; })).then(function(u){
+        var bare = rows.filter(function(p){ return !(p.storage_path && u[p.storage_path]) && !safePhotoUrl(p.image_url || ''); }).slice(0, 12).map(function(p){ return p.id; });
+        var dq = bare.length ? sb.from('profile_photos').select('id,data_url').in('id', bare).then(function(x){ var m = {}; (x.data || []).forEach(function(y){ m[y.id] = y.data_url; }); return m; }, function(){ return {}; }) : Promise.resolve({});
+        return dq.then(function(du){
+          return rows.map(function(p){ return { id:p.id, kind:'photo', caption:p.caption || '', date:p.date,
+            url:(p.storage_path && u[p.storage_path]) || safePhotoUrl(p.image_url || '') || safePhotoUrl(du[p.id] || '') || '' }; });
+        });
+      });
+    }, function(){ return []; });
+  return Promise.all([mapQ, oldQ]).then(function(a){
+    return { data:a[0].concat(a[1]).sort(function(x, y){ return String(x.date || '') < String(y.date || '') ? 1 : -1; }) };
+  });
+}
 function loadProfileData(force){
   var sb = AS.auth.client(); if (!sb || !viewerId) return Promise.resolve(null);
   if (PDATA_LOADING || (PDATA && !force && Date.now() - PDATA_AT < 60000)) return Promise.resolve(PDATA);
@@ -8520,7 +8594,7 @@ function loadProfileData(force){
   return Promise.all([
     withTimeout(mySessions(sb, true), 15000),
     withTimeout(sb.from('profiles').select('*').eq('id', viewerId).maybeSingle(), 15000),
-    withTimeout(sb.from('profile_photos').select('id,caption,image_url,date').eq('user_id', viewerId).order('date', { ascending:false }).limit(60), 15000),
+    withTimeout(myPhotos(sb), 20000),
     // Points for reports, helpful reports, meetups, check-ins, events and QR scans (section 83; none until it's run).
     withTimeout(sb.from('trace_points').select('kind,ref,points,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(5000), 15000)
   ]).then(function(rs){
@@ -8624,9 +8698,12 @@ function renderProfileSection(card, me){
       + '<button class="btn small" id="pf-add-friend" style="margin-top:4px">+ Add a friend</button>';
   } else if (t === 'photos') {
     h = visRowHtml('photos') + (!d ? profileLoadingHtml() : d.photos.length ? '<div class="pphotos">' + d.photos.map(function(ph){
-      var u = safePhotoUrl(ph.image_url || '');
-      return '<div title="' + esc(ph.caption || '') + '"' + (u ? ' style="background-image:url(' + u + ')"' : '') + '>' + (u ? '' : esc(ph.caption || 'Photo')) + '</div>';
-    }).join('') + '</div>' : '<div class="pempty">No photos yet. Adding dated photos on the map is coming soon — they’ll show here.</div>');
+      var u = ph.url && /^(https:|data:image\/(jpeg|png|webp|gif);)/.test(ph.url) ? ph.url : '';
+      var inner = (u ? '' : esc(ph.caption || 'Photo')) + (ph.kind === 'gif' ? '<b style="position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;padding:1px 5px;border-radius:5px">GIF</b>' : '');
+      var st = 'position:relative' + (u ? ';background-image:url(&quot;' + esc(u) + '&quot;)' : '');
+      return ph.href ? '<a href="' + esc(ph.href) + '" title="' + esc(ph.caption || 'Open on the map') + '" style="' + st + '">' + inner + '</a>'
+        : '<div title="' + esc(ph.caption || '') + '" style="' + st + '">' + inner + '</div>';
+    }).join('') + '</div>' : '<div class="pempty">No photos yet. Add photos and GIFs on the Outdoors map (the 📷 Photos tab) — they show here.</div>');
   } else if (t === 'bizmap' || t === 'bizev') {
     h = bizSectionHtml(t, me);
   } else if (t === 'trace') {
