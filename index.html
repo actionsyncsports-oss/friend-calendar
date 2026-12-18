@@ -520,6 +520,12 @@
     padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;box-shadow:0 0 0 2px var(--card, #fff);z-index:1;cursor:pointer;min-width:6px}
   .bar.planbar.maybe{background:var(--card, #fff);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
   .lane.hasplan{margin:10px 0}
+  .bar.planbar.walkb{background:#16a34a;color:#fff}
+  .petcard{padding:10px 0;border-bottom:1px solid var(--line, rgba(127,127,127,.2))}
+  .petcard .ps{font-size:12.5px;color:var(--soft);margin-top:3px}
+  .pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+  .pchips button{border:1px solid var(--line, rgba(127,127,127,.35));background:transparent;color:inherit;border-radius:999px;padding:4px 10px;font-size:12.5px;cursor:pointer}
+  .pchips button.add{border-style:dashed;color:var(--accent)}
   .scale{position:relative;height:14px;font-size:11px;color:var(--soft);margin:0 104px 6px 76px}
   .scale span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
   .scale span.mn{font-size:9.5px;opacity:.75}
@@ -2121,18 +2127,29 @@ function renderDaySheet(){
       (planBars[id] = planBars[id] || []).push({ s:s, e:e, st:st, p:x.p, mine:x.mine });
     });
   });
+  // Walks -- yours, your pets' with a walker, or the ones you walked for others -- go on your own line. Tap for the route.
+  PET_WALKS.forEach(function(w){
+    var a = new Date(w.started_at), b = new Date(w.ended_at); if (dstrFromDate(a) !== date) return;
+    var s = Math.max(HMIN, a.getHours() + a.getMinutes() / 60), e = dstrFromDate(b) !== date ? HMAX : Math.min(HMAX, Math.max(b.getHours() + b.getMinutes() / 60, s + 0.25));
+    if (!(e > s)) return;
+    (planBars[viewerId] = planBars[viewerId] || []).push({ s:s, e:e, walk:w, a:a, b:b });
+  });
   // People with nothing shared that day collapse into one line instead of a row of empty bars each.
   var quiet = ids.filter(function(id){ return id !== viewerId && !segmentsFor(id, date).length && !planBars[id]; });
   if (ids.length - quiet.length < 1) quiet = [];
   ids.filter(function(id){ return quiet.indexOf(id) === -1; }).forEach(function(id){
     var p = personById(id), segs = segmentsFor(id, date), pb = planBars[id] || [];
     var times = segs.map(function(g){ return '<span style="white-space:nowrap">' + shortRange(g.s, g.e) + (g.lvl === 1 ? ' <i>open</i>' : '') + '</span>'; }).join(', ');
-    var ptimes = pb.map(function(b){ return '<span style="white-space:nowrap;color:var(--accent)">🗓 ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' <i>maybe</i>' : '') + '</span>'; }).join(', ');
+    var ptimes = pb.map(function(b){
+      if (b.walk) return '<span style="white-space:nowrap;color:#16a34a">🐕 ' + walkTime(b.a) + '</span>';
+      return '<span style="white-space:nowrap;color:var(--accent)">🗓 ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' <i>maybe</i>' : '') + '</span>'; }).join(', ');
     html += '<div class="lane' + (pb.length ? ' hasplan' : '') + '"><div class="nm">' + avatarHtml(p, 16, { me: id === viewerId }) + ' ' + esc(p.name) + '</div><div class="track">'
       + segs.map(function(g){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
       + pb.map(function(b){
+          if (b.walk) return '<div class="bar planbar walkb" data-walk-open="' + esc(b.walk.id) + '" title="' + esc((b.walk.pets || []).join(' & ') + ' walked' + (b.walk.i_walked ? '' : ' with ' + b.walk.walker_name) + ', ' + walkTime(b.a) + '–' + walkTime(b.b) + ' · ' + (+b.walk.km).toFixed(1) + ' km')
+            + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">🐕 ' + esc((b.walk.pets || []).join(' & ')) + '</div>';
           return '<div class="bar planbar' + (b.st === 'maybe' ? ' maybe' : '') + '"' + (b.mine ? ' data-dp-chat="' + esc(b.p.id) + '"' : '') + ' title="' + esc(b.p.title) + ', ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' (maybe)' : '')
             + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">' + esc(b.p.title) + '</div>';
         }).join('')
@@ -5541,7 +5558,7 @@ function handleJoinFromLink(){
 // being added to a group. This phone subscribes once (Web Push); the database decides who to tell and the server
 // delivers it. Which kinds you get is chosen per phone, and a muted chat stays muted.
 var PUSH_PUBLIC_KEY = 'BCQ7GIIsaELDIFc0QUaSjIaX5kV3-ZEiz5XbHO0KNT9rDkpjjis6Nb1iGl7AYivCs7EV_mU1L5DCwsfc9VPVrzQ';
-var PUSH_KINDS = [['message', 'New messages'], ['invite', 'Invites to plans'], ['rsvp', 'Replies to plans I set up'], ['group', 'Groups I’m added to, and people joining mine'], ['reminder', 'My reminders'], ['catchup', 'Nudges to catch up with friends']];
+var PUSH_KINDS = [['message', 'New messages'], ['invite', 'Invites to plans'], ['rsvp', 'Replies to plans I set up'], ['group', 'Groups I’m added to, and people joining mine'], ['reminder', 'My reminders'], ['catchup', 'Nudges to catch up with friends'], ['pets', 'Pet walks (when your walker finishes)']];
 function pushSupported(){ return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
 function b64ToBytes(b64){
   var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(raw.length);
@@ -7055,7 +7072,7 @@ function refreshAlertsData(){
   if (!(window.AS && AS.auth)) return Promise.resolve();
   var sb = AS.auth.client();
   if (!sb) return Promise.resolve();
-  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb) ]).then(function(){ renderBadges(); })
+  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb) ]).then(function(){ renderBadges(); })
     .catch(function(e){ console.warn('[friend-calendar] alerts refresh failed:', e && e.message); });
 }
 function renderNotifsList(){
@@ -8545,6 +8562,26 @@ var PRIV_TAB = 'privacy';
 // (as_view_profile / as_can_see) decides what another person gets, not this page.
 var profileTop = 'likes';
 var PTABS = [['likes', 'Likes'], ['activity', 'Activity'], ['certs', 'Certs'], ['gear', 'Gear'], ['pets', 'Pets'], ['crew', 'Crew'], ['photos', 'Photos'], ['trace', 'Trace'], ['settings', 'Settings']];
+// ---- Pets: walks, walkers and Trace (SQL section 93; before it runs, pets stay on profiles.pets as before) ----
+var PET_WALKS = [], PETX = { stats:{}, carers:[], options:null, pick:null, ready:false };
+function walkTime(d){ return d.toLocaleTimeString('en', { hour:'numeric', minute:'2-digit' }).replace(':00', '').replace(/\s/g, '').toLowerCase(); }
+function loadPetWalks(sb){
+  if (!sb || !sb.rpc) return Promise.resolve();
+  return sb.rpc('fc_pet_walks', { p_from:addDaysStr(TODAY, -60), p_to:addDaysStr(TODAY, 14) }).then(function(r){
+    PET_WALKS = r.error ? [] : (r.data || []); renderDaySheetIfOpen();
+  }, function(){ PET_WALKS = []; });
+}
+function loadPetExtras(sb){
+  if (!sb || !sb.rpc) return Promise.resolve();
+  return Promise.all([sb.rpc('fc_pet_stats'), sb.rpc('fc_pet_carers'), loadPetWalks(sb)]).then(function(rs){
+    PETX.stats = {}; (rs[0].data || []).forEach(function(x){ PETX.stats[x.pet_id] = x; });
+    PETX.carers = rs[1].data || []; PETX.ready = !rs[0].error;
+  }, function(){});
+}
+document.addEventListener('click', function(e){
+  var w = e.target.closest && e.target.closest('[data-walk-open]'); if (!w) return;
+  e.preventDefault(); location.href = '/outdoors/?walk=' + encodeURIComponent(w.dataset.walkOpen);
+});
 var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇', Reptile:'🦎', Ferret:'🦡', Goat:'🐐', Pig:'🐖', Llama:'🦙' };
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], crew:['crew_vis', 'Crew'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
@@ -8596,7 +8633,8 @@ function loadProfileData(force){
     withTimeout(sb.from('profiles').select('*').eq('id', viewerId).maybeSingle(), 15000),
     withTimeout(myPhotos(sb), 20000),
     // Points for reports, helpful reports, meetups, check-ins, events and QR scans (section 83; none until it's run).
-    withTimeout(sb.from('trace_points').select('kind,ref,points,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(5000), 15000)
+    withTimeout(sb.from('trace_points').select('kind,ref,points,created_at').eq('user_id', viewerId).order('created_at', { ascending:false }).limit(5000), 15000),
+    withTimeout(loadPetExtras(sb), 15000).catch(function(){})
   ]).then(function(rs){
     PDATA = { sessions:(rs[0] && rs[0].data) || [],
               prof:(rs[1] && rs[1].data) || {}, photos:(rs[2] && rs[2].data) || [], points:(rs[3] && rs[3].data) || [] };
@@ -8607,7 +8645,7 @@ function loadProfileData(force){
 // Trips, without the GPS tracks. source/place_id mark "I did this today" check-ins (section 83); before that SQL
 // runs those columns don't exist, so ask again without them.
 var SESS_COLS = 'id,sport,date,distance_km,duration_min,trace_total,area_name,created_at';
-var SESS_EXTRA = [',source,place_id,with_ids,with_pets', ',source,place_id', ''];   // sections 84, 83, before either
+var SESS_EXTRA = [',source,place_id,with_ids,with_pets,walk_id', ',source,place_id,with_ids,with_pets', ',source,place_id', ''];   // sections 93, 84, 83, before any
 function mySessions(sb, level){
   level = level === true ? 0 : level || 0;
   return sb.from('sessions').select(SESS_COLS + SESS_EXTRA[level]).eq('user_id', viewerId).order('created_at', { ascending:false }).limit(1000)
@@ -8648,8 +8686,8 @@ function renderProfileSection(card, me){
     h = visRowHtml('activity') + (!d ? profileLoadingHtml() : d.sessions.length ? d.sessions.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 100).map(function(s){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
       var ci = s.source === 'checkin';
-      return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
-        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : ' · GPS') + '</div>'
+      return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"' + (s.walk_id ? ' data-walk-open="' + esc(s.walk_id) + '"' : '') + '><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
+        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 recorded walk' : ' · GPS') + '</div>'
         + (withText(s) ? '<div class="s">with ' + esc(withText(s)) + '</div>' : '') + '</div>'
         + (ci ? '<button class="btn danger small" data-sess-del="' + esc(s.id) + '" aria-label="Remove">×</button>' : '') + '</div>';
     }).join('') : '<div class="pempty">Nothing yet. On the <a href="/outdoors/" style="color:inherit">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here. GPS recording is coming.</div>');
@@ -8682,10 +8720,23 @@ function renderProfileSection(card, me){
   } else if (t === 'pets') {
     var pets = d && Array.isArray(d.prof.pets) ? d.prof.pets : [];
     h = visRowHtml('pets') + (!d ? profileLoadingHtml() : (pets.length ? pets.map(function(pt, i){
-        return '<div class="pitem" style="display:flex;gap:8px;align-items:center"><span style="font-size:20px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div style="flex:1"><b>' + esc(pt.name || '') + '</b>'
+        var stt = pt.id && PETX.stats[pt.id], cs = PETX.carers.filter(function(c){ return c.pet_id === pt.id; });
+        return '<div class="petcard"><div style="display:flex;gap:8px;align-items:center"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div style="flex:1"><b>' + esc(pt.name || '') + '</b>'
           + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>'
-          + '<button class="btn danger small" data-pet-del="' + i + '" aria-label="Remove">×</button></div>';
+          + '<button class="btn danger small" data-pet-del="' + i + '" aria-label="Remove">×</button></div>'
+          + (stt ? '<div class="ps">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + (+stt.km).toFixed(1) + ' km'
+              + (stt.last_walk ? ' · last walk ' + esc(prettyDay(dstrFromDate(new Date(stt.last_walk)))) : '') + '</div>' : '')
+          + (pt.id && PETX.ready ? '<div class="pchips">' + cs.map(function(c){ return '<button data-carer-off="' + esc(pt.id) + '|' + esc(c.carer_id) + '" title="Stop them walking ' + esc(pt.name) + '">🦮 ' + esc(c.name) + ' ×</button>'; }).join('')
+              + '<button class="add" data-carer-pick="' + esc(pt.id) + '">+ Add a walker</button></div>'
+              + (PETX.pick === pt.id ? petPickHtml(pt) : '') : '')
+          + '</div>';
       }).join('') : '<div class="pempty">No pets yet. Add them and you can tag them when you tap “I did this today” on the map.</div>')
+      + (PET_WALKS.length ? '<div class="sec">Recent walks</div>' + PET_WALKS.slice(0, 12).map(function(w){
+          var a = new Date(w.started_at);
+          return '<div class="pitem" data-walk-open="' + esc(w.id) + '" style="cursor:pointer"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b><div class="s">' + esc(prettyDay(dstrFromDate(a))) + ' · ' + walkTime(a) + ' · '
+            + (w.minutes >= 60 ? Math.floor(w.minutes / 60) + ' h ' + (w.minutes % 60) + ' min' : w.minutes + ' min') + ' · ' + (+w.km).toFixed(1) + ' km · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
+        }).join('') : '')
+      + (pets.length && PETX.ready ? '<div class="pempty" style="padding-top:8px">Record a walk with <a href="/outdoors/" style="color:inherit">🐕 Walk on the map</a>. Your walker gets the same button for the pets you give them, and you get a notification with the route when they finish.</div>' : '')
       + '<div class="sec">Add a pet</div>'
       + '<div class="row2"><div class="field"><input type="text" id="pet-name" maxlength="40" placeholder="Name (e.g. Max)"/></div>'
       + '<div class="field"><select id="pet-kind">' + ['Dog', 'Cat', 'Bird', 'Horse', 'Rabbit', 'Reptile', 'Ferret', 'Goat', 'Pig', 'Llama', 'Other'].map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></div></div>'
@@ -8717,7 +8768,11 @@ function renderProfileSection(card, me){
       + [['Post a conditions report on the map', 20], ['Someone finds your report helpful', 10], ['Set up a meetup with friends', 15], ['“I did this today” on a trail', 10],
          ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]].map(function(r){
           return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
-      + '<div class="pempty" style="padding-top:8px">Points for getting out, helping others and supporting local businesses. Your streak counts days in a row you got out.</div>');
+      + '<div class="sec">Distance (per km)</div>'
+      + [['Snowshoeing, swimming', 15], ['Hiking, ski touring', 10], ['Walking, dog walks', 7.5], ['Paddling', 5], ['Running, cross-country skiing', 3.75], ['Skateboard, scooter', 2.5], ['Mountain bike, BMX, inline skates', 2], ['Road cycling', 1.5]].map(function(r){
+          return '<div class="trow"><span class="tn">' + r[0] + '</span><span class="lv"><b>+' + r[1] + '</b></span></div>'; }).join('')
+      + '<div class="pempty" style="padding-top:8px">Faster sports earn less per km, so a km on foot counts more than a km on wheels. Trail check-ins count the trail’s length (up to 30 km, and 300 distance Trace a day); recorded walks also get +½ a minute. Pets earn Trace on their walks too.</div>'
+      + '<div class="pempty" style="padding-top:4px">Points for getting out, helping others and supporting local businesses. Your streak counts days in a row you got out.</div>');
   }
   card.innerHTML = '<h4>My profile</h4>' + h + '<button class="btn" id="taste-done" style="width:100%;margin-top:12px">Done</button>';
   document.getElementById('taste-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
@@ -8740,10 +8795,40 @@ function renderProfileSection(card, me){
   }); });
   var pa = document.getElementById('pet-add'); if (pa) pa.addEventListener('click', function(){
     var name = document.getElementById('pet-name').value.trim(); if (!name) { document.getElementById('pet-name').focus(); return; }
-    saveProfField('pets', (PDATA.prof.pets || []).concat([{ name:name, kind:document.getElementById('pet-kind').value, note:document.getElementById('pet-note').value.trim() }]));
+    var pet = { name:name, kind:document.getElementById('pet-kind').value, note:document.getElementById('pet-note').value.trim() }, sb = AS.auth.client();
+    if (!sb || !PETX.ready) { saveProfField('pets', (PDATA.prof.pets || []).concat([pet])); return; }
+    pa.disabled = true;
+    sb.from('pets').insert({ name:pet.name, kind:pet.kind, note:pet.note || null }).then(function(r){
+      if (r.error) { pa.disabled = false; showToast(/duplicate|unique/i.test(r.error.message) ? 'You already have a pet called ' + name : 'Couldn’t add: ' + r.error.message); return; }
+      loadProfileData(true).then(function(){ if (profileOpen()) renderProfile(); });
+    });
   });
   card.querySelectorAll('[data-pet-del]').forEach(function(b){ b.addEventListener('click', function(){
-    var list = (PDATA.prof.pets || []).slice(); list.splice(+b.dataset.petDel, 1); saveProfField('pets', list);
+    var i = +b.dataset.petDel, pt = (PDATA.prof.pets || [])[i], sb = AS.auth.client();
+    if (!pt) return;
+    if (pt.id && sb && PETX.ready) {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove ' + pt.name + '?'; return; }
+      sb.from('pets').delete().eq('id', pt.id).then(function(r){
+        if (r.error) showToast('Couldn’t remove: ' + r.error.message);
+        loadProfileData(true).then(function(){ if (profileOpen()) renderProfile(); });
+      });
+      return;
+    }
+    var list = (PDATA.prof.pets || []).slice(); list.splice(i, 1); saveProfField('pets', list);
+  }); });
+  card.querySelectorAll('[data-carer-pick]').forEach(function(b){ b.addEventListener('click', function(){
+    PETX.pick = PETX.pick === b.dataset.carerPick ? null : b.dataset.carerPick; renderProfile();
+    if (PETX.pick && !PETX.options) { var sb = AS.auth.client(); if (sb) sb.rpc('fc_pet_carer_options').then(function(r){ PETX.options = r.error ? [] : (r.data || []); if (profileOpen()) renderProfile(); }); }
+  }); });
+  card.querySelectorAll('[data-carer-on],[data-carer-off]').forEach(function(b){ b.addEventListener('click', function(){
+    var on = !!b.dataset.carerOn, v = (b.dataset.carerOn || b.dataset.carerOff).split('|'), sb = AS.auth.client(); if (!sb) return;
+    if (!on && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove?'; return; }
+    b.disabled = true;
+    sb.rpc('fc_pet_carer_set', { p_pet:v[0], p_carer:v[1], p_on:on }).then(function(r){
+      if (r.error) { b.disabled = false; showToast(r.error.message); return; }
+      if (on) { PETX.pick = null; showToast('Added — they’ll see a 🐕 Walk button on the map'); }
+      loadProfileData(true).then(function(){ if (profileOpen()) renderProfile(); });
+    });
   }); });
   var ga = document.getElementById('gear-add'); if (ga) ga.addEventListener('click', function(){
     var name = document.getElementById('gear-name').value.trim(); if (!name) { document.getElementById('gear-name').focus(); return; }
@@ -8755,6 +8840,15 @@ function renderProfileSection(card, me){
   card.querySelectorAll('[data-cert-del]').forEach(function(b){ b.addEventListener('click', function(){
     var list = (PDATA.prof.certs || []).slice(); list.splice(+b.dataset.certDel, 1); saveCerts(list);
   }); });
+}
+function petPickHtml(pt){
+  var have = PETX.carers.filter(function(c){ return c.pet_id === pt.id; }).map(function(c){ return c.carer_id; });
+  if (!PETX.options) return '<div class="pempty" style="padding:8px 0 0">Loading…</div>';
+  var opts = PETX.options.filter(function(o){ return have.indexOf(o.id) === -1; });
+  return '<div style="margin-top:8px;padding:10px;border:1px dashed var(--line, rgba(127,127,127,.35));border-radius:12px"><div class="s" style="margin-bottom:6px">Who can walk ' + esc(pt.name) + '? They’ll be able to record walks for ' + esc(pt.name) + ' and you’ll get a notification each time.</div>'
+    + (opts.length ? '<div class="pchips">' + opts.map(function(o){ return '<button data-carer-on="' + esc(pt.id) + '|' + esc(o.id) + '">' + (o.business_type === 'dogwalk' || o.business_type === 'petcare' ? '🦮 ' : o.is_biz ? '🏪 ' : '') + esc(o.name) + '</button>'; }).join('') + '</div>'
+      : '<div class="s">Nobody to pick yet.</div>')
+    + '<div class="s" style="margin-top:8px">Not listed? Add them as a friend, or follow their business (scan their QR code) — then they show up here.</div></div>';
 }
 var TRACE_KINDS = { report:'Conditions report', helpful:'Your report was helpful', meetup:'Meetup with friends', checkin:'I did this today',
   going:'Going to a local event', scan:'Scanned an event QR code', scan_biz:'Scanned a business QR code' };
@@ -9380,6 +9474,7 @@ function loadPeopleAndGroups(){
     // before threads keeps that consistent from the first paint.
     .then(function(){ return loadPlans(sb, user.id); })
     .catch(function(e){ console.warn('[friend-calendar] plans load failed:', e && e.message); })
+    .then(function(){ return loadPetWalks(sb); })
     .then(function(){ return loadEvents(sb, user.id); })
     .catch(function(e){ console.warn('[friend-calendar] events load failed:', e && e.message); })
     .then(function(){ return loadAlertState(sb, user.id); })
@@ -9877,10 +9972,14 @@ function seedDemoData(){
       { kind:'meetup', ref:'p1', points:15, created_at:new Date(Date.now() - 12 * 864e5).toISOString() }],
     prof:{ certs:[{ name:'AST 1', body:'Avalanche Canada', expiry:'' }, { name:'Wilderness First Aid', body:'Red Cross', expiry:addDaysStr(TODAY, 40) }],
       gear:[{ cat:'Ski', brand:'Black Diamond', name:'Helio 95', note:'Touring setup' }, { cat:'Safety', brand:'Mammut', name:'Barryvox S' }],
-      pets:[{ name:'Max', kind:'Dog', note:'Loves water' }],
+      pets:[{ id:'demo-pet-max', name:'Max', kind:'Dog', note:'Loves water' }, { id:'demo-pet-bean', name:'Bean', kind:'Dog' }],
       activity_vis:'crew', stats_vis:'crew', certs_vis:'public', gear_vis:'private', crew_vis:'private', photos_vis:'private' },
     photos:[] };
   PDATA_AT = Date.now();
+  (function(){ var a = new Date(); a.setHours(14, 10, 0, 0); var b = new Date(a.getTime() + 48 * 60000);
+    PET_WALKS = [{ id:'demo-walk-1', walker_name:'Wendy’s Dog Walking', i_walked:false, started_at:a.toISOString(), ended_at:b.toISOString(), minutes:48, km:3.2, checks:['pee', 'poo', 'water'], note:'Great energy today', pets:['Max'], pet_ids:['demo-pet-max'], others:2, trace:48 }];
+    PETX = { stats:{ 'demo-pet-max':{ pet_id:'demo-pet-max', trace:212, walks:5, km:14.6, minutes:230, last_walk:b.toISOString() }, 'demo-pet-bean':{ pet_id:'demo-pet-bean', trace:0, walks:0, km:0, minutes:0 } },
+             carers:[{ pet_id:'demo-pet-max', carer_id:'demo-wendy', name:'Wendy’s Dog Walking', business_type:'dogwalk' }], options:[{ id:'demo-jess', name:'Jess', is_biz:false }, { id:'demo-paws', name:'Paws & Go', is_biz:true, business_type:'petcare' }], pick:null, ready:true }; })();
   GROUPS.forEach(ensureGroupThread);   // syncNewThread() no-ops: AS.auth.client() is stubbed to null above
   selectedIds = PEOPLE.map(function(p){ return p.id; });
 

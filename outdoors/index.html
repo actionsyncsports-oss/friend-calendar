@@ -100,6 +100,18 @@ button{font-family:inherit}
 .modebar button.on[data-mode="out"]{color:#4ade80;border-color:#4ade80}
 .modebar button.on[data-mode="biz"]{color:#fde68a;border-color:#eab308}
 .modebar button.on[data-mode="crew"]{color:#c4b5fd;border-color:#a78bfa}
+.modebar .walkbtn{margin-top:6px;color:#fde68a;border-color:#f59e0b}
+.modebar .walkbtn.on{background:#f59e0b;color:#111;border-color:#f59e0b}
+.walkbar{position:absolute;left:10px;right:60px;bottom:10px;z-index:1001;background:rgba(10,13,20,.95);border:1px solid #f59e0b;border-radius:12px;padding:8px 10px;display:flex;align-items:center;gap:8px;font-size:13px;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.walkbar .wt{flex:1;min-width:0;line-height:1.3}
+.walkbar .wt b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.walkbar .wt span{color:var(--soft);font-size:12px}
+.walkbar label,.walkbar button{flex:none;background:var(--card);border:1px solid var(--border);color:#fff;border-radius:9px;padding:7px 9px;font-size:13px;font-weight:700;cursor:pointer}
+.walkbar button.wkfin{background:#f59e0b;border-color:#f59e0b;color:#111}
+.wphotos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.wphotos a{display:block;aspect-ratio:1;border-radius:9px;background:#111 center/cover no-repeat;border:1px solid var(--border)}
+.wstat{display:flex;gap:14px;margin-top:10px;font-size:13px;color:var(--soft)}
+.wstat b{display:block;font-size:20px;color:#fff;font-family:'Barlow Condensed',sans-serif}
 .cpin{width:34px;height:34px;border-radius:50%;border:2.5px solid #a78bfa;background:#1e1b4b center/cover no-repeat;color:#fff;font:800 14px/29px var(--sans,system-ui);text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.5);position:relative}
 .cpin b{position:absolute;right:-6px;bottom:-5px;font-size:13px;line-height:1;background:#0f172a;border-radius:50%;padding:2px}
 .cav{width:30px;height:30px;border-radius:50%;flex:none;background:#312e81 center/cover no-repeat;color:#fff;font:800 13px/30px var(--sans,system-ui);text-align:center}
@@ -199,7 +211,8 @@ button{font-family:inherit}
       <div class="status" id="status"></div>
       <div class="basebar" id="basebar"></div>
       <div id="map3d" style="display:none"></div>
-      <div class="modebar" id="modebar"><button type="button" data-mode="out" class="on">🏞 Outdoors</button><button type="button" data-mode="biz">🏪 Local</button><button type="button" data-mode="crew">👥 Crew</button></div>
+      <div class="modebar" id="modebar"><button type="button" data-mode="out" class="on">🏞 Outdoors</button><button type="button" data-mode="biz">🏪 Local</button><button type="button" data-mode="crew">👥 Crew</button><button type="button" id="walkbtn" class="walkbtn" style="display:none">🐕 Walk</button></div>
+      <div class="walkbar" id="walkbar" style="display:none"></div>
       <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#cbd5e1;height:3px"></i>Paved path</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div><div><i style="background:repeating-linear-gradient(90deg,#38bdf8 0 8px,transparent 8px 11px)"></i>Canoe / kayak route</div><div><i style="background:#2dd4bf"></i>Whitewater run</div></div></div>
     </div>
     <div class="feed-wrap">
@@ -213,7 +226,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04l · outdoors</div>
+<div class="stamp">V04m · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1326,6 +1339,7 @@ var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇
 function checkIn(p){
   if (!ME) { openSignIn(function(){ openPlace(p.id, true); }); return; }
   var opts = checkinOptions(p), sport = opts.length === 1 ? opts[0][0] : null, withIds = {}, withPets = {};
+  var ckm = /^(trail|run)$/.test(p.cat) && p.len && p.len <= 30000 ? Math.round(p.len / 100) / 10 : null;
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
   function draw(w){
     sh.innerHTML = '<div class="cat" style="color:#22c55e">✅ I did this today</div><h3>' + esc(p.name || CATS[p.cat].label) + '</h3>'
@@ -1339,7 +1353,7 @@ function checkIn(p){
           + (w.pets.length ? '' : '<a href="' + CAL + '/?open=pets" style="color:var(--cyan)">Add your pets</a> to bring them along.') + '</div>')
       + '<div id="ci-err" style="color:#fca5a5;font-size:13px;margin-top:10px"></div>'
       + '<div class="acts"><button class="btn pri" id="ci-save">Add to my Activity</button><button class="btn" id="ci-x">Cancel</button></div>'
-      + '<div style="font-size:11.5px;color:var(--soft);margin-top:6px">+10 trace, once per place a day. GPS recording is coming.</div>';
+      + '<div style="font-size:11.5px;color:var(--soft);margin-top:6px">+10 trace, once per place a day' + (ckm ? (sport ? ', plus +' + kmTrace(sport, ckm) + ' for the ' + ckm + ' km' : ', plus Trace for the ' + ckm + ' km (less for faster sports)') : '') + '. Pets you bring earn it too.</div>';
   }
   draw(WITH); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   if (!WITH) loadWith().then(function(w){ if (document.getElementById('ci-save')) draw(w); });
@@ -1353,7 +1367,7 @@ function checkIn(p){
       if (!sport) { document.getElementById('ci-err').textContent = 'Pick what you did.'; return; }
       t.disabled = true; t.textContent = 'Adding…';
       sbc().rpc('as_checkin', { p_place_id:p.id, p_place_name:p.name || CATS[p.cat].label, p_sport:sport,
-        p_km:/^(trail|run)$/.test(p.cat) && p.len && p.len <= 30000 ? Math.round(p.len / 100) / 10 : null, p_lat:p.lat, p_lng:p.lng, p_day:todayStr(),
+        p_km:ckm, p_lat:p.lat, p_lng:p.lng, p_day:todayStr(),
         p_with:Object.keys(withIds).filter(function(k){ return withIds[k]; }), p_pets:Object.keys(withPets).filter(function(k){ return withPets[k]; }) }).then(function(r){
         if (r.error) {
           t.disabled = false; t.textContent = 'Add to my Activity';
@@ -2089,6 +2103,7 @@ function setMe(u){
   if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); loadCrew(true); } else { LOGS = {}; PLANS = {}; MEDIA = {}; drawPlanMarkers(); drawCrewMarkers(); render(); }
   loadBiz(true);
   qrClaimCheck();
+  walkOnMe();
 }
 function openSignIn(after){
   var sh = document.getElementById('sheet');
@@ -2122,10 +2137,12 @@ function openAccount(){
       + '<div><h3>' + esc(nm) + '</h3>' + (MEPROF && MEPROF.location ? '<div style="color:var(--soft);font-size:13px;margin-top:2px">' + esc(MEPROF.location) + '</div>' : '') + '</div></div>'
     + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
     + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a></div>'
+    + (WALK_PETS && WALK_PETS.length ? '<div class="acts"><button class="btn" id="ac-walks">🐕 Walks</button><button class="btn" id="ac-walk">' + (WALK ? '🐕 Finish walk' : '▶ Start a walk') + '</button></div>' : '')
     + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
     + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('ac-x').addEventListener('click', closeSheet);
+  if (document.getElementById('ac-walks')) { document.getElementById('ac-walks').onclick = openWalks; document.getElementById('ac-walk').onclick = function(){ if (WALK) openWalkFinish(); else openWalkStart(); }; }
   sh.querySelectorAll('[data-log]').forEach(function(x){ x.addEventListener('click', function(){ openLog(x.dataset.log); }); });
   document.getElementById('ac-out').addEventListener('click', function(){ (AS.auth.signOut ? AS.auth.signOut() : sbc().auth.signOut()); setMe(null); closeSheet(); });
 }
@@ -2745,6 +2762,292 @@ try { _m3Base = localStorage.getItem('aso_m3base') || 'sat'; } catch (e) {}
 if (!M3_LAYERS[_m3Base]) _m3Base = 'sat';
 
 map.on('layeradd layerremove', queue3D);
+// ---- Dog walks (SQL section 93) ----
+// 🐕 Walk records a GPS route for your own pets or ones an owner has given you (as their walker). Finishing saves it
+// (fc_walk_finish measures the km from the route), gives each pet its Trace, and each owner gets a notification
+// that opens the walk card here (/outdoors/?walk=<id>). The walk is kept on this phone until it's finished, so a
+// reload carries on. Phones pause GPS when the screen locks, so we ask to keep the screen on while walking.
+var WALK_PETS = null, WALK = null, _walkWatch = null, _walkLock = null, _walkTick = null, _walkGps = '';
+var _walkLine = L.polyline([], { color:'#f59e0b', weight:5, opacity:.95 }), _walkView = L.layerGroup().addTo(map);
+var WALK_LINK = new URLSearchParams(location.search).get('walk');
+var WALK_CHECKS = [['pee', '💧 Pee'], ['poo', '💩 Poo'], ['water', '🥣 Water'], ['food', '🍖 Food'], ['treat', '🦴 Treat'], ['played', '🎾 Played'],
+  ['met_dogs', '🐕 Met dogs'], ['swim', '🏊 Swim'], ['muddy', '🟫 Muddy'], ['pulled', '➰ Pulled on leash'], ['meds', '💊 Meds']];
+try { WALK = JSON.parse(localStorage.getItem('as_walk') || 'null'); } catch (e) {}
+if (WALK && (!WALK.started || !Array.isArray(WALK.path))) WALK = null;
+function walkSave(){ try { if (WALK) localStorage.setItem('as_walk', JSON.stringify(WALK)); else localStorage.removeItem('as_walk'); } catch (e) {} }
+function walkSqlMissing(e){ return /fc_walk|pet_|pets|does not exist|schema cache/i.test((e && (e.message || e.error)) || ''); }
+function walkOnMe(){
+  WALK_PETS = null; walkBtn();
+  if (ME && sbc()) sbc().rpc('fc_walk_pets').then(function(r){ WALK_PETS = r.error ? [] : (r.data || []); walkBtn(); }, function(){ WALK_PETS = []; walkBtn(); });
+  if (WALK && ME && WALK.uid === ME.id) walkResume();
+  if (WALK_LINK) {
+    var id = WALK_LINK;
+    if (ME) { WALK_LINK = null; openWalk(id); }
+    else if (window.AS && AS.auth) { WALK_LINK = null; openSignIn(function(){ openWalk(id); }); }
+  }
+}
+function walkBtn(){
+  var b = document.getElementById('walkbtn'); if (!b) return;
+  b.style.display = WALK || (WALK_PETS && WALK_PETS.length) ? '' : 'none';
+  b.textContent = WALK ? '🐕 Walking' : '🐕 Walk';
+  b.classList.toggle('on', !!WALK);
+}
+function walkNames(list){ var n = list.map(function(p){ return p.name; }); return n.length <= 2 ? n.join(' & ') : n.slice(0, -1).join(', ') + ' & ' + n[n.length - 1]; }
+function walkKm(path){ var d = 0; for (var i = 1; i < path.length; i++) { var x = map.distance(L.latLng(path[i - 1]), L.latLng(path[i])); if (x < 2000) d += x; } return d / 1000; }
+function walkMins(){ return WALK ? Math.max(0, Math.round((Date.now() - new Date(WALK.started).getTime()) / 60000)) : 0; }
+function fmtMins(m){ return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
+// The old ActionSync Trace chart (same numbers as the database, as_sport_speed): 10 per km at 3 km/h, less the faster the sport.
+var SPORT_KMH = { climbing:0.5, bouldering:0.5, ice_climbing:0.5, via_ferrata:1, fishing:1, snowshoeing:2, swimming:2, hiking:3, ski_touring:3, splitboarding:3, backcountry_skiing:3,
+  walking:4, dog_walking:4, skiing:4, snowboarding:4, sup:5, paddling:6, canoeing:6, kayaking:6, running:8, trail_running:8, xc_skiing:8, rafting:8, whitewater_kayaking:8,
+  fat_biking:10, skateboarding:12, scooter:12, inline_skating:15, mtb:15, mountain_biking:15, bmx:15, gravel:18, road_cycling:20, cycling:20 };
+function kmTrace(sport, km){ return Math.max(0, Math.round(Math.min(Math.max(km || 0, 0), 300) * 3 / (SPORT_KMH[sport] || 3) * 10)); }
+function walkTraceNow(){ return Math.round(walkMins() * 0.5) + kmTrace('dog_walking', walkKm(WALK.path)); }
+
+function openWalkStart(){
+  if (!ME) { openSignIn(openWalkStart); return; }
+  if (WALK) { openWalkFinish(); return; }
+  var pets = WALK_PETS || [], pick = {}, sh = document.getElementById('sheet');
+  if (pets.length === 1) pick[pets[0].id] = true;
+  function draw(){
+    var mine = pets.filter(function(p){ return p.mine; }), owners = {};
+    pets.filter(function(p){ return !p.mine; }).forEach(function(p){ (owners[p.owner_name] = owners[p.owner_name] || []).push(p); });
+    function chips(list){ return '<div class="chipset">' + list.map(function(p){ return '<span class="c' + (pick[p.id] ? ' on' : '') + '" data-wp="' + esc(p.id) + '">' + (PET_ICON[p.kind] || '🐾') + ' ' + esc(p.name) + '</span>'; }).join('') + '</div>'; }
+    sh.innerHTML = '<div class="cat" style="color:#f59e0b">🐕 Start a walk</div><h3>Who’s coming?</h3>'
+      + (mine.length ? '<div class="fsec">Your pets</div>' + chips(mine) : '')
+      + Object.keys(owners).sort().map(function(o){ return '<div class="fsec">' + esc(o) + '’s</div>' + chips(owners[o]); }).join('')
+      + (!pets.length ? '<div class="note">No pets yet. Add yours in Friend Calendar (My profile → Pets), or ask an owner to add you as their walker.</div>' : '')
+      + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">The route records while this screen is on — we’ll ask your phone to keep it awake. When you finish, each owner gets a notification with the route, time, notes and photos.</div>'
+      + '<div id="ws-err" style="color:#fca5a5;font-size:13px;margin-top:8px"></div>'
+      + '<div class="acts"><button class="btn pri" id="ws-go">▶ Start walk</button><button class="btn" id="ws-x">Cancel</button></div>';
+  }
+  sh.onclick = sh.onchange = null; draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onclick = function(e){
+    var t = e.target.closest('[data-wp],#ws-go,#ws-x'); if (!t) return;
+    if (t.id === 'ws-x') { sh.onclick = null; closeSheet(); return; }
+    if (t.dataset.wp) { pick[t.dataset.wp] = !pick[t.dataset.wp]; draw(); return; }
+    var chosen = pets.filter(function(p){ return pick[p.id]; });
+    if (!chosen.length) { document.getElementById('ws-err').textContent = 'Tick at least one pet.'; return; }
+    WALK = { uid:ME.id, started:new Date().toISOString(), pets:chosen, path:[], photos:[], at:0 };
+    walkSave(); sh.onclick = null; closeSheet(); walkResume(); walkBtn();
+  };
+}
+function walkResume(){
+  if (!WALK) return;
+  if (!map.hasLayer(_walkLine)) _walkLine.addTo(map);
+  _walkLine.setLatLngs(WALK.path);
+  if (_walkWatch == null && navigator.geolocation) {
+    _walkGps = 'Finding you…';
+    _walkWatch = navigator.geolocation.watchPosition(walkFix, function(err){ _walkGps = err && err.code === 1 ? 'Location is blocked — allow it to record the route' : 'Waiting for GPS…'; walkBar(); },
+      { enableHighAccuracy:true, maximumAge:5000, timeout:30000 });
+  } else if (!navigator.geolocation) _walkGps = 'This browser can’t record a route';
+  walkWake(); clearInterval(_walkTick); _walkTick = setInterval(walkBar, 15000); walkBar();
+}
+function walkWake(){
+  if (!WALK || _walkLock || !('wakeLock' in navigator)) return;
+  navigator.wakeLock.request('screen').then(function(l){ _walkLock = l; l.addEventListener('release', function(){ _walkLock = null; }); }, function(){});
+}
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && WALK) walkWake(); });
+function walkFix(pos){
+  var c = pos.coords; if (!WALK) return;
+  if (c.accuracy > 60) { _walkGps = 'Weak GPS (±' + Math.round(c.accuracy) + ' m)…'; walkBar(); return; }
+  _walkGps = '';
+  var p = [Math.round(c.latitude * 1e5) / 1e5, Math.round(c.longitude * 1e5) / 1e5], last = WALK.path[WALK.path.length - 1], now = Date.now();
+  if (last) {
+    var d = map.distance(L.latLng(last), L.latLng(p)), dt = (now - (WALK.at || now)) / 1000;
+    if (d < 8) { walkBar(); return; }                 // standing still / GPS wobble
+    if (dt > 0 && d / dt > 12) { walkBar(); return; } // faster than ~43 km/h: a GPS jump
+  }
+  WALK.path.push(p); WALK.at = now;
+  if (WALK.path.length > 4800) WALK.path = WALK.path.filter(function(x, i, a){ return i % 2 === 0 || i === a.length - 1; });
+  walkSave(); _walkLine.setLatLngs(WALK.path); walkBar();
+}
+function walkBar(){
+  var b = document.getElementById('walkbar'), lg = document.getElementById('legend'); if (!b) return;
+  if (lg) lg.style.visibility = WALK ? 'hidden' : '';
+  if (!WALK) { b.style.display = 'none'; b.innerHTML = ''; return; }
+  b.style.display = 'flex';
+  b.innerHTML = '<div class="wt"><b>🐕 ' + esc(walkNames(WALK.pets)) + '</b><span>' + fmtMins(walkMins()) + ' · ' + walkKm(WALK.path).toFixed(2) + ' km'
+    + (WALK.photos.length ? ' · 📷 ' + WALK.photos.length : '') + (_walkGps ? ' · ' + esc(_walkGps) : '') + '</span></div>'
+    + '<label title="Add a photo">📷<input type="file" id="wk-ph" accept="image/*" style="display:none"/></label><button type="button" class="wkfin" id="wk-fin">Finish</button>';
+  b.querySelector('#wk-fin').onclick = openWalkFinish;
+  b.querySelector('#wk-ph').onchange = function(){ var f = this.files && this.files[0]; if (f) walkPhoto(f); };
+}
+// Photos go up straight away (your own folder); they're attached to the walk when you finish.
+function walkShrink(file, max){
+  return new Promise(function(ok, bad){
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onload = function(){
+      var s = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      c.toBlob(function(b){ if (b) ok({ blob:b, w:c.width, h:c.height }); else bad(); }, 'image/jpeg', 0.82);
+    };
+    img.onerror = function(){ URL.revokeObjectURL(url); bad(); };
+    img.src = url;
+  });
+}
+function walkPhoto(file){
+  if (!WALK || !sbc()) return;
+  var owners = WALK.pets.map(function(p){ return p.owner_id; }).filter(function(x, i, a){ return a.indexOf(x) === i; });
+  var last = WALK.path[WALK.path.length - 1] || [map.getCenter().lat, map.getCenter().lng];
+  backToast('Adding photo…');
+  Promise.all([walkShrink(file, 1600), walkShrink(file, 420)]).then(function(r){
+    var bk = sbc().storage.from('map-media'), base = ME.id + '/walk-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    return bk.upload(base + '.jpg', r[0].blob, { contentType:'image/jpeg', upsert:false }).then(function(x){
+      if (x.error) throw x.error;
+      return bk.upload(base + '-t.jpg', r[1].blob, { contentType:'image/jpeg', upsert:false });
+    }).then(function(x){
+      if (x.error) throw x.error;
+      var ph = { path:base + '.jpg', thumb:base + '-t.jpg', w:r[0].w, h:r[0].h, lat:last[0], lng:last[1], at:new Date().toISOString(), pets:WALK.pets.map(function(p){ return p.id; }) };
+      MURL[ph.thumb] = { url:URL.createObjectURL(r[1].blob), exp:9e15 };
+      WALK.photos.push(ph); walkSave(); walkBar(); backToast('Photo added');
+      if (owners.length > 1) walkPhotoWho(ph);
+    });
+  }).catch(function(e){ backToast('Couldn’t add that photo' + (e && e.message ? ': ' + e.message : '')); });
+}
+// More than one family's pets on the walk: say who's in the photo, so each owner only sees their own.
+function walkPhotoWho(ph){
+  var sh = document.getElementById('sheet'), pick = {};
+  function draw(){
+    sh.innerHTML = '<div class="cat" style="color:#f59e0b">📷 Walk photo</div><h3>Who’s in it?</h3>'
+      + '<img src="' + esc(murl(ph.thumb)) + '" alt="" style="width:100%;max-height:220px;object-fit:contain;border-radius:10px;margin-top:8px;background:#000"/>'
+      + '<div class="chipset" style="margin-top:8px">' + WALK.pets.map(function(p){ return '<span class="c' + (pick[p.id] ? ' on' : '') + '" data-wp="' + esc(p.id) + '">' + (PET_ICON[p.kind] || '🐾') + ' ' + esc(p.name) + '</span>'; }).join('') + '</div>'
+      + '<div style="font-size:12.5px;color:var(--soft);margin-top:6px">Only the owners of the pets you tick will see it.</div>'
+      + '<div id="wp-err" style="color:#fca5a5;font-size:13px;margin-top:6px"></div>'
+      + '<div class="acts"><button class="btn pri" id="wp-ok">Done</button></div>';
+  }
+  sh.onclick = sh.onchange = null; draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onclick = function(e){
+    var t = e.target.closest('[data-wp],#wp-ok'); if (!t) return;
+    if (t.dataset.wp) { pick[t.dataset.wp] = !pick[t.dataset.wp]; draw(); return; }
+    var ids = Object.keys(pick).filter(function(k){ return pick[k]; });
+    if (!ids.length) { document.getElementById('wp-err').textContent = 'Tick who’s in the photo.'; return; }
+    ph.pets = ids; walkSave(); sh.onclick = null; closeSheet();
+  };
+}
+function walkStop(){
+  if (_walkWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(_walkWatch);
+  _walkWatch = null; clearInterval(_walkTick); _walkTick = null; _walkGps = '';
+  if (_walkLock) { try { _walkLock.release(); } catch (e) {} _walkLock = null; }
+  if (map.hasLayer(_walkLine)) map.removeLayer(_walkLine);
+  WALK = null; walkSave(); walkBar(); walkBtn();
+}
+function openWalkFinish(){
+  if (!WALK) return;
+  var w = WALK, checks = {}, sh = document.getElementById('sheet'), note = '';
+  function draw(){
+    var km = walkKm(w.path);
+    sh.innerHTML = '<div class="cat" style="color:#f59e0b">🐕 Finish the walk</div><h3>' + esc(walkNames(w.pets)) + '</h3>'
+      + '<div class="wstat"><div><b>' + fmtMins(walkMins()) + '</b>time</div><div><b>' + km.toFixed(2) + '</b>km</div><div><b>+' + walkTraceNow() + '</b>Trace each</div>' + (w.photos.length ? '<div><b>' + w.photos.length + '</b>photos</div>' : '') + '</div>'
+      + (w.path.length < 2 ? '<div class="note">No route was recorded (the screen may have been off). The time, notes and photos still go to the owners.</div>' : '')
+      + '<div class="fsec">How did it go?</div><div class="chipset">' + WALK_CHECKS.map(function(c){ return '<span class="c' + (checks[c[0]] ? ' on' : '') + '" data-wc="' + c[0] + '">' + c[1] + '</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Note (optional)</div><textarea class="fin" id="wf-note" maxlength="500" rows="3" placeholder="e.g. Great energy today, met Luna at the park">' + esc(note) + '</textarea>'
+      + '<div id="wf-err" style="color:#fca5a5;font-size:13px;margin-top:8px"></div>'
+      + '<div class="acts"><button class="btn pri" id="wf-save">✓ Save' + (w.pets.some(function(p){ return !p.mine; }) ? ' & tell the owners' : '') + '</button><button class="btn" id="wf-x">Keep walking</button></div>'
+      + '<button class="btn danger" id="wf-del" style="width:100%;margin-top:10px">Discard this walk</button>';
+  }
+  sh.onclick = sh.onchange = null; draw(); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onclick = function(e){
+    var t = e.target.closest('[data-wc],#wf-save,#wf-x,#wf-del'); if (!t) return;
+    var ta = document.getElementById('wf-note'); if (ta) note = ta.value;
+    if (t.id === 'wf-x') { sh.onclick = null; closeSheet(); return; }
+    if (t.dataset.wc) { checks[t.dataset.wc] = !checks[t.dataset.wc]; draw(); return; }
+    if (t.id === 'wf-del') {
+      if (t.dataset.sure !== '1') { t.dataset.sure = '1'; t.textContent = 'Discard it? Tap again'; return; }
+      var files = []; w.photos.forEach(function(p){ files.push(p.path, p.thumb); });
+      if (files.length && sbc()) sbc().storage.from('map-media').remove(files).then(function(){}, function(){});
+      sh.onclick = null; closeSheet(); walkStop(); backToast('Walk discarded'); return;
+    }
+    t.disabled = true; t.textContent = 'Saving…';
+    var err = document.getElementById('wf-err');
+    sbc().rpc('fc_walk_finish', { p_pets:w.pets.map(function(p){ return p.id; }), p_started:w.started, p_ended:new Date().toISOString(), p_path:w.path,
+      p_checks:Object.keys(checks).filter(function(k){ return checks[k]; }), p_note:note.trim() || null }).then(function(r){
+      if (r.error) { t.disabled = false; t.textContent = '✓ Save'; err.textContent = walkSqlMissing(r.error) ? 'Walks need a quick database update first (section 93).' : r.error.message; return; }
+      var wid = r.data && r.data.id;
+      // Attach the photos to the walk (private; only the walker and the tagged pets' owners can see them).
+      return Promise.all(w.photos.map(function(p){
+        return sbc().from('map_media').insert({ user_id:ME.id, kind:'photo', path:p.path, thumb_path:p.thumb, w:p.w, h:p.h, lat:p.lat, lng:p.lng,
+          sport:'dog_walking', privacy:'private', taken_at:p.at, walk_id:wid, walk_pets:p.pets }).then(function(x){ return !x.error; }, function(){ return false; });
+      })).then(function(ok){
+        var lost = ok.filter(function(x){ return !x; }).length;
+        sh.onclick = null; walkStop(); openWalk(wid);
+        backToast(lost ? lost + ' photo' + (lost > 1 ? 's' : '') + ' didn’t attach' : 'Walk saved' + (w.pets.some(function(p){ return !p.mine; }) ? ' — owners notified' : ''));
+      });
+    }, function(){ t.disabled = false; t.textContent = '✓ Save'; err.textContent = 'Couldn’t save — check your connection and try again. The walk is kept on this phone.'; });
+  };
+}
+// The walk card: route on the map, times, checks, note, photos. Owners see only their own pets.
+function walkDrawRoute(w){
+  _walkView.clearLayers();
+  var path = Array.isArray(w.path) ? w.path : [], segs = [[]];
+  path.forEach(function(p, i){ if (i && map.distance(L.latLng(path[i - 1]), L.latLng(p)) > 2000) segs.push([]); segs[segs.length - 1].push(p); });
+  segs.filter(function(s){ return s.length > 1; }).forEach(function(s){ L.polyline(s, { color:'#f59e0b', weight:5, opacity:.95 }).addTo(_walkView); });
+  if (path.length) {
+    L.circleMarker(path[0], { radius:7, color:'#fff', weight:2, fillColor:'#22c55e', fillOpacity:1 }).bindTooltip('Start').addTo(_walkView);
+    L.circleMarker(path[path.length - 1], { radius:7, color:'#fff', weight:2, fillColor:'#ef4444', fillOpacity:1 }).bindTooltip('Finish').addTo(_walkView);
+  }
+  (w.photos || []).forEach(function(p){ if (p.lat != null) L.circleMarker([p.lat, p.lng], { radius:5, color:'#fff', weight:1.5, fillColor:'#38bdf8', fillOpacity:1 }).bindTooltip('📷').addTo(_walkView); });
+  if (path.length > 1) map.fitBounds(L.latLngBounds(path), { padding:[30, 30], maxZoom:17 });
+  else if (path.length) map.setView(path[0], 16);
+}
+function openWalk(id){
+  if (!ME || !sbc()) { openSignIn(function(){ openWalk(id); }); return; }
+  var sh = sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walk</div><h3>Loading…</h3>');
+  sbc().rpc('fc_walk', { p_id:id }).then(function(r){
+    if (r.error || !r.data) { sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walk</div><h3>Can’t open this walk</h3><div class="note">' + (r.error && walkSqlMissing(r.error) ? 'Walks need a quick database update first (section 93).' : 'It was deleted, or it isn’t one of yours.') + '</div>'); return; }
+    var w = r.data, st = new Date(w.started_at), en = new Date(w.ended_at), pets = w.pets || [];
+    var tf = function(d){ return d.toLocaleTimeString('en', { hour:'numeric', minute:'2-digit' }).replace(':00', '').replace(' ', '').toLowerCase(); };
+    var photos = w.photos || [];
+    walkDrawRoute(w);
+    signMedia(photos.map(function(p){ return p.thumb_path || p.path; }).concat(photos.map(function(p){ return p.path; }))).then(function(){
+      var g = document.getElementById('wv-ph'); if (!g) return;
+      g.innerHTML = photos.map(function(p){ return '<a href="' + esc(murl(p.path) || '#') + '" target="_blank" rel="noopener" style="background-image:url(&quot;' + esc(murl(p.thumb_path || p.path)) + '&quot;)"></a>'; }).join('');
+    });
+    var trace = pets.map(function(p){ return p.trace; }), same = trace.every(function(x){ return x === trace[0]; });
+    sh = sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walk · ' + esc(st.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' })) + '</div>'
+      + '<h3>' + esc(walkNames(pets)) + '’s walk</h3>'
+      + '<div style="font-size:13.5px;color:var(--soft);margin-top:3px">' + (w.i_walked ? 'You walked' : 'With ' + esc(w.walker_name)) + ' · ' + tf(st) + '–' + tf(en)
+      + (w.others > 0 ? ' · plus ' + w.others + ' other ' + (w.others === 1 ? 'pet' : 'pets') : '') + '</div>'
+      + '<div class="wstat"><div><b>' + fmtMins(w.minutes) + '</b>time</div><div><b>' + (+w.km).toFixed(2) + '</b>km</div><div><b>+' + (same ? trace[0] || 0 : trace.join('/')) + '</b>Trace' + (pets.length > 1 ? ' each' : '') + '</div></div>'
+      + ((w.checks || []).length ? '<div class="chipset" style="margin-top:10px">' + w.checks.map(function(c){ var x = WALK_CHECKS.filter(function(y){ return y[0] === c; })[0]; return '<span class="c on">' + esc(x ? x[1] : c) + '</span>'; }).join('') + '</div>' : '')
+      + (w.note ? '<div style="font-size:14px;margin-top:10px;white-space:pre-wrap">“' + esc(w.note) + '”</div>' : '')
+      + (photos.length ? '<div class="fsec">Photos</div><div class="wphotos" id="wv-ph">' + photos.map(function(){ return '<a></a>'; }).join('') + '</div>' : '')
+      + ((w.path || []).length < 2 ? '<div class="note">No route was recorded for this walk.</div>' : '')
+      + '<div class="acts"><button class="btn" id="wv-hide">Hide route</button>' + (w.i_walked ? '<button class="btn danger" id="wv-del">Delete walk</button>' : '<button class="btn danger" id="wv-rm">Not my pet’s walk</button>') + '</div>');
+    document.getElementById('wv-hide').onclick = function(){ _walkView.clearLayers(); closeSheet(); };
+    var del = document.getElementById('wv-del') || document.getElementById('wv-rm');
+    del.onclick = function(){
+      if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = w.i_walked ? 'Delete it for everyone? Tap again' : 'Take it off your pets? Tap again'; return; }
+      var q = w.i_walked ? sbc().from('pet_walks').delete().eq('id', w.id) : sbc().from('pet_walk_pets').delete().eq('walk_id', w.id).eq('owner_id', ME.id);
+      q.then(function(x){
+        if (x.error) { backToast('Couldn’t: ' + x.error.message); return; }
+        if (w.i_walked && photos.length) sbc().storage.from('map-media').remove(photos.map(function(p){ return p.path; }).concat(photos.map(function(p){ return p.thumb_path; }).filter(Boolean))).then(function(){}, function(){});
+        _walkView.clearLayers(); closeSheet(); backToast(w.i_walked ? 'Walk deleted' : 'Taken off your pets');
+      });
+    };
+  }, function(){ sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walk</div><h3>Couldn’t load it</h3><div class="note">Check your connection and try again.</div>'); });
+}
+// Recent walks (yours and your pets'), from the account sheet.
+function openWalks(){
+  if (!ME || !sbc()) { openSignIn(openWalks); return; }
+  var sh = sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walks</div><h3>Loading…</h3>');
+  var d0 = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+  sbc().rpc('fc_pet_walks', { p_from:d0, p_to:todayStr() }).then(function(r){
+    var list = r.data || [];
+    sh = sheetOpen('<div class="cat" style="color:#f59e0b">🐕 Walks</div><h3>Last 60 days</h3>'
+      + (r.error ? '<div class="note">' + (walkSqlMissing(r.error) ? 'Walks need a quick database update first (section 93).' : esc(r.error.message)) + '</div>'
+        : list.length ? list.map(function(w){
+            var st = new Date(w.started_at);
+            return '<div class="lrow" data-walk="' + esc(w.id) + '" style="cursor:pointer;padding:9px 0;border-bottom:1px solid var(--border)"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b>'
+              + '<div style="font-size:12.5px;color:var(--soft)">' + esc(st.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' })) + ' · ' + fmtMins(w.minutes) + ' · ' + (+w.km).toFixed(1) + ' km · '
+              + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
+          }).join('') : '<div class="note">No walks yet. Tap 🐕 Walk on the map to record one.</div>'));
+    sh.querySelectorAll('[data-walk]').forEach(function(x){ x.addEventListener('click', function(){ openWalk(x.dataset.walk); }); });
+  });
+}
+L.DomEvent.disableClickPropagation(document.getElementById('walkbar'));
+document.getElementById('walkbtn').addEventListener('click', function(e){ e.stopPropagation(); if (WALK) openWalkFinish(); else openWalkStart(); });
+if (WALK) { walkBar(); _walkLine.setLatLngs(WALK.path).addTo(map); }
 // ---- Phone back button ----
 // Back always comes back to the plain map: it closes the details sheet, the Filters panel, search results, or
 // "Only showing" in that order. On the plain map, the first back says "Press back again to exit" and a second
