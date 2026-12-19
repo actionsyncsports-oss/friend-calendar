@@ -2269,7 +2269,7 @@ function pinName(ll){
 function usePickedSpot(p){ location.href = calUrl('/?open=' + PICK_BACK[PICK] + '&' + placeQs(p)); }
 
 // ---- Local: the business map, business events and bounties (fc_map_business, section 87) ----
-// A separate map, like Friend Calendar's separate Following calendar: businesses you follow, or that offer
+// A separate map, like Friend Calendar's separate My spots calendar: businesses you follow, or that offer
 // something you like ("Offers burgers · you like burgers"). Their events and bounties at outdoor spots also
 // show on the outdoors map. Works signed out (no follows or likes then, so it shows everything nearby).
 var MODE = 'out', BIZ = { biz:[], events:[], bounties:[] }, _bizBox = null, _bizLayer = L.layerGroup().addTo(map), BIZ_ALL = false, BIZ_BTY = false, CATL = {};

@@ -4433,7 +4433,7 @@ function openBizAccount(){
 /* ---------------- BUSINESS EVENTS, FOLLOWING, QR POSTERS ----------------
  * A verified business posts PUBLIC events (friend_calendar_events.public). Each gets a link (?e=<id>) and a QR
  * poster; anyone can open it, even signed out (fc_public_event). People follow the business (friend_calendar_follows)
- * and see its events in the separate Following calendar under the main one. The business sees totals only. */
+ * and see its events in the separate My spots calendar under the main one. The business sees totals only. */
 var PUB_EVENTS = [], FOLLOWING = [], _fPlace = 'all';
 // Main calendar shows either friends & groups, or the places you follow. Remembered on this device.
 var CAL_KIND = (function(){ try { return localStorage.getItem('fc_cal_kind') === 'following' ? 'following' : 'friends'; } catch (e) { return 'friends'; } })();
@@ -4448,7 +4448,7 @@ function renderCalToggle(){
   var fm = followMode();
   document.body.classList.toggle('fmode', fm);
   if (!viewerId || !_dataReady || isBizAccount()) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="viewtog"><button data-ck="friends" class="' + (fm ? '' : 'on') + '">Friends &amp; groups</button><button data-ck="following" class="fk' + (fm ? ' on' : '') + '">Following' + (FOLLOWING.length ? ' (' + FOLLOWING.length + ')' : '') + '</button></div>';
+  el.innerHTML = '<div class="viewtog"><button data-ck="friends" class="' + (fm ? '' : 'on') + '">Friends &amp; groups</button><button data-ck="following" class="fk' + (fm ? ' on' : '') + '">My spots' + (FOLLOWING.length ? ' (' + FOLLOWING.length + ')' : '') + '</button></div>';
   el.querySelectorAll('[data-ck]').forEach(function(b){ b.addEventListener('click', function(){ if (b.dataset.ck !== CAL_KIND) setCalKind(b.dataset.ck); }); });
 }
 function followedEvents(){
@@ -4584,14 +4584,14 @@ function countOpenOnce(id){
 function pubItem(ev, bizName){ return { uid:ev.id, title:ev.title, date:ev.date, start:ev.start, end:ev.end, allDay:ev.allDay, tz:placeZone(ev.area, ev.by), location:[bizName, ev.area].filter(Boolean).join(', '), desc:[ev.note, eventLink(ev.id)].filter(Boolean).join(' ') }; }
 function rowToPub(j){ return { id:j.id, title:j.title, date:j.date, start:j.start_hour, end:j.end_hour, allDay:!!j.all_day, area:j.area || '', item:j.item || '', note:j.note || '', url:j.url || '', special:!!j.special, locked:!!j.locked, by:j.business && j.business.id, pub:true, interested:{} }; }
 
-// The separate Following calendar, under the main one.
+// The separate My spots calendar, under the main one.
 function renderFollowing(){
   var el = document.getElementById('following'); if (!el) return;
   if (!viewerId || !_dataReady) { el.innerHTML = ''; return; }
   if (isBizAccount()) return renderFollowers(el);
   if (!followMode()) { el.innerHTML = ''; return; }
   if (!FOLLOWING.length) {
-    el.innerHTML = '<div class="fol"><div class="fh"><b>Following</b></div><div class="fe">Follow a bar, café, gym or club and its events show up here, apart from your friends’ calendar. Scan the QR code on one of its posters to start.</div></div>';
+    el.innerHTML = '<div class="fol"><div class="fh"><b>My spots</b></div><div class="fe">Follow a bar, café, gym or club and its events show up here, apart from your friends’ calendar. Scan the QR code on one of its posters to start.</div></div>';
     return;
   }
   var up = followedEvents().filter(function(e){ return e.date >= TODAY && e.date <= addDaysStr(TODAY, 60); });
@@ -4667,7 +4667,7 @@ function renderFollowers(el){
   document.getElementById('fol-qr').addEventListener('click', function(){ openFollowPoster(closeSheet); });
 }
 
-// One business event (from the Following calendar, a QR code or a link).
+// One business event (from the My spots calendar, a QR code or a link).
 function openPubEvent(id){
   var card = document.getElementById('sheet-card'), sb = AS.auth.client();
   card.innerHTML = '<h4>Event</h4><div style="color:var(--soft);font-size:14px">Loading…</div>';
@@ -4703,7 +4703,7 @@ function openPubEvent(id){
       if (mine) { document.getElementById('pe-home').addEventListener('click', openBizHome); return; }
       document.getElementById('pe-go').addEventListener('click', function(){ var on = togglePubGoing(id, ev); j.going += on ? 1 : -1; draw(); renderFollowing(); renderFollowCalendarIfOn(); });
       document.getElementById('pe-inv').addEventListener('click', function(){ invitePubEvent(ev, b.name); });
-      document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — tap “Following” at the top to see its events' : 'Unfollowed'); } }); });
+      document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — tap “My spots” at the top to see its events' : 'Unfollowed'); } }); });
       document.getElementById('pe-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
     }
     var extra = null;
@@ -4743,7 +4743,7 @@ function openBizPage(id){
       var fol = isFollowing(j.id) || j.following;
       card.innerHTML = '<div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
         + (mine ? '' : '<button class="btn' + (fol ? ' ok' : '') + '" id="bp-fol" style="width:100%;margin:4px 0 8px">' + (fol ? 'Following ✓' : 'Follow ' + esc(j.name)) + '</button>'
-               + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (fol ? 'Their events show in your Following calendar (the switch at the top of the main screen).' : 'Follow to see their events in your Following calendar. They never see who follows.') + '</div>')
+               + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (fol ? 'Their events show in My spots (the switch at the top of the main screen).' : 'Follow to see their events in My spots. They never see who follows.') + '</div>')
         + (j.hours ? '<div class="sec">Opening hours</div><div style="font-size:14px">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>' : '')
         + '<div class="sec">Coming up</div><div class="fol" style="margin-top:4px">' + (j.events.length ? j.events.map(bizEvRow).join('') : '<div class="fe">Nothing posted yet.</div>') + '</div>'
         + '<div class="acts" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="bp-share">' + (mine ? 'Follow QR code and link' : 'Share / QR code') + '</button></div>'
@@ -4756,7 +4756,7 @@ function openBizPage(id){
         fb.disabled = false; if (!ok) return; j.following = on; j.followers += on ? 1 : -1;
         if (on) j.events.forEach(function(e){ if (!PUB_EVENTS.some(function(x){ return x.id === e.id; })) { var pe = rowToPub(e); pe.by = j.id; if (e.mine_going) pe.interested[viewerId] = true; PUB_EVENTS.push(pe); } });
         if (on) loadFollowing(AS.auth.client()).then(renderAll);
-        draw(); renderAll(); showToast(on ? 'Following ' + j.name + ' — tap “Following” at the top to see its events' : 'Unfollowed');
+        draw(); renderAll(); showToast(on ? 'Following ' + j.name + ' — tap “My spots” at the top to see its events' : 'Unfollowed');
       }); });
     }
     draw();
@@ -4887,7 +4887,7 @@ function renderBizEventForm(opts){
   var card = document.getElementById('sheet-card'), me = personById(viewerId) || {}, dr = opts.draft || {};
   var spot = opts.spot || dr.spot || null, where = spot ? 'spot' : dr.where || (me.bizLoc ? 'biz' : 'none');
   var fields = Array.isArray(dr.fields) ? dr.fields : [{ id:'name', label:'Name', type:'text', req:true }, { id:'email', label:'Email', type:'email', req:true }];
-  card.innerHTML = '<h4>Post an event</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Your followers see it in their Following calendar, and you get a QR poster for it. Anyone with the link or QR code can open it.</div>'
+  card.innerHTML = '<h4>Post an event</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Your followers see it in their My spots calendar, and you get a QR poster for it. Anyone with the link or QR code can open it.</div>'
     + '<div class="field"><label>What’s on</label><input type="text" id="be-title" maxlength="80" placeholder="e.g. Thursday trivia"/></div>'
     + '<div class="field"><label>Date</label><input type="date" id="be-date" value="' + esc(TODAY) + '"/></div>'
     + '<div class="row2"><div class="field"><label>From</label><select id="be-start">' + timeOptions(19, HMIN, HMAX - 1) + '</select></div><div class="field"><label>To</label><select id="be-end">' + timeOptions(22, HMIN + 1, HMAX) + '</select></div></div>'
@@ -4980,11 +4980,11 @@ function renderBizEventForm(opts){
   });
 }
 
-// A quiet-time special: an app-only deal for a slow window. Followers see it in their Following calendar
+// A quiet-time special: an app-only deal for a slow window. Followers see it in their My spots calendar
 // and in plan ideas; signed out, a link only says there's a special (the deal is for people with the app).
 function renderSpecialForm(){
   var card = document.getElementById('sheet-card'), me = personById(viewerId) || {};
-  card.innerHTML = '<h4>Post a quiet-time special</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">A deal for a slow time, only for people with Friend Calendar. Your followers see it in their Following calendar, and it comes up first in plan ideas when friends are free then.</div>'
+  card.innerHTML = '<h4>Post a quiet-time special</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">A deal for a slow time, only for people with Friend Calendar. Your followers see it in their My spots calendar, and it comes up first in plan ideas when friends are free then.</div>'
     + '<div class="field"><label>The deal</label><input type="text" id="sp-title" maxlength="80" placeholder="e.g. 2-for-1 wings"/></div>'
     + '<div class="field"><label>Details (optional)</label><input type="text" id="sp-note" maxlength="140" placeholder="e.g. Show it in the app when you order. Dine-in only."/></div>'
     + '<div class="field"><label>Date</label><input type="date" id="sp-date" value="' + esc(TODAY) + '"/></div>'
@@ -5302,7 +5302,7 @@ function bizSectionHtml(t, me){
       + '<div class="pitem"><b>Opening hours</b><div class="s">' + (oh.length ? esc(oh.join(' · ')) : 'Not set yet') + '</div></div>'
       + (ok ? '<button class="btn" id="pf-bizmap" style="width:100%;margin-top:8px">📍 ' + (loc ? 'Change where you are on the map' : 'Put your place on the map') + '</button><button class="btn ghost" id="pf-bizhours" style="width:100%;margin-top:6px">Opening hours</button>' : '');
   }
-  return wait + '<div class="pempty" style="padding-top:0">Events go to your followers’ Following calendar and onto the map. Bounties sit at a spot on the map with a reward. Events can take sign-ups — a headcount or your own registration form — from a QR code.</div>'
+  return wait + '<div class="pempty" style="padding-top:0">Events go to your followers’ My spots calendar and onto the map. Bounties sit at a spot on the map with a reward. Events can take sign-ups — a headcount or your own registration form — from a QR code.</div>'
     + (ok ? '<button class="btn" id="pf-bizpost" style="width:100%">Post an event</button><button class="btn" id="pf-bizbounty" style="width:100%;margin-top:6px">🎯 Post a bounty</button>'
           + '<button class="btn ghost" id="pf-biztools" style="width:100%;margin-top:6px">Business tools — your events, sign-ups, bounties and totals</button><button class="btn ghost" id="pf-bizqr" style="width:100%;margin-top:6px">Follow QR code and link</button>' : '');
 }
@@ -9793,7 +9793,7 @@ function loadEvents(sb, myId){
   ]).then(function(res){
     var interestByEvent = {};
     (res[1].data || []).forEach(function(r){ (interestByEvent[r.event_id] = interestByEvent[r.event_id] || {})[r.user_id] = true; });
-    // Public business events live in their own Following calendar, never mixed into friends' events.
+    // Public business events live in their own My spots calendar, never mixed into friends' events.
     PUB_EVENTS = (res[0].data || []).filter(function(row){ return row.public; }).map(function(row){ var e = eventFromRow(row, interestByEvent[row.id] || {}); e.pub = true; return e; });
     var synced = (res[0].data || []).filter(function(row){ return !row.public; }).map(function(row){ return eventFromRow(row, interestByEvent[row.id] || {}); });
     var localOnly = EVENTS.filter(function(e){ return e.src; });   // auto-imported, never synced
