@@ -5124,11 +5124,21 @@ function openMyRewards(back){
           + (show ? '<div style="font:700 26px ui-monospace,monospace;letter-spacing:6px;margin:6px 0' + (c.status === 'redeemed' ? ';opacity:.5' : '') + '">' + esc(c.code) + '</div>' : '')
           + (show && c.reward_info ? '<div class="m" style="white-space:pre-line;font-weight:700">' + esc(c.reward_info) + '</div>' : '')
           + (c.status === 'claimed' ? '<div class="m">You’ll get an alert with your code once ' + esc(c.business_name) + ' OKs it.</div>' : '')
-          + '<div class="acts"><a class="btn small ghost" href="/outdoors/?at=' + c.lat + ',' + c.lng + ',15">See on the map</a></div></div>';
+          + (c.has_photo ? '<div class="m">📷 ' + (c.photo_share ? esc(c.business_name) + ' may use your photo in their marketing.' : 'Your photo is only for checking your claim.') + '</div>' : '')
+          + '<div class="acts">' + (c.has_photo ? '<button class="btn small ghost" data-share="' + esc(c.bounty_id) + '">' + (c.photo_share ? 'Take back photo permission' : 'Let them use my photo') + '</button>' : '') + '<a class="btn small ghost" href="/outdoors/?at=' + c.lat + ',' + c.lng + ',15">See on the map</a></div></div>';
       }).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing yet. Bounties are on the Outdoors map — look for 🎯.</div>')
     + '<button class="btn ghost" id="mr-back" style="width:100%;margin-top:10px">' + (back ? 'Back' : 'Done') + '</button>';
   openSheet();
   document.getElementById('mr-back').addEventListener('click', function(){ if (back) back(); else closeSheet(); });
+  card.querySelectorAll('[data-share]').forEach(function(b){ b.addEventListener('click', function(){
+    var c = MYCLAIMS.filter(function(x){ return x.bounty_id === b.dataset.share; })[0], sb = AS.auth.client(); if (!c || !sb) return;
+    b.disabled = true;
+    sb.rpc('fc_claim_photo_share', { p_bounty:c.bounty_id, p_ok:!c.photo_share }).then(function(r){
+      if (r.error) { b.disabled = false; showToast(/fc_claim_photo_share|schema cache/i.test(r.error.message) ? 'Needs a quick database update first (section 97).' : r.error.message); return; }
+      c.photo_share = !c.photo_share; openMyRewards(back);
+      showToast(c.photo_share ? c.business_name + ' may use your photo' : 'Permission taken back — ' + c.business_name + ' has been told it’s not OK any more');
+    }, function(){ b.disabled = false; showToast('Couldn’t change it — check your connection'); });
+  }); });
 }
 function bountyLink(id, key){ return location.origin + '/outdoors/?bounty=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key); }
 function bountyPoster(y){
@@ -5140,6 +5150,24 @@ function bountyPoster(y){
     if (!key) { card.innerHTML = '<h4>Bounty QR code</h4><div class="form-error">' + esc(r.error ? bizDbErr(r.error.message).replace('87', '88') : 'No QR code for this one yet.') + '</div><button class="btn ghost" id="bq-back" style="width:100%">Back</button>'; document.getElementById('bq-back').addEventListener('click', openBizHome); return; }
     openPoster({ id:y.id, title:y.title, bounty:true, reward:y.reward, place:y.place_name, link:bountyLink(y.id, key) }, { name:me.name, photo:me.photo, town:me.area }, openBizHome);
   });
+}
+// Whether the person said the business may use their claim photo (SQL section 97).
+function claimShareText(ok, at){
+  return ok ? '✓ OK to use in your marketing' + (at ? ' · since ' + esc(new Date(at).toLocaleDateString('en', { month:'short', day:'numeric', year:'numeric' })) : '')
+            : 'Only for checking this claim — not OK to use outside the app';
+}
+// Full-screen photo: tap anywhere (or ✕ / Back) to close. "Open full size" opens the original in a new tab.
+function openPhotoViewer(url, note){
+  var old = document.getElementById('phview'); if (old) old.remove();
+  var v = document.createElement('div'); v.id = 'phview';
+  v.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;box-sizing:border-box';
+  v.innerHTML = '<button aria-label="Close" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:24px;cursor:pointer">✕</button>'
+    + '<img alt="Photo, full size" style="max-width:100%;max-height:calc(100% - 90px);object-fit:contain;border-radius:6px"/>'
+    + (note ? '<div style="color:#e5e7eb;font-size:13px;margin-top:10px;text-align:center">' + note + '</div>' : '')
+    + '<a target="_blank" rel="noopener" style="color:#93c5fd;font-size:13px;margin-top:6px">Open full size</a>';
+  v.querySelector('img').src = url; v.querySelector('a').href = url;
+  v.addEventListener('click', function(e){ if (e.target.tagName !== 'A') v.remove(); });
+  document.body.appendChild(v);
 }
 function renderBountyClaims(y){
   if (!y) return;
@@ -5157,7 +5185,8 @@ function renderBountyClaims(y){
           + (shown.length ? shown.map(function(c){
               var SL = { claimed:['Needs your OK', 'var(--larch)'], approved:['OK’d · reward not given yet', 'var(--soft)'], redeemed:['✓ Reward given', 'var(--good)'], rejected:['Not valid', 'var(--busy)'] }[c.status] || ['', 'var(--soft)'];
               return '<div class="plan-card"><div class="t" style="font-family:ui-monospace,monospace;letter-spacing:3px;font-size:18px">' + esc(c.code) + ' <span style="font:600 12px var(--sans);letter-spacing:0;color:' + SL[1] + '">' + SL[0] + '</span></div>'
-                + (c.photo_path ? '<img class="bc-ph" data-ph="' + esc(c.photo_path) + '" alt="Photo sent with this claim" style="display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:6px 0;background:var(--line)"/>' : '')
+                + (c.photo_path ? '<img class="bc-ph" data-ph="' + esc(c.photo_path) + '" data-share="' + (c.photo_share ? esc(String(c.photo_share_at || '1')) : '') + '" alt="Photo sent with this claim — tap to see it full size" style="display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:6px 0 2px;background:var(--line);cursor:zoom-in"/>'
+                  + '<div class="m" style="margin-bottom:4px;' + (c.photo_share ? 'color:var(--good);font-weight:700' : '') + '">' + claimShareText(c.photo_share, c.photo_share_at) + '</div>' : '')
                 + (c.note ? '<div class="m">“' + esc(c.note) + '”</div>' : '') + '<div class="m">' + esc(new Date(c.created_at).toLocaleString()) + '</div>'
                 + '<div class="acts">' + (c.status === 'claimed' ? '<button class="btn small" data-cl="' + c.id + '" data-st="approved">✓ Looks good</button>' : '')
                 + (c.status === 'claimed' || c.status === 'approved' ? '<button class="btn small' + (c.status === 'claimed' ? ' ghost' : '') + '" data-cl="' + c.id + '" data-st="redeemed">🎁 Reward given</button>' : '')
@@ -5168,6 +5197,7 @@ function renderBountyClaims(y){
           + '<button class="btn ghost" id="bc-back" style="width:100%;margin-top:10px">Back</button>';
         document.getElementById('bc-back').addEventListener('click', openBizHome);
         card.querySelectorAll('.bc-ph').forEach(function(im){
+          im.addEventListener('click', function(){ if (im.src) openPhotoViewer(im.src, claimShareText(!!im.dataset.share, im.dataset.share !== '1' ? im.dataset.share : null)); });
           var pth = im.dataset.ph; if (phUrls[pth]) { im.src = phUrls[pth]; return; }
           sb.storage.from('photos').createSignedUrl(pth, 3600).then(function(s){ if (s.data && s.data.signedUrl) { phUrls[pth] = s.data.signedUrl; im.src = s.data.signedUrl; } else im.alt = 'Photo not available'; });
         });

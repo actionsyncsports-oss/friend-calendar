@@ -225,7 +225,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04o · outdoors</div>
+<div class="stamp">V04p · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2570,6 +2570,7 @@ function openBounty(id, msg){
       : y.proof === 'qr' ? '<div class="fsec">How to claim</div><div class="note" style="margin-top:0">📷 Find the QR code from <b>' + esc(y.business_name) + '</b> at ' + esc(y.place_name || 'the spot') + ' and scan it with your phone camera. That claims it and gives you your code.</div>'
       : '<div class="fsec">Done it?</div>'
         + (y.proof === 'photo' ? '<label class="btn" style="display:block;text-align:center;cursor:pointer">📷 <span id="by-ph-l">Add a photo</span><input type="file" id="by-photo" accept="image/*" capture="environment" style="display:none"/></label><img id="by-ph-prev" alt="" style="display:none;width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:6px"/>' : '')
+        + (y.proof === 'photo' ? '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.4;margin-top:8px;cursor:pointer"><input type="checkbox" id="by-share" style="margin-top:2px;width:18px;height:18px;flex:none"/><span>Let <b>' + esc(y.business_name) + '</b> use my photo to promote their business, like on social media or their website. <span style="color:var(--soft)">Optional — you can take it back any time in My rewards.</span></span></label>' : '')
         + (y.proof === 'note' || y.proof === 'photo' ? '<textarea id="by-note" rows="2" maxlength="400" placeholder="' + (y.proof === 'photo' ? 'Add a note (optional)' : 'Say what you did, e.g. Picked up a full bag by the bridge') + '" style="width:100%;box-sizing:border-box;margin-top:6px"></textarea>' : '')
         + '<div id="by-err" style="color:#fca5a5;font-size:13px;margin-top:6px">' + esc(msg || '') + '</div><button class="btn pri" id="by-claim" style="width:100%;margin-top:6px">✅ I did it — get my code</button>'
         + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code' + (y.proof === 'photo' ? ', your photo' : '') + ' and what you wrote, not your name.</div>')
@@ -2587,6 +2588,8 @@ function openBounty(id, msg){
     }).then(function(r){
       if (r.error) { openBounty(id, r.error.message); return; }
       y.my_code = r.data.code; y.my_status = r.data.status; y.my_info = r.data.reward_info || null; if (!r.data.again) y.claims += 1;
+      var share = sh.querySelector('#by-share');
+      if (share && share.checked) sbc().rpc('fc_claim_photo_share', { p_bounty:id, p_ok:true }).then(function(){}, function(){});
       drawBizMarkers(); openBounty(id);
     }, function(e){ openBounty(id, 'Couldn’t send the photo: ' + ((e && e.message) || 'try again')); });
   });
