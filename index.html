@@ -4083,19 +4083,22 @@ function syncMyPrivate(){
 // setting up" card stays on the calendar until the essentials are done (or you hide it).
 function setupSteps(){
   var me = personById(viewerId), n = me ? me.blocks.filter(function(b){ return blockLevel(b) !== 0; }).length : 0;
-  var liked = me ? Object.keys(taste(viewerId)).length : 0;
+  var liked = me ? Object.keys(taste(viewerId)).length : 0, biz = isBizAccount();
+  // A business doesn't share free time: its steps are photo, town, a friend, and what it offers (all counted).
   return [
     { key:'photo', title:'Add a photo',              desc:'So friends recognise you',                       done:!!(me && me.photo), need:true,
       go:function(){ profileCat = 'food'; profileTop = 'likes'; renderProfile(); openSheet(); } },
-    { key:'town',  title:'Set your town',            desc:'Where you are, so free time lines up with friends nearby', done:!!(me && String(me.area || '').trim()), need:true,
+    { key:'town',  title:'Set your town',            desc:biz ? 'Where you are, so people nearby find you' : 'Where you are, so free time lines up with friends nearby', done:!!(me && String(me.area || '').trim()), need:true,
       go:function(){ profileCat = AREA_TAB; profileTop = 'settings'; renderProfile(); openSheet(); } },
     { key:'friend',title:'Add a friend',             desc:'Share a link or QR code, or search for them',    done:PEOPLE.length > 1, need:true,
       go:function(){ openAddFriend(); } },
-    { key:'free',  title:'Share when you’re free',   desc:'Tap the days you’re free and who can see it',    done:n > 0, need:true,
+    biz ? null : { key:'free',  title:'Share when you’re free',   desc:'Tap the days you’re free and who can see it',    done:n > 0, need:true,
       go:function(){ closeSheet(); startAvail(); } },
-    { key:'likes', title:'Pick a few things you like', desc:'Optional — it powers the “what should we do?” ideas', done:liked >= LIKES_GOAL, need:false,
+    biz ? { key:'likes', title:'What you offer', desc:'Tick what you offer so people who like it find you', done:liked >= LIKES_GOAL, need:true,
       go:function(){ profileCat = 'food'; profileTop = 'likes'; renderProfile(); openSheet(); } }
-  ];
+    : { key:'likes', title:'Pick a few things you like', desc:'It powers the “what should we do?” ideas', done:liked >= LIKES_GOAL, need:false,
+      go:function(){ profileCat = 'food'; profileTop = 'likes'; renderProfile(); openSheet(); } }
+  ].filter(Boolean);
 }
 // Likes and dislikes: a reminder that keeps coming back (a week after "Later") until a few things are rated.
 var LIKES_GOAL = 5;
@@ -4136,10 +4139,13 @@ function openSetup(){
   var first = String((me && me.name) || '').trim().split(/\s+/)[0];
   var need = steps.filter(function(x){ return x.need; }), done = need.filter(function(x){ return x.done; }).length;
   card.innerHTML = '<h4>' + (first ? 'Welcome, ' + esc(first) : 'Welcome') + '!</h4>'
-    + '<div style="font-size:13px;color:var(--soft);margin-bottom:12px">Friend Calendar shows when your friends are free. A few quick things make it useful.'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:12px">' + (isBizAccount() ? 'A few quick things to set up your business page.' : 'Friend Calendar shows when your friends are free. A few quick things make it useful.')
     + (done === need.length ? ' <b style="color:var(--good)">You’re all set.</b>' : '') + '</div>'
     + steps.map(function(x, i){
-        return '<button class="setuprow' + (x.done ? ' done' : '') + '" data-step="' + i + '"><span class="n">' + (x.done ? '✓' : (i + 1)) + '</span>'
+        // Counted steps are numbered 1..N (matching "X of N done"); an optional one is marked as such instead.
+        var num = steps.slice(0, i + 1).filter(function(y){ return y.need; }).length;
+        return (x.need ? '' : '<div style="font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);margin:12px 2px 6px">Optional</div>')
+          + '<button class="setuprow' + (x.done ? ' done' : '') + '" data-step="' + i + '"><span class="n">' + (x.done ? '✓' : x.need ? num : '+') + '</span>'
           + '<span><b>' + x.title + '</b><span class="d">' + x.desc + '</span></span></button>';
       }).join('')
     + '<button class="btn ghost" id="setup-later" style="width:100%;margin-top:4px">' + (done === need.length ? 'Done' : 'I’ll do this later') + '</button>'
