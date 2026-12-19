@@ -744,7 +744,7 @@ var TODAY = dstrFromDate(new Date());
 function tzOf(personId){
   var p = personById(personId);
   // No saved zone (they haven't opened the app since zones started saving)? Their town tells us.
-  return (p && p.timezone) || (p && personId !== viewerId && p.area && areaTzOrGuess(p.area)) || myTimezoneGuess();
+  return (p && p.timezone) || (p && p.area && areaTzOrGuess(p.area)) || myTimezoneGuess();
 }
 // tzOf()'s fallback is YOUR OWN device zone, which is a reasonable
 // default for yourself but actively misleading for someone else --
@@ -3734,7 +3734,8 @@ function renderOpenHours(){
   });
 }
 
-// The banner over the calendar: on a trip now, a trip coming up this week, or the phone is on another zone with no trip.
+// The banner over the calendar: on a trip now, or a trip coming up this week. Where you are comes only from your hometown
+// and your trips -- the phone's own time zone is never used to ask "are you away?" (that asked every day; removed 2026-12-18).
 function deviceTzNow(){ try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } }
 function zoneCity(z){ return String(z || '').split('/').pop().replace(/_/g, ' '); }
 function renderTripCard(){
@@ -3750,23 +3751,11 @@ function renderTripCard(){
   } else {
     next = tripsOf(viewerId).filter(function(t){ return t.start > TODAY && t.start <= addDaysStr(TODAY, 7); })
       .sort(function(a, b){ return a.start < b.start ? -1 : 1; })[0];
-    var dev = deviceTzNow(), home = tzOf(viewerId), u = Date.now(), dismissKey = 'fc_tzask_' + dev + '_' + TODAY;
-    var off = dev && home && dev !== home ? (tzOffsetMinutesAt(dev, u) - tzOffsetMinutesAt(home, u)) / 60 : 0;
-    var dismissed = false; try { dismissed = !!localStorage.getItem(dismissKey); } catch (e) {}
-    if (off && !dismissed) {
-      html = '<div class="tc"><div style="flex:1;min-width:0"><b>Your phone is on ' + esc(zoneCity(dev)) + ' time</b><span class="d">' + aheadText(off) + (off > 0 ? ' of home' : ' home') + '. Away? Add a trip so friends see you there, and times show local time.</span></div>'
-        + '<button class="btn small" id="trip-add-now">Add trip</button><button class="btn small ghost" id="trip-moved">I moved</button><button class="x" id="trip-tz-hide" aria-label="Not now">✕</button></div>';
-    } else if (next) {
+    if (next) {
       html = '<div class="tc"><div style="flex:1;min-width:0"><b>✈ Trip to ' + esc(next.area) + '</b><span class="d">' + esc(longDate(next.start)) + ' to ' + esc(longDate(next.end))
         + ' · free time you add for those days is in ' + esc(townTitle(next.area)) + '</span></div><button class="btn small ghost" id="trip-manage">Trips</button></div>';
     }
     el.innerHTML = html;
-    var add = document.getElementById('trip-add-now');
-    if (add) add.addEventListener('click', function(){ renderTrips({ start:TODAY, end:addDaysStr(TODAY, 3) }); });
-    var mv = document.getElementById('trip-moved');
-    if (mv) mv.addEventListener('click', function(){ profileCat = AREA_TAB; profileTop = 'settings'; renderProfile(); openSheet(); });
-    var hide = document.getElementById('trip-tz-hide');
-    if (hide) hide.addEventListener('click', function(){ try { localStorage.setItem(dismissKey, '1'); } catch (e) {} renderTripCard(); });
   }
   if (now) el.innerHTML = html;
   var man = document.getElementById('trip-manage');
@@ -9961,7 +9950,7 @@ function boot(){
     // than making that a setup step -- "My profile" still has it, for
     // anyone whose device zone isn't where they actually live.
     var me = personById(viewerId);
-    if (me && !me.timezone) { me.timezone = myTimezoneGuess(); syncMyProfile(); }
+    if (me && !me.timezone) { me.timezone = (me.area && areaTzOrGuess(me.area)) || myTimezoneGuess(); syncMyProfile(); }
     _dataReady = true;
     e2eInit();
     renderAll();
