@@ -3656,7 +3656,8 @@ function openAddMenu(){
     ['play',  'Playdate',      'Find days you and a friend with kids are both free',          function(){ renderPlaydates(); }],
     ['trip',  'Trip',          'Away somewhere? Friends there can see you’re around',         function(){ renderTrips(); }],
     ['exp',   'Expedition',    'Plan a multi-day trip: people, gear, cost, and when you’re due back', function(){ openExpeditionPlanning(); }],
-    ['remind','Reminder',      'Call someone after work, when you’re free, or at a time',    function(){ renderReminderForm({}); }]
+    ['remind','Reminder',      'Call someone after work, when you’re free, or at a time',    function(){ renderReminderForm({}); }],
+    ['remind','Remind a friend', '“Call me”, “Still free this weekend?”, the $20 — pops up on their phone', function(){ renderFriendReminderForm({}); }]
   ];
   var card = document.getElementById('sheet-card');
   card.innerHTML = '<h4>' + (isBizAccount() ? 'For your business' : 'Add to your calendar') + '</h4>' + rows.map(function(r, i){
@@ -6856,7 +6857,7 @@ function whenLabel(date, hour){
   return day + ', ' + clockLabel(hour);
 }
 function daysBetween(a, b){ return Math.round((parseDate(b) - parseDate(a)) / 864e5); }
-var REM_KINDS = { time:'At a time', after_work:'When I finish work', next_free:'My next free time', both_free:'When we’re both free' };
+var REM_KINDS = { friend:'From a friend', time:'At a time', after_work:'When I finish work', next_free:'My next free time', both_free:'When we’re both free' };
 function dueAfterWork(){
   var n = nowLocal(), work = busyBlocks('work_');
   for (var i = 0; i < 14; i++) {
@@ -6965,7 +6966,7 @@ function remAlertsHtml(){
   var html = '', due = remindersDue(), cus = catchupsDue(), fus = followUps();
   due.forEach(function(r){
     var w = remLocal(r.due_at), f = r.friend_id && personById(r.friend_id);
-    html += '<div class="nudge rem" data-rid="' + esc(r.id) + '"><b>⏰ ' + esc(r.text) + '</b><div style="font-size:12px;color:var(--soft)">' + esc(whenLabel(w.date, w.hour)) + (f ? ' · ' + esc(f.name) : '') + '</div>'
+    html += '<div class="nudge rem" data-rid="' + esc(r.id) + '"><b>' + (r.from_id ? '📨 ' : '⏰ ') + esc(r.text) + '</b><div style="font-size:12px;color:var(--soft)">' + (r.from_id ? 'From ' + esc(f ? f.name : 'a friend') + ' · ' + esc(whenLabel(w.date, w.hour)) : esc(whenLabel(w.date, w.hour)) + (f ? ' · ' + esc(f.name) : '')) + '</div>'
       + '<div class="acts"><button class="btn small" data-rdone="' + esc(r.id) + '">Done</button> <button class="btn small ghost" data-rsnz="1h|' + esc(r.id) + '">In 1 hour</button> <button class="btn small ghost" data-rsnz="tmr|' + esc(r.id) + '">Tomorrow</button>'
       + (f ? ' <button class="btn small ghost" data-rmsg="' + esc(f.id) + '">Message ' + esc(f.name) + '</button>' : '') + '</div></div>';
   });
@@ -7018,7 +7019,7 @@ function renderReminderForm(o){
   o = o || {};
   var card = document.getElementById('sheet-card'), n = nowLocal(), kind = 'time';
   var nextHour = Math.min(23, Math.floor(n.hour) + 1), friends = othersOrdered().filter(Boolean);
-  card.innerHTML = '<div id="rm-wrap"><h4>Reminder</h4>'
+  card.innerHTML = '<div id="rm-wrap"><h4>Reminder</h4>' + remWhoTabs('me')
     + '<div class="field"><label>What</label><input type="text" id="rm-text" maxlength="200" placeholder="e.g. Call Jess" value="' + esc(o.text || '') + '"/></div>'
     + '<div class="field"><label>About (optional)</label><select id="rm-friend"><option value="">Nobody in particular</option>' + friends.map(function(p){ return '<option value="' + esc(p.id) + '"' + (p.id === o.friendId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>'
     + '<div class="field"><label>When</label><div class="chips-row" id="rm-kinds"></div></div>'
@@ -7031,6 +7032,7 @@ function renderReminderForm(o){
     + '<button class="btn" id="rm-save" style="width:100%">Save reminder</button><button class="btn ghost" id="rm-back" style="width:100%;margin-top:6px">' + (o.back ? 'Back' : 'Cancel') + '</button></div>';
   openSheet();
   var fsel = document.getElementById('rm-friend');
+  document.getElementById('rw-friend').addEventListener('click', function(){ renderFriendReminderForm({ friendId:fsel.value || o.friendId, back:o.back }); });
   function due(){
     if (kind === 'after_work') return dueAfterWork();
     if (kind === 'next_free') return dueNextFree();
@@ -7093,11 +7095,15 @@ function renderReminderForm(o){
 function renderRemindersList(){
   var card = document.getElementById('sheet-card'), up = remindersUpcoming(), due = remindersDue();
   var row = function(r){ var w = remLocal(r.due_at), f = r.friend_id && personById(r.friend_id);
+    if (r.from_id) return '<div class="nrow" style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>📨 ' + esc(r.text) + '</b><div style="font-size:12px;color:var(--soft)">From ' + esc(f ? f.name : 'a friend') + ' · ' + esc(whenLabel(w.date, w.hour)) + '</div></div>'
+      + '<button class="btn small ghost" data-rmute="' + esc(r.from_id) + '" title="Stop reminders from them">Mute</button><button class="btn small danger" data-rdel="' + esc(r.id) + '">Delete</button></div>';
     return '<div class="nrow" style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + esc(r.text) + '</b><div style="font-size:12px;color:var(--soft)">' + esc(whenLabel(w.date, w.hour)) + ' · ' + esc(REM_KINDS[r.kind] || '') + (f ? ' · ' + esc(f.name) : '') + '</div></div><button class="btn small danger" data-rdel="' + esc(r.id) + '">Delete</button></div>'; };
   card.innerHTML = '<h4>Reminders</h4>'
     + '<button class="btn" id="rl-new" style="width:100%;margin-bottom:8px">New reminder</button>'
     + (due.length ? '<div class="sec">Due now</div>' + due.map(row).join('') : '')
     + '<div class="sec">Coming up</div>' + (up.length ? up.map(row).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing coming up.</div>')
+    + '<div class="sec">Sent to friends</div><div id="rl-sent" style="font-size:13px;color:var(--soft)">Loading…</div>'
+    + '<div id="rl-muted"></div>'
     + '<div class="sec">Keep in touch</div>' + (CATCHUP.filter(function(c){ return personById(c.friend_id); }).map(function(c){
         var f = personById(c.friend_id), last = lastTogether(c.friend_id);
         return '<div class="nrow" style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:0"><b>' + esc(f.name) + '</b><div style="font-size:12px;color:var(--soft)">' + esc((KEEP_OPTS.filter(function(x){ return x[0] === c.every_days; })[0] || [0, 'Every ' + c.every_days + ' days'])[1]) + (last ? ' · last together ' + esc(longDate(last)) : '') + '</div></div><button class="btn small ghost" data-rkeep="' + esc(f.id) + '">Change</button></div>';
@@ -7111,6 +7117,113 @@ function renderRemindersList(){
     remDelete(b.dataset.rdel); renderRemindersList();
   }); });
   card.querySelectorAll('[data-rkeep]').forEach(function(b){ b.addEventListener('click', function(){ renderReminderForm({ friendId:b.dataset.rkeep, back:renderRemindersList }); }); });
+  card.querySelectorAll('[data-rmute]').forEach(function(b){ b.addEventListener('click', function(){
+    var f = personById(b.dataset.rmute), nm = f ? f.name : 'them';
+    if (!window.confirm('Stop reminders from ' + nm + '? They’ll see that you’ve turned them off if they try to send one. You can turn them back on here.')) return;
+    var sb = remClient(); if (!sb) return;
+    sb.from('friend_calendar_reminder_mutes').insert({ user_id:viewerId, from_id:b.dataset.rmute }).then(function(r){
+      if (r.error && r.error.code !== '23505') { showToast(/reminder_mutes/.test(r.error.message || '') ? 'This needs a quick database update first (section 99).' : 'Couldn’t save: ' + r.error.message); return; }
+      showToast('No more reminders from ' + nm); renderRemindersList();
+    });
+  }); });
+  var sb = remClient(); if (!sb) { document.getElementById('rl-sent').textContent = 'Nothing sent yet.'; return; }
+  sb.rpc('fc_sent_reminders').then(function(r){
+    var el = document.getElementById('rl-sent'); if (!el) return;
+    if (r.error) { el.textContent = 'Nothing sent yet.'; return; }
+    var rows = r.data || [];
+    el.innerHTML = rows.length ? rows.map(function(x){
+      var f = personById(x.to_id), w = remLocal(x.due_at), pending = x.due_at > new Date().toISOString();
+      return '<div class="nrow" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><div style="flex:1;min-width:0"><b>' + esc(x.text) + '</b><div style="font-size:12px;color:var(--soft)">To ' + esc(f ? f.name : 'a friend') + ' · '
+        + (x.done_at ? '✓ Done' : pending ? 'Arrives ' + esc(whenLabel(w.date, w.hour)) : 'Waiting since ' + esc(whenLabel(w.date, w.hour))) + '</div></div>'
+        + (x.done_at ? '' : '<button class="btn small ghost" data-runsend="' + esc(x.id) + '">Take back</button>') + '</div>';
+    }).join('') : 'Nothing sent yet. Use “Remind a friend” to send “Call me”, “Still free this weekend?” and so on.';
+    el.querySelectorAll('[data-runsend]').forEach(function(b){ b.addEventListener('click', function(){
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; }
+      sb.rpc('fc_unsend_reminder', { p_id:b.dataset.runsend }).then(function(){ showToast('Taken back'); renderRemindersList(); });
+    }); });
+  }, function(){});
+  sb.from('friend_calendar_reminder_mutes').select('from_id').eq('user_id', viewerId).then(function(r){
+    var el = document.getElementById('rl-muted'); if (!el || r.error || !(r.data || []).length) return;
+    el.innerHTML = '<div class="sec">Reminders turned off from</div>' + r.data.map(function(m){
+      var f = personById(m.from_id);
+      return '<div class="nrow" style="display:flex;gap:8px;align-items:center"><div style="flex:1">' + esc(f ? f.name : 'Someone') + '</div><button class="btn small ghost" data-runmute="' + esc(m.from_id) + '">Turn back on</button></div>';
+    }).join('');
+    el.querySelectorAll('[data-runmute]').forEach(function(b){ b.addEventListener('click', function(){
+      sb.from('friend_calendar_reminder_mutes').delete().eq('user_id', viewerId).eq('from_id', b.dataset.runmute).then(function(){ renderRemindersList(); });
+    }); });
+  }, function(){});
+}
+
+// "Remind me" / "Remind a friend" switch at the top of both forms.
+function remWhoTabs(on){
+  return '<div class="chips-row" style="margin:-2px 0 10px"><button class="chip' + (on === 'me' ? ' on' : '') + '" id="rw-me">Remind me</button><button class="chip' + (on === 'friend' ? ' on' : '') + '" id="rw-friend">Remind a friend</button></div>';
+}
+// Send a reminder to a friend: lands in their Alerts and pops up on their phone (SQL section 99).
+var FRIEND_REM_PRESETS = [
+  ['📞 Call me', 'Give me a call when you get a sec 📞'],
+  ['📞 You said you’d call', 'Still up for that call? 🙂'],
+  ['📅 Free this weekend?', 'You mentioned you might be free this weekend — still up for something?'],
+  ['💸 The money', 'Friendly nudge about the money for ___ — no rush 🙂'],
+  ['📦 My stuff', 'Don’t forget my ___ next time we see each other 🙂'],
+  ['💬 Text me back', 'Text me back when you get a chance 💬'],
+  ['📅 Pick a day', 'Let’s pick a day to hang out — check when I’m free on Friend Calendar 🙂']
+];
+function renderFriendReminderForm(o){
+  o = o || {};
+  var card = document.getElementById('sheet-card'), n = nowLocal(), when = 'now';
+  var friends = othersOrdered().filter(function(p){ return p && !p.business; });
+  card.innerHTML = '<div id="fr-wrap"><h4>Reminder</h4>' + remWhoTabs('friend')
+    + '<div class="field"><label>To</label><select id="fr-to"><option value="">Pick a friend</option>' + friends.map(function(p){ return '<option value="' + esc(p.id) + '"' + (p.id === o.friendId ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('') + '</select></div>'
+    + '<div class="field"><label>Pick one or write your own</label><div class="chips-row" id="fr-pre">' + FRIEND_REM_PRESETS.map(function(x, i){ return '<button class="chip" data-fp="' + i + '">' + esc(x[0]) + '</button>'; }).join('') + '</div></div>'
+    + '<div class="field"><textarea id="fr-text" maxlength="200" rows="2" placeholder="e.g. Call me when you get a sec">' + esc(o.text || '') + '</textarea></div>'
+    + '<div class="field"><label>When should it pop up for them?</label><div class="chips-row" id="fr-when">'
+    + [['now', 'Now'], ['1h', 'In 1 hour'], ['ton', 'Tonight 8pm'], ['tmr', 'Tomorrow 9am'], ['pick', 'Pick a time']].map(function(x){ return '<button class="chip' + (x[0] === when ? ' on' : '') + '" data-fw="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div></div>'
+    + '<div id="fr-pick" style="display:none"><div class="row2"><div class="field"><label>Day</label><input type="date" id="fr-date" value="' + esc(n.date) + '"/></div><div class="field"><label>Time (your time)</label><input type="time" id="fr-clock" value="' + p2(Math.min(23, Math.floor(n.hour) + 1)) + ':00"/></div></div></div>'
+    + '<div style="font-size:12px;color:var(--soft);margin:4px 0 8px">It pops up on their phone and waits in their Alerts until they tick it done — you’ll get a notification when they do. Friends only; they can turn off reminders from you.</div>'
+    + '<div class="form-error" id="fr-err"></div>'
+    + '<button class="btn" id="fr-send" style="width:100%">Send reminder</button><button class="btn ghost" id="fr-back" style="width:100%;margin-top:6px">' + (o.back ? 'Back' : 'Cancel') + '</button></div>';
+  openSheet();
+  var ta = document.getElementById('fr-text');
+  document.getElementById('rw-me').addEventListener('click', function(){ renderReminderForm({ friendId:document.getElementById('fr-to').value || o.friendId, back:o.back }); });
+  document.getElementById('fr-pre').addEventListener('click', function(e){
+    var b = e.target.closest('[data-fp]'); if (!b) return;
+    ta.value = FRIEND_REM_PRESETS[Number(b.dataset.fp)][1]; ta.focus();
+    var i = ta.value.indexOf('___'); if (i !== -1) ta.setSelectionRange(i, i + 3);
+  });
+  document.getElementById('fr-when').addEventListener('click', function(e){
+    var b = e.target.closest('[data-fw]'); if (!b) return; when = b.dataset.fw;
+    this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); });
+    document.getElementById('fr-pick').style.display = when === 'pick' ? '' : 'none';
+  });
+  function dueIso(){
+    var nn = nowLocal(), dd = nn.date;
+    if (when === 'now') return null;
+    if (when === '1h') return new Date(Date.now() + 3600000).toISOString();
+    if (when === 'ton') { if (nn.hour >= 20) dd = addDaysStr(dd, 1); return remIso(dd, 20); }
+    if (when === 'tmr') return remIso(addDaysStr(dd, 1), 9);
+    var d = document.getElementById('fr-date').value, c = (document.getElementById('fr-clock').value || '').split(':');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || c.length < 2) return '';
+    return remIso(d, Number(c[0]) + Number(c[1]) / 60);
+  }
+  document.getElementById('fr-back').addEventListener('click', function(){ if (o.back) o.back(); else closeSheet(); });
+  document.getElementById('fr-send').addEventListener('click', function(){
+    var to = document.getElementById('fr-to').value, text = ta.value.trim(), err = document.getElementById('fr-err'), due = dueIso(), btn = this;
+    if (!to) { err.textContent = 'Who’s it for?'; return; }
+    if (!text) { err.textContent = 'Pick one above or write your own.'; return; }
+    if (/___/.test(text)) { err.textContent = 'Fill in the ___ first.'; ta.focus(); return; }
+    if (due === '') { err.textContent = 'Pick a day and time.'; return; }
+    if (due && due <= new Date().toISOString()) { err.textContent = 'That time has already passed.'; return; }
+    var sb = remClient(); if (!sb) { err.textContent = 'Sign in to send reminders.'; return; }
+    btn.disabled = true; btn.textContent = 'Sending…'; err.textContent = '';
+    sb.rpc('fc_send_reminder', { p_to:to, p_text:text, p_due:due }).then(function(r){
+      btn.disabled = false; btn.textContent = 'Send reminder';
+      if (r.error) { err.textContent = /fc_send_reminder|schema cache/i.test(r.error.message || '') ? 'Reminders to friends need a quick database update first (section 99).' : 'Couldn’t send: ' + r.error.message; return; }
+      if (!r.data || !r.data.ok) { err.textContent = (r.data && r.data.error) || 'Couldn’t send — try again.'; return; }
+      var f = personById(to), nm = f ? f.name : 'them';
+      showToast(due ? 'It’ll pop up for ' + nm + ' ' + (function(w){ return whenLabel(w.date, w.hour).replace(/^Today, /, 'today at ').replace(/^Tomorrow, /, 'tomorrow at '); })(remLocal(due)) : 'Sent to ' + nm);
+      if (o.back) o.back(); else closeSheet();
+    }, function(){ btn.disabled = false; btn.textContent = 'Send reminder'; err.textContent = 'Network error — try again.'; });
+  });
 }
 // While the app is open, a reminder coming due shows up without a refresh.
 setInterval(function(){ if (viewerId && REMINDERS.length) renderBadges(); }, 60000);
