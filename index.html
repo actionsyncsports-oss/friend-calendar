@@ -4176,7 +4176,11 @@ function renderMeButton(){
 // and never connects anyone who hasn't said yes.
 var GROUP_CHOICES = null;   // { groupId: { personId: true|false } } = who I've ticked (true) / unticked (false); null = not set up in the database yet
 var GROUP_PEOPLE = {};      // names/photos of group members who aren't (yet) my friends, so the list can show them
+var GROUP_AUTO = {};       // { groupId: true } = I share with anyone who joins later (SQL section 98)
 function loadGroupConsent(sb, myId){
+  sb.from('friend_calendar_group_auto').select('group_id').eq('user_id', myId).then(function(r){
+    GROUP_AUTO = {}; (r.data || []).forEach(function(x){ GROUP_AUTO[x.group_id] = true; });
+  }, function(){});
   return sb.from('friend_calendar_group_choice').select('group_id,target_id,share').eq('user_id', myId).then(function(r){
     if (r.error) { GROUP_CHOICES = null; return; }
     GROUP_CHOICES = {};
@@ -5454,6 +5458,8 @@ function openGroupShare(g){
   card.innerHTML = '<h4>Share with “' + esc(g.name) + '”</h4><div style="font-size:13px;color:var(--soft);margin-bottom:10px">Loading…</div>';
   ensureGroupPeople(others).then(function(){
     var editable = others.filter(function(id){ return ch[id] !== true; }), already = others.filter(function(id){ return ch[id] === true; });
+    // First time choosing for this group (e.g. just scanned the code): sharing with later joiners starts ticked.
+    var autoOn = GROUP_AUTO[g.id] ? true : !(GROUP_CHOICES && GROUP_CHOICES[g.id]);
     function row(id, on, locked){
       var m = memberInfo(id);
       return '<label class="prow"' + (locked ? ' style="opacity:.65;cursor:default"' : '') + '>' + (locked ? '<span style="width:20px;text-align:center;color:var(--accent);font-weight:700">✓</span>' : '<input type="checkbox" class="gs-p" value="' + id + '"' + (on ? ' checked' : '') + '/>')
@@ -5463,9 +5469,19 @@ function openGroupShare(g){
       + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">Here’s everyone in the group. <b>Untick anyone you don’t want to see your free time.</b> You only show up on each other’s calendars when you’ve both ticked each other.</div>'
       + (editable.length ? editable.map(function(id){ return row(id, ch[id] !== false, false); }).join('') : '<div style="font-size:13px;color:var(--soft);padding:4px 0 8px">Nobody new to choose.</div>')
       + (already.length ? '<div class="sec">Already sharing</div>' + already.map(function(id){ return row(id, true, true); }).join('') : '')
+      + '<label class="prow" style="margin-top:8px;border-top:1px solid var(--rule);padding-top:10px"><input type="checkbox" id="gs-auto"' + (autoOn ? ' checked' : '') + '/><span><div class="pn">Also share with anyone who joins later</div><div class="pa">New people who scan the code are ticked for you automatically. Untick to choose each time.</div></span></label>'
       + '<div class="form-error" id="gs-err"></div>'
       + (editable.length ? '<button class="btn" id="gs-save" style="width:100%">Share with ticked people</button>' : '')
       + '<button class="btn ghost" id="gs-skip" style="width:100%;margin-top:6px">' + (editable.length ? 'Not now' : 'Done') + '</button>';
+    function saveAuto(on){
+      var sb0 = AS.auth.client(); if (!sb0) return Promise.resolve();
+      return sb0.rpc('fc_group_auto', { gid:g.id, p_on:on }).then(function(r){
+        if (r.error) { if (/fc_group_auto|schema cache/i.test(r.error.message)) showToast('Sharing with later joiners needs a quick database update first (section 98).'); return; }
+        if (on) GROUP_AUTO[g.id] = true; else delete GROUP_AUTO[g.id];
+      }, function(){});
+    }
+    var au = document.getElementById('gs-auto');
+    au.addEventListener('change', function(){ saveAuto(au.checked).then(function(){ if (!document.getElementById('gs-save')) showToast(au.checked ? 'You’ll share with new people automatically' : 'You’ll choose for each new person'); }); });
     document.getElementById('gs-skip').addEventListener('click', function(){
       if (editable.length) { var un = groupUndecided(g); try { localStorage.setItem('fc_grp_skip_' + g.id, groupSkipKey(g, un)); } catch (e) {} }
       closeSheet(); renderAll();
@@ -5476,6 +5492,7 @@ function openGroupShare(g){
       card.querySelectorAll('.gs-p').forEach(function(c){ (c.checked ? yes : no).push(c.value); });
       var sb = AS.auth.client(); if (!sb) return;
       sv.disabled = true; sv.textContent = 'Saving…';
+      saveAuto(document.getElementById('gs-auto').checked);
       sb.rpc('fc_group_share', { gid:g.id, yes:yes, no:no }).then(function(r){
         if (r.error || !r.data || !r.data.ok) { sv.disabled = false; sv.textContent = 'Share with ticked people'; document.getElementById('gs-err').textContent = (r.data && r.data.error) || 'Couldn’t save — group sharing may not be switched on yet.'; return; }
         GROUP_CHOICES = GROUP_CHOICES || {}; GROUP_CHOICES[g.id] = GROUP_CHOICES[g.id] || {};
@@ -5506,6 +5523,16 @@ function renderGroupInvite(g, justCreated){
       g.inviteToken = r.data.token; g.inviteExpires = r.data.expires_at; draw();
     });
   }
+  // Who's in it so far: everyone who scanned the code or opened the link, plus who you share with.
+  function joinedHtml(){
+    var ids = g.memberIds.filter(function(id){ return id !== viewerId; }), ch = (GROUP_CHOICES && GROUP_CHOICES[g.id]) || {};
+    if (!ids.length) return '<div class="sec">In the group</div><div style="font-size:13px;color:var(--soft);padding:2px 0 6px">Nobody has joined yet. You’ll get a notification when someone does.</div>';
+    return '<div class="sec">In the group (' + ids.length + ')</div>' + ids.map(function(id){
+      var m = memberInfo(id), st = ch[id] === true ? (personById(id) ? 'on each other’s calendars' : 'you ticked them') : ch[id] === false ? 'not sharing' : 'not chosen yet';
+      return '<div class="prow" style="cursor:default">' + avatarHtml({ name:m.name, photo:m.photo, color:m.color }, 30) + '<span><div class="pn">' + esc(m.name) + '</div><div class="pa">' + st + '</div></span></div>';
+    }).join('') + '<button class="btn small ghost" id="grp-choose" style="margin-top:6px">Choose who sees you</button>';
+  }
+  ensureGroupPeople(g.memberIds).then(function(ch){ if (ch && document.getElementById('grp-done')) draw(); });
   function draw(){
     var live = linkIsLive(g), url = live ? groupLink(g) : '';
     var left = live ? Math.max(1, Math.ceil((new Date(g.inviteExpires).getTime() - Date.now()) / 3600000)) : 0;
@@ -5518,8 +5545,10 @@ function renderGroupInvite(g, justCreated){
           + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="grp-copy">Copy link</button>' + (navigator.share ? '<button class="btn" id="grp-share">Share…</button>' : '') + '<button class="btn ghost" id="grp-reset">New link</button></div>'
         : '<div style="font-size:13px;background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px">' + (g.inviteToken ? 'The last link has expired.' : 'There’s no invite link yet.')
           + ' Links last 24 hours so one that gets passed around can’t keep adding people.</div><button class="btn" id="grp-make" style="width:100%">Make a 24-hour link</button>')
+      + joinedHtml()
       + '<button class="btn ghost" id="grp-done" style="width:100%;margin-top:10px">Done</button>';
     document.getElementById('grp-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
+    var gc = document.getElementById('grp-choose'); if (gc) gc.addEventListener('click', function(){ openGroupShare(g); });
     var mk = document.getElementById('grp-make'); if (mk) mk.addEventListener('click', make);
     if (!live) return;
     if (typeof QRCode !== 'undefined') new QRCode(document.getElementById('grp-qr'), { text:url, width:180, height:180 });
@@ -5558,7 +5587,7 @@ function handleJoinFromLink(){
     var card = document.getElementById('sheet-card');
     card.innerHTML = '<h4>Join “' + esc(d.name) + '”?</h4>'
       + '<div style="font-size:14px;margin-bottom:6px">' + esc(d.owner) + ' invited you.</div>'
-      + '<div style="font-size:13px;color:var(--soft);margin-bottom:12px">When you join, you and everyone who has joined' + (d.joined ? ' (' + d.joined + ' so far)' : '') + ' are in it. After you join you’ll see the list and tick who may see your calendar — untick anyone you don’t want.</div>'
+      + '<div style="font-size:13px;color:var(--soft);margin-bottom:12px">When you join, you and everyone who has joined' + (d.joined ? ' (' + d.joined + ' so far)' : '') + ' are in it. After you join you’ll see the list and tick who may see your calendar — untick anyone you don’t want — and choose whether to share with people who join after you.</div>'
       + '<button class="btn" id="join-yes" style="width:100%">Join</button><button class="btn ghost" id="join-no" style="width:100%;margin-top:6px">Not now</button>';
     openSheet();
     document.getElementById('join-no').addEventListener('click', function(){ forget(); closeSheet(); });
