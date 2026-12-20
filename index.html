@@ -3765,26 +3765,38 @@ function renderTripCard(){
 
 // ---- Trips: where you'll be on which dates ----
 function renderTrips(pre){
-  var me = personById(viewerId), card = document.getElementById('sheet-card');
+  var me = personById(viewerId), card = document.getElementById('sheet-card'), ed = pre && pre.edit;
+  var hhmm = function(h){ return h == null ? '' : p2(Math.floor(h)) + ':' + p2(Math.round((h % 1) * 60) % 60); };
   var list = tripsOf(me.id).slice().sort(function(a, b){ return a.start < b.start ? -1 : a.start > b.start ? 1 : 0; });
   card.innerHTML = '<h4>Trips</h4>'
     + '<div style="font-size:13px;color:var(--soft);margin-bottom:8px">Away for a few days? Free time you offer on those dates is in that town, so friends there can see you’re around and friends at home know you’re not.</div>'
     + (list.length ? list.map(function(t){
         var past = t.end < TODAY;
-        return '<div class="blockrow"' + (past ? ' style="opacity:.55"' : '') + '><span><b>' + esc(t.area) + '</b> <span style="color:var(--soft)">' + esc(longDate(t.start)) + ' to ' + esc(longDate(t.end)) + (past ? ' (past)' : '') + '</span></span>'
-          + '<button class="btn small danger" data-trip-del="' + t.id + '">Remove</button></div>';
+        return '<div class="blockrow"' + (past ? ' style="opacity:.55"' : '') + (ed && ed.id === t.id ? ' style="outline:2px solid var(--larch);border-radius:8px"' : '') + '><span><b>' + esc(t.area) + '</b> <span style="color:var(--soft)">' + esc(longDate(t.start)) + (t.leaveHour != null ? ', leaving ' + tripClock(t.leaveHour) : '') + ' to ' + esc(longDate(t.end)) + (t.backHour != null ? ', back ' + tripClock(t.backHour) : '') + (past ? ' (past)' : '') + '</span>'
+          + '<div style="font-size:12px;color:var(--soft)">👁 ' + esc(tripVisLabel(t)) + '</div></span>'
+          + '<button class="btn small ghost" data-trip-edit="' + t.id + '">Edit</button><button class="btn small danger" data-trip-del="' + t.id + '">Remove</button></div>';
       }).join('') : '<div style="font-size:13px;color:var(--soft);padding:2px 0 6px">No trips added yet.</div>')
-    + '<div class="sec">Add a trip</div>'
-    + '<div class="field" style="position:relative"><label>Where to (town or city)</label><input type="text" id="trip-area" maxlength="80" autocomplete="off" placeholder="Start typing a town…"/>'
+    + '<div class="sec">' + (ed ? 'Edit trip' : 'Add a trip') + '</div>'
+    + '<div class="field" style="position:relative"><label>Where to (town or city)</label><input type="text" id="trip-area" maxlength="80" autocomplete="off" placeholder="Start typing a town…" value="' + esc(ed ? ed.area : '') + '"/>'
       + '<div id="trip-area-box" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:8px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,0.12)"></div></div>'
     + '<div style="font-size:11px;color:var(--soft);margin:-4px 0 8px">Pick a real place from the list as you type. That also sets the right time zone for your free time there, and lets friends in that town find you.</div>'
-    + '<div class="row2"><div class="field"><label>From</label><input type="date" id="trip-start" value="' + esc((pre && pre.start) || TODAY) + '"/></div>'
-    + '<div class="field"><label>To</label><input type="date" id="trip-end" value="' + esc((pre && pre.end) || addDaysStr(TODAY, 3)) + '"/></div></div>'
-    + '<div class="form-error" id="trip-error"></div><button class="btn" id="trip-add" style="width:100%">Add trip</button>'
+    + '<div class="row2"><div class="field"><label>From</label><input type="date" id="trip-start" value="' + esc(ed ? ed.start : (pre && pre.start) || TODAY) + '"/></div>'
+    + '<div class="field"><label>Leaving at (optional)</label><input type="time" id="trip-leave" value="' + (ed ? hhmm(ed.leaveHour) : '') + '"/></div></div>'
+    + '<div class="row2"><div class="field"><label>To</label><input type="date" id="trip-end" value="' + esc(ed ? ed.end : (pre && pre.end) || addDaysStr(TODAY, 3)) + '"/></div>'
+    + '<div class="field"><label>Back at (optional)</label><input type="time" id="trip-back" value="' + (ed ? hhmm(ed.backHour) : '') + '"/></div></div>'
+    + '<div class="field"><label>Who can see you’re there</label>' + visPickerHtml('trip-vis', ed ? (ed.visibleTo == null ? 'all' : ed.visibleTo) : 'all', { after:[['none', 'Just me — keep where I am private']] })
+    + '<div style="font-size:11px;color:var(--soft);margin-top:4px">“All my friends” means anyone who can see your free time. Others still see your free time, just not the town.</div></div>'
+    + '<div class="form-error" id="trip-error"></div><button class="btn" id="trip-add" style="width:100%">' + (ed ? 'Save changes' : 'Add trip') + '</button>'
+    + (ed ? '<button class="btn ghost" id="trip-cancel" style="width:100%;margin-top:6px">Cancel edit</button>' : '')
     + '<button class="btn ghost" id="trip-done" style="width:100%;margin-top:6px">Done</button>';
   openSheet();
   document.getElementById('trip-done').addEventListener('click', function(){ closeSheet(); renderAll(); });
-  if (pre) setTimeout(function(){ var f = document.getElementById('trip-area'); if (f) f.focus(); }, 50);
+  if (pre && !ed) setTimeout(function(){ var f = document.getElementById('trip-area'); if (f) f.focus(); }, 50);
+  if (ed) setTimeout(function(){ var f = document.getElementById('trip-area'); if (f) f.scrollIntoView({ block:'center' }); }, 50);
+  var tc = document.getElementById('trip-cancel'); if (tc) tc.addEventListener('click', function(){ renderTrips(); });
+  card.querySelectorAll('[data-trip-edit]').forEach(function(b){ b.addEventListener('click', function(){
+    var t = tripsOf(me.id).filter(function(x){ return x.id === b.dataset.tripEdit; })[0]; if (t) renderTrips({ edit:t });
+  }); });
   bindTypeAhead('trip-area', 'trip-area-box', areaOptions, function(label){ document.getElementById('trip-area').value = label; });
   card.querySelectorAll('[data-trip-del]').forEach(function(b){
     b.addEventListener('click', function(){ me.trips = tripsOf(me.id).filter(function(t){ return t.id !== b.dataset.tripDel; }); saveTrips(); renderAll(); renderTrips(); });
@@ -3795,10 +3807,17 @@ function renderTrips(pre){
     if (!ar) { err.textContent = 'Which town? Start typing and pick one from the list.'; return; }
     if (!okd(st) || !okd(en)) { err.textContent = 'Pick the dates the trip starts and ends.'; return; }
     if (en < st) { err.textContent = 'The trip can’t end before it starts.'; return; }
+    var hr = function(id){ var v = (document.getElementById(id).value || '').split(':'); return v.length < 2 ? null : Number(v[0]) + Number(v[1]) / 60; };
+    var lv = hr('trip-leave'), bk = hr('trip-back'), vis = readVis('trip-vis');
+    if (st === en && lv != null && bk != null && bk <= lv) { err.textContent = 'You can’t be back before you leave.'; return; }
+    if (Array.isArray(vis) && !vis.length) { err.textContent = 'Tick at least one group or person, or pick “Just me”.'; return; }
     function save(){
-      tripsOf(me.id).push({ id:newId('trip'), area:ar, start:st, end:en, tz:knownTz(ar) });
-      saveTrips(); renderAll(); renderTrips(); showToast('Trip added');
+      var t = ed ? tripsOf(me.id).filter(function(x){ return x.id === ed.id; })[0] : null;
+      if (!t) { t = { id:newId('trip') }; tripsOf(me.id).push(t); }
+      t.area = ar; t.start = st; t.end = en; t.tz = knownTz(ar) || (ed && ar === ed.area ? ed.tz : ''); t.leaveHour = lv; t.backHour = bk; t.visibleTo = vis;
+      saveTrips(); renderAll(); renderTrips(); showToast(ed ? 'Trip updated' : 'Trip added');
     }
+    if (ed && ar === ed.area) return save();
     // A town that wasn't picked from the list won't match what friends have for their own area, and has no
     // time zone. If the place search can find it, ask them to pick it; if the search finds nothing (or can't
     // be reached), accept what they typed rather than block them.
@@ -3933,8 +3952,23 @@ function publishRows(){
   frees.forEach(function(f){
     var vt = f.b.visibleTo == null ? 'all' : f.b.visibleTo;
     if (Array.isArray(vt) && !vt.length) return;   // shared with nobody
+    // A trip only ever appears as "where this free time is" -- and only to the people the trip allows.
+    var variants = [{ vt:vt, area:'' }];
+    if (share) {
+      var trip = f.b.area ? null : tripAt(viewerId, f.od, f.b.start), tv = trip ? (trip.visibleTo == null ? 'all' : trip.visibleTo) : 'all';
+      if (f.b.area || (trip && tv === 'all')) variants = [{ vt:vt, area:f.b.area || trip.area }];
+      else if (trip && Array.isArray(tv)) {
+        var pool = vt === 'all' ? othersOrdered().filter(Boolean).map(function(q){ return q.id; }) : vt;
+        var inT = pool.filter(function(x){ return tv.indexOf(x) !== -1; }), outT = pool.filter(function(x){ return tv.indexOf(x) === -1; });
+        variants = [];
+        if (inT.length) variants.push({ vt:inT, area:trip.area });
+        if (outT.length) variants.push({ vt:outT, area:'' });
+      }
+    }
+    variants.forEach(function(v){ publishFree(f, v.vt, v.area); });
+  });
+  function publishFree(f, vt, area){
     var aud = vt === 'all' ? 'all' : vt.slice().sort().join(',');
-    var area = share ? (f.b.area || tripAreaOn(viewerId, f.od) || '') : '';   // a trip only ever appears as "where this free time is"
     var lvl = f.L === 1 ? 'open' : 'free';
     // what's left of this block once every busy stretch is taken out
     var pieces = [[f.s, f.e]];
@@ -3962,7 +3996,7 @@ function publishRows(){
         cur = segEnd;
       }
     });
-  });
+  }
   return rows;
 }
 function schedulePublish(){ clearTimeout(_pubTimer); _pubTimer = setTimeout(publishAvailability, 1500); }
@@ -7310,19 +7344,34 @@ function tripsOf(id){ var p = personById(id); if (!p.trips) p.trips = []; return
 function cleanTrips(list){
   return (Array.isArray(list) ? list : []).filter(function(t){
     return t && typeof t.area === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.start) && /^\d{4}-\d{2}-\d{2}$/.test(t.end);
-  }).map(function(t){ return { id:t.id || newId('trip'), area:t.area, start:t.start, end:t.end, tz:t.tz || null }; });
+  }).map(function(t){
+    var h = function(x){ return typeof x === 'number' && x >= 0 && x <= 24 ? x : null; };
+    var v = t.visibleTo === 'none' ? 'none' : Array.isArray(t.visibleTo) ? t.visibleTo.filter(function(x){ return typeof x === 'string'; }) : 'all';
+    return { id:t.id || newId('trip'), area:t.area, start:t.start, end:t.end, tz:t.tz || null, leaveHour:h(t.leaveHour), backHour:h(t.backHour), visibleTo:v };
+  });
 }
 function saveTrips(){
   var me = personById(viewerId); if (!me) return;
   try { localStorage.setItem('fc_trips_' + viewerId, JSON.stringify(tripsOf(viewerId))); } catch (e) {}
   syncMyPrivate(); schedulePublish();
 }
-function tripAreaOn(id, date){ var t = tripsOf(id).filter(function(x){ return x.start <= date && date <= x.end; })[0]; return t ? t.area : ''; }
+// A trip covers its days; an optional leaving time (first day) and back time (last day) trim the ends.
+function tripAt(id, date, hour){
+  return tripsOf(id).filter(function(x){
+    if (!(x.start <= date && date <= x.end)) return false;
+    if (hour != null && date === x.start && x.leaveHour != null && hour < x.leaveHour) return false;
+    if (hour != null && date === x.end && x.backHour != null && hour >= x.backHour) return false;
+    return true;
+  })[0] || null;
+}
+function tripAreaOn(id, date, hour){ var t = tripAt(id, date, hour); return t ? t.area : ''; }
+function tripClock(h){ var m = Math.round((h % 1) * 60); return hourLabel(Math.floor(h)).replace(/(am|pm)$/, (m ? ':' + p2(m) : '') + '$1'); }
+function tripVisLabel(t){ var v = t.visibleTo == null ? 'all' : t.visibleTo; return v === 'none' ? 'Just me' : Array.isArray(v) ? v.length + (v.length === 1 ? ' person' : ' people') + ' can see where' : 'Friends who see your free time'; }
 // Free time offered while away is wall-clock in the town they're in. Only applies to a block that
 // isn't explicitly somewhere else, and only when the trip's town was picked from the real-place list
 // (that's what supplies a zone) -- otherwise it falls back to their home zone as before.
 function tripTzFor(id, date, b){
-  var t = tripsOf(id).filter(function(x){ return x.start <= date && date <= x.end; })[0];
+  var t = tripAt(id, date, b ? b.start : null);
   if (!t) return '';
   if (b && b.area && townOf(b.area) !== townOf(t.area)) return '';
   return (id === viewerId && areaTz(t.area)) || t.tz || '';
