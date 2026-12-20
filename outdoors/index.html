@@ -225,7 +225,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04p · outdoors</div>
+<div class="stamp">V04q · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2133,6 +2133,7 @@ function openAccount(){
   if (!ME) { openSignIn(); return; }
   var nm = meName() || 'Signed in';
   var mine = Object.keys(LOGS).map(function(k){ return LOGS[k]; }).filter(function(l){ return l.mine; });
+  var myPics = mediaInCircle().filter(function(m){ return m.mine; });
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
   sh.innerHTML = '<div class="sheetlogo" role="img" aria-label="ActionSync"></div>'
     + '<div style="display:flex;align-items:center;gap:12px">'
@@ -2142,13 +2143,48 @@ function openAccount(){
     + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
     + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a></div>'
     + (WALK_PETS && WALK_PETS.length ? '<div class="acts"><button class="btn" id="ac-walks">🐕 Dog walks</button></div>' : '')
+    + '<div class="fsec">Your activities around here</div><div id="ac-acts"><div class="note" style="margin-top:0">Loading…</div></div>'
+    + '<div class="fsec">Your photos around here</div>' + (wide() ? '<div class="note" style="margin-top:0">Zoom in to see them.</div>' : myPics.length ? '<div class="mgrid">' + myPics.slice(0, 30).map(mediaTile).join('') + '</div>' : '<div class="note" style="margin-top:0">None in this area yet. Add one from 📷 Photos.</div>')
     + '<div class="fsec">Your field logs around here</div>' + (mine.length ? mine.map(logRowHtml).join('') : '<div class="note" style="margin-top:0">None in this area yet.</div>')
     + '<div class="acts"><button class="btn" id="ac-out">Sign out</button><button class="btn pri" id="ac-x">Done</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('ac-x').addEventListener('click', closeSheet);
   if (document.getElementById('ac-walks')) document.getElementById('ac-walks').onclick = openWalks;
   sh.querySelectorAll('[data-log]').forEach(function(x){ x.addEventListener('click', function(){ openLog(x.dataset.log); }); });
+  sh.querySelectorAll('[data-media]').forEach(function(x){ x.addEventListener('click', function(){ openMedia(x.dataset.media); }); });
+  var unsigned = myPics.slice(0, 30).filter(function(m){ return !murl(m.thumb_path || m.path); });
+  if (unsigned.length) signMedia(unsigned.map(function(m){ return m.thumb_path || m.path; })).then(function(){
+    unsigned.forEach(function(m){ var t = sh.querySelector('[data-media="' + m.id + '"]'), u = murl(m.thumb_path || m.path); if (t && u) t.innerHTML = '<img src="' + esc(u) + '" alt="" loading="lazy"/>'; });
+  });
+  myActivitiesHere().then(function(list){
+    var box = document.getElementById('ac-acts'); if (!box) return;
+    if (list === null) { box.innerHTML = '<div class="note" style="margin-top:0">' + (wide() ? 'Zoom in to see them.' : 'Couldn’t load them right now.') + '</div>'; return; }
+    box.innerHTML = list.length ? list.slice(0, 20).map(function(a){
+        var d = new Date(a.date + 'T12:00:00'), bits = [];
+        if (+a.distance_km) bits.push((+a.distance_km).toFixed(1) + ' km'); if (+a.duration_min) bits.push(fmtMins(+a.duration_min)); if (+a.trace_total) bits.push('+' + a.trace_total + ' Trace');
+        return '<div class="logrow" data-act="' + esc(a.id) + '"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:13.5px;flex:1;min-width:0">' + esc(a.area_name || SPORT_LABEL[a.sport] || 'Activity') + '</b>'
+          + '<span style="font-size:12px;color:var(--soft);flex:none">' + esc(isNaN(d) ? a.date : d.toLocaleDateString('en', { month:'short', day:'numeric' })) + '</span></div>'
+          + '<div class="who">' + esc(SPORT_LABEL[a.sport] || String(a.sport || '').replace(/_/g, ' ')) + (a.source === 'walk' ? ' · 🐕 dog walk' : a.source === 'checkin' || a.place_id ? ' · ✅ I did this' : '') + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '</div></div>';
+      }).join('') + (list.length > 20 ? '<div class="note" style="margin-top:4px">Showing the latest 20. All of them are in Friend Calendar → My profile → Activity.</div>' : '')
+      : '<div class="note" style="margin-top:0">None in this area yet. Open a trail and tap ✅ I did this today.</div>';
+    box.querySelectorAll('[data-act]').forEach(function(x){ x.addEventListener('click', function(){
+      var a = list.filter(function(y){ return String(y.id) === x.dataset.act; })[0]; if (!a) return;
+      if (a.walk_id) openWalk(a.walk_id); else if (a.place_id && PLACES[a.place_id]) openPlace(a.place_id, true);
+      else if (a.start_lat != null) { closeSheet(); map.setView([a.start_lat, a.start_lng], Math.max(map.getZoom(), 14)); }
+    }); });
+  });
   document.getElementById('ac-out').addEventListener('click', function(){ (AS.auth.signOut ? AS.auth.signOut() : sbc().auth.signOut()); setMe(null); closeSheet(); });
+}
+// Your own activities (Friend Calendar Activity: check-ins, dog walks) that started inside the circle, newest first.
+function myActivitiesHere(){
+  if (!ME || !sbc() || wide()) return Promise.resolve(null);
+  var dLat = CIRCLE.r / 111320, dLng = CIRCLE.r / (111320 * Math.max(0.2, Math.cos(CIRCLE.lat * Math.PI / 180)));
+  return sbc().from('sessions').select('id,sport,date,distance_km,duration_min,trace_total,area_name,start_lat,start_lng,place_id,source,walk_id').eq('user_id', ME.id)
+    .gte('start_lat', CIRCLE.lat - dLat).lte('start_lat', CIRCLE.lat + dLat).gte('start_lng', CIRCLE.lng - dLng).lte('start_lng', CIRCLE.lng + dLng)
+    .order('date', { ascending:false }).limit(60).then(function(r){
+      if (r.error) return null;
+      return (r.data || []).filter(function(a){ return haversine(CIRCLE.lat, CIRCLE.lng, a.start_lat, a.start_lng) <= CIRCLE.r; });
+    }, function(){ return null; });
 }
 document.getElementById('me').addEventListener('click', openAccount);
 document.getElementById('sheet').addEventListener('click', function(e){ var a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignIn(); } });
