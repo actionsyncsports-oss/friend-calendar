@@ -225,7 +225,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04q · outdoors</div>
+<div class="stamp">V04r · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2141,7 +2141,7 @@ function openAccount(){
         : '<div style="width:54px;height:54px;border-radius:50%;background:var(--card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:var(--cyan);flex:none">' + esc(nm.charAt(0).toUpperCase()) + '</div>')
       + '<div><h3>' + esc(nm) + '</h3>' + (MEPROF && MEPROF.location ? '<div style="color:var(--soft);font-size:13px;margin-top:2px">' + esc(MEPROF.location) + '</div>' : '') + '</div></div>'
     + '<div style="font-size:12.5px;color:var(--soft);margin-top:10px;line-height:1.45">One profile for Friend Calendar and this map. Change your name, photo and town in Friend Calendar.</div>'
-    + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a></div>'
+    + '<div class="acts"><a class="btn pri" href="' + CAL + '/?open=profile">My profile</a><a class="btn" href="' + CAL + '/">📅 Friend Calendar</a><a class="btn" href="/gear/">🎒 Gear</a></div>'
     + (WALK_PETS && WALK_PETS.length ? '<div class="acts"><button class="btn" id="ac-walks">🐕 Dog walks</button></div>' : '')
     + '<div class="fsec">Your activities around here</div><div id="ac-acts"><div class="note" style="margin-top:0">Loading…</div></div>'
     + '<div class="fsec">Your photos around here</div>' + (wide() ? '<div class="note" style="margin-top:0">Zoom in to see them.</div>' : myPics.length ? '<div class="mgrid">' + myPics.slice(0, 30).map(mediaTile).join('') + '</div>' : '<div class="note" style="margin-top:0">None in this area yet. Add one from 📷 Photos.</div>')

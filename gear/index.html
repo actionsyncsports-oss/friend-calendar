@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>ActionSync Gear</title>
+<meta name="description" content="Buy and sell outdoor gear near you. Offers first, no “is this available?”."/>
+<meta property="og:title" content="ActionSync Gear"/>
+<meta property="og:description" content="Buy and sell outdoor gear near you. Offers first, no “is this available?”."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --scrim:rgba(31,42,46,.4);
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--sans)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
+  header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
+  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
+  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}
+  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .me{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
+  nav.tabs{max-width:760px;margin:0 auto;display:flex;padding:0 14px}
+  nav.tabs button{flex:1;border:none;background:none;padding:10px 4px;font:700 14px var(--sans);color:var(--soft);border-bottom:3px solid transparent;cursor:pointer}
+  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .btn.good{background:var(--good);color:#fff}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
+  .btn:disabled{opacity:.5}
+  .wide{width:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .chip.big{padding:10px 14px;font-size:15px}
+  .hscroll{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+  .hscroll::-webkit-scrollbar{display:none}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:18px 0 6px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
+  input[type=text],input[type=number],input[type=search],input[type=email],input[type=password],select,textarea{width:100%;padding:9px 10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font:500 15px var(--sans);color:var(--ink)}
+  textarea{resize:vertical}
+  .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
+  .hint{font-size:12px;color:var(--soft);margin-top:4px}
+  .lock{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px}
+  .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  @media (min-width:620px){ .grid{grid-template-columns:repeat(3,1fr)} }
+  .card{background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+  .card .ph{aspect-ratio:1/1;background:var(--accent-bg) center/cover no-repeat;position:relative}
+  .card .ph .noph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px}
+  .card .bd{padding:8px 10px 10px}
+  .price{font:700 17px var(--sans)}
+  .ttl{font-size:14px;line-height:1.25;margin:2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .meta{font-size:12px;color:var(--soft)}
+  .badge{display:inline-block;font:700 11px var(--sans);border-radius:6px;padding:2px 6px;margin:2px 4px 0 0}
+  .b-fit{background:var(--good-bg);color:var(--good)}
+  .b-nofit{background:var(--bad-bg);color:var(--bad)}
+  .b-del{background:var(--accent-bg);color:var(--accent)}
+  .b-st{background:var(--larch-bg);color:var(--ink)}
+  .empty{color:var(--soft);text-align:center;padding:30px 10px}
+  .bar{display:flex;gap:8px;align-items:center;margin:10px 0 4px}
+  .bar input{flex:1}
+  .where{border:none;background:none;color:var(--accent);font:700 13px var(--sans);cursor:pointer;padding:4px 0}
+  /* sheets */
+  .sheet-bg{position:fixed;inset:0;background:var(--scrim);z-index:50;display:none;align-items:flex-end;justify-content:center}
+  .sheet-bg.on{display:flex}
+  .sheet{background:var(--paper);width:100%;max-width:620px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 18px 26px}
+  .sheet h3{font:400 22px var(--serif);margin:0 0 6px}
+  .x{float:right;border:none;background:none;font-size:22px;color:var(--soft);cursor:pointer;line-height:1}
+  .gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:6px;margin:0 -18px 10px;padding:0 18px}
+  .gal img{scroll-snap-align:center;height:300px;max-width:88%;object-fit:cover;border-radius:10px;flex:none;background:var(--accent-bg)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:8px 0}
+  .kv b{color:var(--soft);font-weight:500}
+  .safety{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px}
+  .safety summary{font-weight:700;cursor:pointer}
+  .offerbox{background:var(--card);border:1.5px solid var(--rule);border-radius:12px;padding:12px;margin-top:12px}
+  .ofrow{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--rule)}
+  .ofrow:last-child{border-bottom:none}
+  .ofrow .amt{font:700 17px var(--sans);min-width:70px}
+  .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+  .thumbs .t{width:78px;height:78px;border-radius:8px;background:var(--accent-bg) center/cover;position:relative}
+  .thumbs .t button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:var(--ink);color:var(--paper);font-size:13px;cursor:pointer;line-height:22px;padding:0}
+  .thumbs .t .cov{position:absolute;bottom:3px;left:3px;font:700 10px var(--sans);background:var(--ink);color:var(--paper);border-radius:4px;padding:1px 4px}
+  .addph{width:78px;height:78px;border-radius:8px;border:2px dashed var(--rule);display:flex;align-items:center;justify-content:center;font-size:26px;color:var(--soft);cursor:pointer}
+  .checklist{font-size:13px;color:var(--soft);margin:2px 0 6px;padding-left:18px}
+  .cond{display:block;border:1.5px solid var(--rule);border-radius:10px;padding:8px 12px;margin-bottom:6px;cursor:pointer;background:var(--card)}
+  .cond.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+  .cond b{display:block}
+  .cond span{font-size:12px;color:var(--soft)}
+  .step{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:12px 14px;margin:12px 0}
+  .step h4{margin:0 0 6px;font:400 17px var(--serif)}
+  .step.dim{opacity:.45;pointer-events:none}
+  .lrow{display:flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:8px;margin-bottom:8px}
+  .lrow .im{width:64px;height:64px;border-radius:8px;background:var(--accent-bg) center/cover;flex:none}
+  .lrow .bd{flex:1;min-width:0}
+  .lrow .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chat{display:flex;flex-direction:column;gap:6px;margin:10px 0;max-height:50vh;overflow-y:auto}
+  .msg{max-width:80%;padding:7px 11px;border-radius:14px;background:var(--accent-bg);align-self:flex-start;white-space:pre-wrap;word-wrap:break-word}
+  .msg.mine{align-self:flex-end;background:var(--ink);color:var(--paper)}
+  .msg i{display:block;font-style:normal;font-size:10px;opacity:.65;margin-top:2px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font:700 14px var(--sans);z-index:200;display:none;max-width:90vw;text-align:center}
+  .typeahead{position:relative}
+  .tbox{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:10px;max-height:220px;overflow-y:auto;display:none}
+  .tbox div{padding:9px 12px;cursor:pointer}
+  .tbox div:hover{background:var(--accent-bg)}
+  .subtabs{display:flex;gap:6px;margin:12px 0 4px;overflow-x:auto}
+  a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <a class="brand" href="/gear/">Gear <small>ActionSync</small></a>
+    <a href="/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">📅 Calendar</a>
+    <a href="/outdoors/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🗺️ Map</a>
+    <button class="me" id="me">Sign in</button>
+  </div>
+  <nav class="tabs"><button data-view="browse" class="on">Browse</button><button data-view="sell">Sell</button><button data-view="mine">Mine</button></nav>
+</header>
+<div class="wrap" id="main"></div>
+<div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script src="/actionsync-auth.js"></script>
+<script src="/gear/gear-data.js"></script>
+<script>
+var G = window.GEAR, ME = null, VIEW = 'browse', FEED = [], FEED_AT = 0, MINE_TAB = 'selling';
+var PREFS = { sizes:{}, town:'', lat:null, lng:null };
+var F = { grp:null, sport:null, item:null, q:'', fits:false, max:'', cond:false, deliv:false, sort:'new', km:100 };
+var S = null;   // the sell form
+try { var _p = JSON.parse(localStorage.getItem('gear_prefs') || 'null'); if (_p) PREFS = _p; PREFS.sizes = PREFS.sizes || {}; } catch (e) {}
+
+function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function money(n){ n = Number(n); if (!isFinite(n)) return ''; return '$' + (n === Math.round(n) ? n.toLocaleString('en-CA') : n.toFixed(2)); }
+function ago(ts){ var m = (Date.now() - new Date(ts).getTime()) / 60000; if (m < 60) return Math.max(1, Math.round(m)) + ' min ago'; if (m < 1440) return Math.round(m / 60) + ' h ago'; var d = Math.round(m / 1440); return d < 14 ? d + (d === 1 ? ' day ago' : ' days ago') : new Date(ts).toLocaleDateString([], { month:'short', day:'numeric' }); }
+function hourLabel(h){ h = Number(h); return h === 0 ? '12am' : h === 12 ? '12pm' : h < 12 ? h + 'am' : (h - 12) + 'pm'; }
+function toast(t){ var el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(function(){ el.style.display = 'none'; }, 3200); }
+function openSheet(html){ var s = document.getElementById('sheet'); s.innerHTML = html; s.scrollTop = 0; document.getElementById('sheet-bg').classList.add('on'); return s; }
+function closeSheet(){ document.getElementById('sheet-bg').classList.remove('on'); clearInterval(openDeal._poll); }
+document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e.target === this) closeSheet(); });
+function photoUrl(path){ var c = sb(); if (!c || !path) return ''; return c.storage.from('gear-photos').getPublicUrl(path).data.publicUrl; }
+function cover(l, thumb){ var p = (l.photos || [])[0]; return p ? photoUrl(thumb && p.t ? p.t : p.p) : ''; }
+function itemIcon(l){ var g = G.group(l.grp); return g ? g.icon : '🎒'; }
+function condName(c){ var x = G.CONDITIONS.filter(function(k){ return k[0] === c; })[0]; return x ? x[1] : ''; }
+function savePrefs(){
+  try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {}
+  var c = sb(); if (c && ME) c.from('gear_prefs').upsert({ user_id:ME.id, sizes:PREFS.sizes, town:PREFS.town || null, lat:PREFS.lat, lng:PREFS.lng, updated_at:new Date().toISOString() }).then(function(){});
+}
+function kmBetween(a, b, c, d){ if (a == null || c == null) return null; return 111.32 * Math.sqrt(Math.pow(a - c, 2) + Math.pow((b - d) * Math.cos(a * Math.PI / 180), 2)); }
+
+// ---------------- town search (OpenStreetMap / Photon) ----------------
+var REGION = { 'british columbia':'BC', 'alberta':'AB', 'saskatchewan':'SK', 'manitoba':'MB', 'ontario':'ON', 'quebec':'QC', 'québec':'QC', 'new brunswick':'NB', 'nova scotia':'NS', 'prince edward island':'PE', 'newfoundland and labrador':'NL', 'yukon':'YT', 'northwest territories':'NT', 'nunavut':'NU', 'washington':'WA', 'oregon':'OR', 'california':'CA', 'idaho':'ID', 'montana':'MT', 'colorado':'CO', 'utah':'UT' };
+function townSearch(q){
+  return fetch('https://photon.komoot.io/api/?limit=8&lang=en&osm_tag=place&q=' + encodeURIComponent(q)).then(function(r){ return r.json(); }).then(function(j){
+    var seen = {}, out = [];
+    ((j && j.features) || []).forEach(function(f){
+      var p = f.properties || {}; if (!p.name || !/^(city|town|village|hamlet|suburb|municipality|locality|neighbourhood)$/.test(p.osm_value)) return;
+      var st = p.state || '', lab = p.name + ', ' + (REGION[st.toLowerCase()] || st || p.country || '');
+      if (seen[lab]) return; seen[lab] = 1; out.push({ label:lab, lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0] });
+    });
+    return out;
+  }, function(){ return []; });
+}
+function bindTown(inputId, boxId, onPick){
+  var inp = document.getElementById(inputId), box = document.getElementById(boxId), t;
+  inp.addEventListener('input', function(){
+    clearTimeout(t); var q = inp.value.trim(); if (q.length < 2) { box.style.display = 'none'; return; }
+    t = setTimeout(function(){ townSearch(q).then(function(list){
+      if (!list.length) { box.style.display = 'none'; return; }
+      box.innerHTML = list.map(function(x, i){ return '<div data-i="' + i + '">' + esc(x.label) + '</div>'; }).join(''); box.style.display = 'block';
+      box.onclick = function(e){ var d = e.target.closest('[data-i]'); if (!d) return; var x = list[Number(d.dataset.i)]; inp.value = x.label; box.style.display = 'none'; onPick(x); };
+    }); }, 300);
+  });
+}
+
+// ---------------- fit ----------------
+// true = fits your saved sizes, false = doesn't, null = can't tell (no size saved or not a sized thing).
+function fitsMe(l){
+  var k = G.SIZE_KINDS[l.size_kind], z = PREFS.sizes || {};
+  if (!k || !k.fit) return null;
+  if (k.gender && z.cut && l.gender && l.gender !== 'unisex' && l.gender !== z.cut) return false;
+  if (k.fit === 'foot') return z.foot && l.size_num ? Math.abs(Number(l.size_num) - Number(z.foot)) <= 0.5 : null;
+  if (k.fit === 'height') { if (!z.height || !l.size_num) return null; var r = k.range(Number(z.height)); return l.size_num >= r[0] && l.size_num <= r[1]; }
+  var mine = z[k.fit]; if (!mine || !l.size_label) return null;
+  return l.size_label === 'One size' || l.size_label === mine;
+}
+function hasSizes(){ var z = PREFS.sizes || {}; return !!(z.foot || z.height || z.clothing || z.glove || z.helmet || z.frame); }
+
+// ---------------- views ----------------
+document.querySelectorAll('nav.tabs button').forEach(function(b){ b.addEventListener('click', function(){ go(b.dataset.view); }); });
+function go(v){
+  VIEW = v; document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.view === v); });
+  window.scrollTo(0, 0);
+  if (v === 'browse') renderBrowse(); else if (v === 'sell') { if (!S) S = newSell(); renderSell(); } else renderMine();
+}
+
+// ---- Browse
+function pickerHtml(st, pfx){
+  var h = '<div class="hscroll">' + G.GROUPS.map(function(g){ return '<button class="chip' + (st.grp === g.id ? ' on' : '') + '" data-' + pfx + 'g="' + g.id + '">' + g.icon + ' ' + esc(g.name) + '</button>'; }).join('') + '</div>';
+  var gp = st.grp && G.group(st.grp);
+  if (gp) h += '<div class="hscroll">' + gp.sports.map(function(s){ return '<button class="chip' + (st.sport === s.id ? ' on' : '') + '" data-' + pfx + 's="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div>';
+  var sp = st.sport && G.sport(st.sport);
+  if (sp) h += '<div class="hscroll">' + sp.items.map(function(i){ return '<button class="chip' + (st.item === i ? ' on' : '') + '" data-' + pfx + 'i="' + i + '">' + esc(G.ITEMS[i][0]) + '</button>'; }).join('') + '</div>';
+  return h;
+}
+function renderBrowse(){
+  var m = document.getElementById('main');
+  m.innerHTML = '<div class="bar"><input type="search" id="q" placeholder="Search brand, model…" value="' + esc(F.q) + '"/></div>'
+    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + F.km + ' km' : 'anywhere') : 'Set your town to see gear nearby') + ' ▾</button>'
+    + '<div id="pick">' + pickerHtml(F, 'f') + '</div>'
+    + '<div class="hscroll" style="margin-top:2px">'
+    + '<button class="chip' + (F.fits ? ' on' : '') + '" id="f-fits">' + (hasSizes() ? '👟 Fits me' : '👟 Set my sizes') + '</button>'
+    + '<button class="chip' + (F.deliv ? ' on' : '') + '" id="f-deliv">🚚 Delivers</button>'
+    + '<button class="chip' + (F.cond ? ' on' : '') + '" id="f-cond">Good or better</button>'
+    + '<button class="chip' + (F.max ? ' on' : '') + '" id="f-max">' + (F.max ? 'Under ' + money(F.max) : 'Max price') + '</button>'
+    + '<select id="f-sort" style="width:auto;padding:5px 8px;border-radius:999px"><option value="new">Newest</option><option value="low">Price: low</option><option value="high">Price: high</option><option value="near">Nearest</option></select>'
+    + '</div><div id="feed"><div class="empty">Loading…</div></div>';
+  document.getElementById('f-sort').value = F.sort;
+  var q = document.getElementById('q'); q.addEventListener('input', function(){ F.q = q.value; drawFeed(); });
+  document.getElementById('pick').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.fg) { F.grp = F.grp === b.dataset.fg ? null : b.dataset.fg; F.sport = null; F.item = null; }
+    else if (b.dataset.fs) { F.sport = F.sport === b.dataset.fs ? null : b.dataset.fs; F.item = null; }
+    else if (b.dataset.fi) F.item = F.item === b.dataset.fi ? null : b.dataset.fi;
+    document.getElementById('pick').innerHTML = pickerHtml(F, 'f'); loadFeed();
+  });
+  document.getElementById('f-fits').addEventListener('click', function(){ if (!hasSizes()) return openSizes(); F.fits = !F.fits; this.classList.toggle('on', F.fits); drawFeed(); });
+  document.getElementById('f-deliv').addEventListener('click', function(){ F.deliv = !F.deliv; this.classList.toggle('on', F.deliv); drawFeed(); });
+  document.getElementById('f-cond').addEventListener('click', function(){ F.cond = !F.cond; this.classList.toggle('on', F.cond); drawFeed(); });
+  document.getElementById('f-max').addEventListener('click', function(){ var v = window.prompt('Maximum price ($). Leave empty for any.', F.max || ''); if (v === null) return; F.max = Number(v) > 0 ? Number(v) : ''; renderBrowse(); });
+  document.getElementById('f-sort').addEventListener('change', function(){ F.sort = this.value; drawFeed(); });
+  document.getElementById('where').addEventListener('click', openWhere);
+  loadFeed();
+}
+function loadFeed(){
+  var c = sb(), el = document.getElementById('feed');
+  if (!c) { if (el) el.innerHTML = '<div class="empty">Couldn’t reach ActionSync. Check your connection.</div>'; return; }
+  var at = ++FEED_AT;
+  c.rpc('gear_feed', { p_lat:PREFS.lat, p_lng:PREFS.lng, p_km:PREFS.lat != null && F.km ? F.km : null, p_grp:F.grp, p_sport:F.sport, p_item:F.item, p_max:null, p_limit:300 }).then(function(r){
+    if (at !== FEED_AT) return;
+    if (r.error) { el.innerHTML = '<div class="empty">' + (/gear_feed|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : 'Couldn’t load gear: ' + esc(r.error.message)) + '</div>'; return; }
+    FEED = r.data || []; drawFeed();
+  });
+}
+function drawFeed(){
+  var el = document.getElementById('feed'); if (!el) return;
+  var q = F.q.trim().toLowerCase();
+  var list = FEED.filter(function(l){
+    if (q && (l.title + ' ' + (l.brand || '') + ' ' + (l.model || '')).toLowerCase().indexOf(q) === -1) return false;
+    if (F.max && Number(l.price) > F.max) return false;
+    if (F.deliv && l.delivery === 'no') return false;
+    if (F.cond && ['new', 'like_new', 'good'].indexOf(l.condition) === -1) return false;
+    if (F.fits && fitsMe(l) === false) return false;
+    return true;
+  });
+  list.sort(function(a, b){
+    if (F.sort === 'low') return a.price - b.price; if (F.sort === 'high') return b.price - a.price;
+    if (F.sort === 'near') return (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km);
+    return a.created_at < b.created_at ? 1 : -1;
+  });
+  if (!list.length) { el.innerHTML = '<div class="empty">' + (FEED.length ? 'Nothing matches those filters.' : 'No gear listed here yet.') + '<br/><br/><button class="btn" id="e-sell">Sell something</button></div>'; document.getElementById('e-sell').addEventListener('click', function(){ go('sell'); }); return; }
+  el.innerHTML = '<div class="grid">' + list.map(cardHtml).join('') + '</div>';
+  el.querySelectorAll('[data-l]').forEach(function(c){ c.addEventListener('click', function(){ openListing(c.dataset.l); }); });
+}
+function cardHtml(l){
+  var img = cover(l, true), fit = fitsMe(l);
+  return '<div class="card" data-l="' + l.id + '"><div class="ph" style="' + (img ? 'background-image:url(\'' + esc(img) + '\')' : '') + '">' + (img ? '' : '<div class="noph">' + itemIcon(l) + '</div>') + '</div>'
+    + '<div class="bd"><div class="price">' + money(l.price) + '</div><div class="ttl">' + esc(l.title) + '</div>'
+    + '<div class="meta">' + esc(l.size_label || '') + (l.size_label ? ' · ' : '') + esc(condName(l.condition)) + '</div>'
+    + '<div class="meta">' + esc((l.town || '').split(',')[0]) + (l.km != null ? ' · ' + Math.round(l.km) + ' km' : '') + '</div>'
+    + (fit === true ? '<span class="badge b-fit">Fits you</span>' : fit === false ? '<span class="badge b-nofit">Not your size</span>' : '')
+    + (l.delivery !== 'no' ? '<span class="badge b-del">' + (l.delivery === 'yes' ? 'Delivers' : 'Delivery?') + '</span>' : '') + '</div></div>';
+}
+function openWhere(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Where are you?</h3>'
+    + '<div class="field typeahead"><label>Your town</label><input type="text" id="w-town" value="' + esc(PREFS.town || '') + '" placeholder="Start typing a town…" autocomplete="off"/><div class="tbox" id="w-box"></div></div>'
+    + '<label style="font-size:13px;color:var(--soft)">How far will you go for gear?</label><div class="chips" id="w-km">' + [25, 50, 100, 250, 500, 0].map(function(k){ return '<button class="chip' + (F.km === k ? ' on' : '') + '" data-k="' + k + '">' + (k ? k + ' km' : 'Anywhere') + '</button>'; }).join('') + '</div>'
+    + '<button class="btn wide" id="w-ok" style="margin-top:8px">Done</button>');
+  var picked = null;
+  bindTown('w-town', 'w-box', function(x){ picked = x; });
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#w-km').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; F.km = Number(b.dataset.k); this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); });
+  s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; savePrefs(); } closeSheet(); renderBrowse(); };
+}
+
+// ---- One listing
+function fetchListing(id){
+  var c = sb(); if (!c) return Promise.resolve(null);
+  return Promise.all([c.from('gear_listings').select('*').eq('id', id).maybeSingle(), c.rpc('gear_seller_name', { p_listing:id })]).then(function(rs){
+    var l = rs[0].data; if (!l) return null; l.seller = rs[1].data || {}; l.km = kmBetween(PREFS.lat, PREFS.lng, l.lat, l.lng); return l;
+  });
+}
+function lookUpUrl(l){ var it = G.ITEMS[l.item]; return 'https://www.google.com/search?q=' + encodeURIComponent([l.brand, l.model, l.year_made, it ? it[0] : ''].filter(Boolean).join(' ')); }
+function openListing(id){
+  openSheet('<div class="empty">Loading…</div>');
+  fetchListing(id).then(function(l){
+    if (!l) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This listing isn’t available any more.</div>'); return; }
+    var it = G.item(l.item) || {}, sp = G.sport(l.sport), fit = fitsMe(l), mine = ME && l.seller_id === ME.id;
+    var h = '<button class="x" id="x">×</button>'
+      + ((l.photos || []).length ? '<div class="gal">' + l.photos.map(function(p){ return '<img src="' + esc(photoUrl(p.p)) + '" alt="" loading="lazy"/>'; }).join('') + '</div>' : '')
+      + '<div class="price" style="font-size:24px">' + money(l.price) + '</div><h3>' + esc(l.title) + '</h3>'
+      + (l.status !== 'active' ? '<span class="badge b-st">' + esc({ pending:'Deal in progress', sold:'Sold', expired:'Expired', removed:'Removed' }[l.status] || l.status) + '</span>' : '')
+      + (fit === true ? '<span class="badge b-fit">Fits your sizes</span>' : fit === false ? '<span class="badge b-nofit">Not your size</span>' : '')
+      + '<div class="kv">'
+      + '<b>Sport</b><span>' + esc(sp ? sp.name : l.sport) + ' · ' + esc(it.name || '') + '</span>'
+      + (l.brand || l.model ? '<b>Make</b><span>' + esc([l.brand, l.model].filter(Boolean).join(' ')) + (l.year_made ? ' (' + l.year_made + ')' : '') + '</span>' : '')
+      + (l.size_label ? '<b>Size</b><span>' + esc(l.size_label) + (l.gender ? ' · ' + esc({ mens:'Men’s', womens:'Women’s', unisex:'Unisex', kids:'Kids’' }[l.gender]) : '') + '</span>' : '')
+      + '<b>Condition</b><span>' + esc(condName(l.condition)) + '</span>'
+      + (l.years_used != null || l.usage ? '<b>Used</b><span>' + (l.years_used != null ? (l.years_used === 0 ? 'Never' : l.years_used + (l.years_used >= 10 ? '+' : '') + (l.years_used === 1 ? ' season' : ' seasons')) : '') + (l.usage ? ', ' + esc((G.USAGE.filter(function(u){ return u[0] === l.usage; })[0] || [0, ''])[1].toLowerCase()) + ' use' : '') + '</span>' : '')
+      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + Math.round(l.km) + ' km away' : '') + '</span>'
+      + '<b>Delivery</b><span>' + (l.delivery === 'no' ? 'Pickup only' : (l.delivery === 'yes' ? 'Yes' : 'Maybe — ask') + (l.delivery_price != null ? ' · ' + (Number(l.delivery_price) ? money(l.delivery_price) : 'free') : '')) + '</span>'
+      + '<b>Seller</b><span>' + esc(l.seller.name || 'Someone') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + (l.seller.sold ? ' · ' + l.seller.sold + ' sold' : '') + '</span>'
+      + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
+      + (l.description ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(l.description) + '</div>' : '')
+      + (it.safety ? '<details class="safety"><summary>⚠️ ' + esc(it.safety.t) + ' — read before buying</summary><div style="margin-top:6px">' + esc(it.safety.b) + '</div></details>' : '')
+      + (l.brand || l.model ? '<a href="' + esc(lookUpUrl(l)) + '" target="_blank" rel="noopener">🔎 Look up this model online</a>' : '')
+      + '<div id="offer-area"></div>'
+      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && ME ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
+    var s = openSheet(h);
+    s.querySelector('#x').onclick = closeSheet;
+    s.querySelector('#l-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?l=' + l.id;
+      if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
+    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
+      sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
+    drawOfferArea(l);
+  });
+}
+function offerStatusText(o, l){
+  if (o.status === 'below') return '<span style="color:var(--bad)">Not accepted</span> — under what the seller will take.';
+  if (o.status === 'waiting') return 'Sent — the seller gets offers together once a day.';
+  if (o.status === 'sent') return 'With the seller — you’ll get a notification when they answer.';
+  if (o.status === 'accepted') return '<b style="color:var(--good)">Accepted!</b>';
+  if (o.status === 'declined') return 'Not accepted this time.';
+  return 'Withdrawn.';
+}
+function drawOfferArea(l){
+  var box = document.getElementById('offer-area'); if (!box) return;
+  if (ME && l.seller_id === ME.id) { box.innerHTML = '<div class="offerbox">This is your listing. <button class="btn small" id="oa-man">See offers</button></div>'; box.querySelector('#oa-man').onclick = function(){ openOffers(l.id); }; return; }
+  if (!ME) { box.innerHTML = '<div class="offerbox"><b>Interested?</b> Sign in and make an offer — no “is this available?” needed.<br/><button class="btn" id="oa-si" style="margin-top:8px">Sign in</button></div>'; box.querySelector('#oa-si').onclick = function(){ openSignIn(function(){ openListing(l.id); }); }; return; }
+  sb().from('gear_offers').select('*').eq('listing_id', l.id).eq('buyer_id', ME.id).order('created_at', { ascending:true }).then(function(r){
+    var mineO = r.data || [], live = mineO.filter(function(o){ return ['waiting', 'sent', 'accepted'].indexOf(o.status) !== -1; })[0];
+    var used = mineO.filter(function(o){ return o.status !== 'withdrawn'; }).length;
+    var h = '<div class="offerbox">';
+    if (mineO.length) h += mineO.map(function(o){ return '<div class="ofrow"><span class="amt">' + money(o.amount) + '</span><span style="flex:1;font-size:13px">' + offerStatusText(o, l) + '</span>'
+      + (o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button>' : '')
+      + (o.status === 'waiting' || o.status === 'sent' ? '<button class="btn small ghost" data-wd="' + o.id + '">Withdraw</button>' : '') + '</div>'; }).join('');
+    if (l.status !== 'active') h += '<div class="hint">This listing isn’t taking offers right now.</div>';
+    else if (live) h += '';
+    else if (used >= 2) h += '<div class="hint">You’ve used both offers on this one.</div>';
+    else h += '<b>Make an offer</b><div class="hint" style="margin-bottom:8px">The seller only sees offers at or above a private lowest price they’ve set — and you get two tries. If they accept, you can message each other.</div>'
+      + '<div class="row2"><div class="field"><label>Your offer ($)</label><input type="number" id="of-amt" inputmode="decimal" min="1" placeholder="' + esc(Math.round(l.price)) + '"/></div>'
+      + (l.delivery !== 'no' ? '<div class="field" style="display:flex;align-items:flex-end"><label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="of-del"/> I’d like delivery' + (l.delivery_price != null ? ' (' + (Number(l.delivery_price) ? '+' + money(l.delivery_price) : 'free') + ')' : '') + '</label></div>' : '') + '</div>'
+      + '<div class="field"><label>Note (optional)</label><input type="text" id="of-note" maxlength="300" placeholder="e.g. Can pick up this weekend, cash"/></div>'
+      + '<div class="err" id="of-err"></div><button class="btn wide" id="of-go">Send offer</button>';
+    h += '</div>';
+    box.innerHTML = h;
+    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    box.querySelectorAll('[data-wd]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Withdraw this offer?')) return; sb().rpc('gear_withdraw', { p_offer:b.dataset.wd }).then(function(){ toast('Withdrawn'); drawOfferArea(l); }); }; });
+    var go_ = box.querySelector('#of-go'); if (!go_) return;
+    go_.onclick = function(){
+      var amt = Number(box.querySelector('#of-amt').value), err = box.querySelector('#of-err');
+      if (!(amt > 0)) { err.textContent = 'How much would you pay?'; return; }
+      go_.disabled = true; go_.textContent = 'Sending…';
+      sb().rpc('gear_offer', { p_listing:l.id, p_amount:amt, p_note:box.querySelector('#of-note').value, p_delivery:!!(box.querySelector('#of-del') && box.querySelector('#of-del').checked) }).then(function(r){
+        go_.disabled = false; go_.textContent = 'Send offer';
+        if (r.error || !r.data || !r.data.ok) { err.textContent = (r.data && r.data.error) || (r.error && r.error.message) || 'Couldn’t send — try again.'; return; }
+        var d = r.data;
+        toast(d.status === 'below' ? 'Not accepted — under what they’ll take' + (d.left > 0 ? '. One more try.' : '.') : d.status === 'waiting' ? 'Sent! They get offers together at ' + hourLabel(d.hour) : 'Sent! The seller’s been notified');
+        drawOfferArea(l);
+      });
+    };
+  });
+}
+
+// ---- Sell
+function newSell(){ return { id:null, grp:null, sport:null, item:null, brand:'', model:'', year:'', size_label:'', size_num:'', gender:'', foot_unit:'usm', foot_val:'', condition:'', years_used:null, usage:'', photos:[], price:'', floor:'', notify:'digest', notify_hour:19, delivery:'no', delivery_price:'', town:PREFS.town || '', lat:PREFS.lat, lng:PREFS.lng, title:'', titleTouched:false, description:'', status:'active' }; }
+function autoTitle(){
+  var it = S.item && G.ITEMS[S.item]; if (!it) return '';
+  var name = S.item === 'other' ? '' : it[0];
+  // "Boots" alone is vague: say ski boots, bike helmet, kayak paddle...
+  var HINT = { alpine:'ski', touring:'touring', backcountry:'touring', xc:'cross-country', snowboard:'snowboard', splitboard:'splitboard', mtb:'bike', road:'bike', gravel:'bike', ebike:'bike', bmx:'bike', kids_bike:'bike',
+    canoe:'canoe', kayak:'kayak', sup:'SUP', rock:'climbing', boulder:'climbing', ice:'ice climbing', mountaineering:'mountaineering', snowmobile:'snowmobile', dirtbike:'moto', iceskate:'skating', inline:'skating', skateboard:'skate' };
+  if (name && /^(Boots|Skis|Bindings|Poles|Helmet|Jacket|Pants|Shoes|Paddle|Gloves|Gloves \/ mitts|Clothing|Pads|Pads \/ armour|Pack|Goggles|Leash)$/.test(name) && HINT[S.sport]) name = HINT[S.sport] + ' ' + name.toLowerCase();
+  var t = [S.brand, S.model, name && name.toLowerCase() === (S.model || '').toLowerCase() ? '' : name].filter(Boolean).join(' ');
+  if (S.size_label && G.SIZE_KINDS[it[1]] && G.SIZE_KINDS[it[1]].unit) t += ' — ' + S.size_label;
+  return t.slice(0, 120);
+}
+function sizeHtml(){
+  var it = G.item(S.item); if (!it) return '';
+  var k = G.SIZE_KINDS[it.size]; if (!k || it.size === 'none') return '';
+  var h = '<div class="field"><label>' + esc(k.label) + '</label>';
+  if (it.size === 'foot') {
+    h += '<div class="row2"><select id="s-fu"><option value="usm">US men’s</option><option value="usw">US women’s</option><option value="eu">EU</option><option value="mondo">Mondo (cm)</option></select>'
+      + '<input type="number" id="s-fv" inputmode="decimal" step="0.5" value="' + esc(S.foot_val) + '" placeholder="e.g. 9.5"/></div>'
+      + '<div class="hint" id="s-fl">' + esc(S.size_num ? G.mondoLabel(Number(S.size_num)) : 'Ski and snowboard boots: use the mondo number on the shell if you can.') + '</div>';
+  } else if (k.letters) {
+    h += '<div class="chips" id="s-let">' + k.letters.map(function(x){ return '<button class="chip' + (S.size_label === x ? ' on' : '') + '" data-let="' + x + '">' + x + '</button>'; }).join('') + '</div>';
+  } else {
+    h += '<input type="number" id="s-num" inputmode="decimal" value="' + esc(S.size_num) + '" placeholder="' + esc(k.unit || '') + '"/>';
+  }
+  if (k.gender || it.size === 'foot') h += '<div class="chips" id="s-gen" style="margin-top:6px">' + [['mens', 'Men’s'], ['womens', 'Women’s'], ['unisex', 'Unisex'], ['kids', 'Kids’']].map(function(x){ return '<button class="chip' + (S.gender === x[0] ? ' on' : '') + '" data-gen="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  return h + '</div>';
+}
+function renderSell(){
+  var m = document.getElementById('main');
+  if (!ME) { m.innerHTML = '<div class="empty"><h3 style="font:400 22px var(--serif);color:var(--ink)">Sell your gear</h3>Pick what it is with a few taps, set your price and a private lowest price, and buyers send offers — no “is this available?”.<br/><br/><button class="btn" id="s-si">Sign in to sell</button></div>'; m.querySelector('#s-si').onclick = function(){ openSignIn(renderSell); }; return; }
+  var it = G.item(S.item), ready1 = !!it, k = it && G.SIZE_KINDS[it.size], yrs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  if (!S.titleTouched) S.title = autoTitle();
+  var h = '<h3 style="font:400 24px var(--serif);margin:14px 0 2px">' + (S.id ? 'Edit listing' : 'Sell something') + '</h3>'
+    + '<div class="step"><h4>1. What is it?</h4>' + pickerHtml(S, 's') + (it ? '<div class="hint">' + esc(G.group(S.grp).name) + ' › ' + esc(G.sport(S.sport).name) + ' › <b>' + esc(it.name) + '</b></div>' : '<div class="hint">Tap the sport type, then the sport, then the piece of gear.</div>') + '</div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>2. Make, model and size</h4>'
+    + '<div class="row2"><div class="field"><label>Brand</label><input type="text" id="s-brand" list="brands" maxlength="60" value="' + esc(S.brand) + '"/><datalist id="brands">' + ((S.grp && G.BRANDS[S.grp]) || []).map(function(b){ return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></div>'
+    + '<div class="field"><label>Model</label><input type="text" id="s-model" maxlength="80" value="' + esc(S.model) + '"/></div></div>'
+    + '<div class="field" style="max-width:160px"><label>Year (optional)</label><input type="number" id="s-year" inputmode="numeric" min="1950" max="2100" value="' + esc(S.year) + '"/></div>'
+    + (ready1 ? sizeHtml() : '')
+    + ((S.brand || S.model) ? '<a href="' + esc(lookUpUrl({ brand:S.brand, model:S.model, year_made:S.year, item:S.item })) + '" target="_blank" rel="noopener" style="font-size:13px">🔎 Look up this model online (specs, original price)</a>' : '') + '</div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>3. Condition and use</h4>'
+    + G.CONDITIONS.map(function(c){ return '<label class="cond' + (S.condition === c[0] ? ' on' : '') + '" data-cond="' + c[0] + '"><b>' + c[1] + '</b><span>' + c[2] + '</span></label>'; }).join('')
+    + '<label style="font-size:13px;color:var(--soft);display:block;margin-top:8px">Seasons used</label><div class="chips" id="s-yrs">' + yrs.map(function(y){ return '<button class="chip' + (S.years_used === y ? ' on' : '') + '" data-y="' + y + '">' + (y === 0 ? 'Never' : y === 10 ? '10+' : y) + '</button>'; }).join('') + '</div>'
+    + '<label style="font-size:13px;color:var(--soft);display:block">How hard</label><div class="chips" id="s-use">' + G.USAGE.map(function(u){ return '<button class="chip' + (S.usage === u[0] ? ' on' : '') + '" data-u="' + u[0] + '" title="' + esc(u[2]) + '">' + u[1] + '</button>'; }).join('') + '</div>'
+    + (S.usage ? '<div class="hint">' + esc(G.USAGE.filter(function(u){ return u[0] === S.usage; })[0][2]) + '</div>' : '') + '</div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>4. Photos</h4>'
+    + (it ? '<div class="hint">Buyers always ask for these — add them now and skip the back-and-forth:</div><ul class="checklist">' + it.shots.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '')
+    + (it && G.isBike(S.item) ? '<div class="lock">🔒 Include the serial number photo — it helps buyers check a bike isn’t stolen.</div>' : '')
+    + '<div class="thumbs" id="s-ph">' + S.photos.map(function(p, i){ return '<div class="t" style="background-image:url(\'' + esc(photoUrl(p.t || p.p)) + '\')">' + (i === 0 ? '<span class="cov">Cover</span>' : '') + '<button data-rm="' + i + '" aria-label="Remove">×</button></div>'; }).join('')
+    + (S.photos.length < 10 ? '<label class="addph">＋<input type="file" id="s-file" accept="image/*" multiple style="display:none"/></label>' : '') + '</div><div class="hint" id="s-phst">' + (S.photos.length ? S.photos.length + ' of 10' : 'Up to 10 photos. The first one is the cover.') + '</div></div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>5. Price and offers</h4>'
+    + '<div class="row2"><div class="field"><label>Price (everyone sees)</label><input type="number" id="s-price" inputmode="decimal" min="1" value="' + esc(S.price) + '"/></div>'
+    + '<div class="field"><label>🔒 Lowest you’ll take</label><input type="number" id="s-floor" inputmode="decimal" min="1" value="' + esc(S.floor) + '" placeholder="' + (S.price ? Math.round(S.price * 0.85) : '') + '"/></div></div>'
+    + '<div class="lock">🔒 <b>Only you see your lowest price.</b> Offers under it are turned down automatically without telling the buyer the number. Leave it empty to only hear about offers at your full price.</div>'
+    + '<label style="font-size:13px;color:var(--soft);display:block">When should offers reach you?</label><div class="chips" id="s-not">'
+    + '<button class="chip' + (S.notify === 'digest' ? ' on' : '') + '" data-n="digest">All together, once a day</button><button class="chip' + (S.notify === 'live' ? ' on' : '') + '" data-n="live">Live, as they come in</button></div>'
+    + (S.notify === 'digest' ? '<div class="field" style="max-width:220px"><label>At</label><select id="s-hour">' + Array.apply(null, Array(24)).map(function(_, hh){ return '<option value="' + hh + '"' + (Number(S.notify_hour) === hh ? ' selected' : '') + '>' + hourLabel(hh) + '</option>'; }).join('') + '</select></div><div class="hint">You get one notification a day with every offer that came in. You can always open them early.</div>' : '<div class="hint">Every offer at or above your lowest price notifies you right away.</div>')
+    + '</div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>6. Pickup and delivery</h4>'
+    + '<div class="field typeahead"><label>Pickup town</label><input type="text" id="s-town" autocomplete="off" value="' + esc(S.town) + '" placeholder="Start typing a town…"/><div class="tbox" id="s-tbox"></div><div class="hint">Buyers see the town and distance, never your address.</div></div>'
+    + '<label style="font-size:13px;color:var(--soft);display:block">Will you deliver?</label><div class="chips" id="s-del">' + [['no', 'No, pickup only'], ['yes', 'Yes'], ['negotiable', 'Negotiable']].map(function(x){ return '<button class="chip' + (S.delivery === x[0] ? ' on' : '') + '" data-d="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'
+    + (S.delivery !== 'no' ? '<div class="field" style="max-width:220px"><label>Delivery price ($, 0 = free)</label><input type="number" id="s-dp" inputmode="decimal" min="0" value="' + esc(S.delivery_price) + '"/></div>' : '') + '</div>'
+    + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>7. Title and details</h4>'
+    + '<div class="field"><label>Title</label><input type="text" id="s-title" maxlength="120" value="' + esc(S.title) + '"/></div>'
+    + '<div class="field"><label>Anything else (optional)</label><textarea id="s-desc" rows="4" maxlength="2000" placeholder="Why you’re selling, what’s included, any repairs…">' + esc(S.description) + '</textarea></div>'
+    + (it && it.safety ? '<div class="safety"><b>⚠️ Buyers will see a note about buying used ' + esc(it.name.toLowerCase()) + '.</b> Help them trust it: put the make date, how it was used and stored, and any falls or crashes in the description.</div>' : '')
+    + '</div>'
+    + '<div class="err" id="s-err"></div><button class="btn wide" id="s-post"' + (ready1 ? '' : ' disabled') + '>' + (S.id ? 'Save changes' : 'Post it') + '</button>'
+    + (S.id ? '<button class="btn ghost wide" id="s-cancel" style="margin-top:8px">Cancel editing</button>' : (S.grp ? '<button class="btn ghost wide" id="s-reset" style="margin-top:8px">Start over</button>' : ''));
+  m.innerHTML = h;
+  bindSell(m);
+}
+function bindSell(m){
+  m.querySelector('.step').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.sg) { S.grp = b.dataset.sg; S.sport = null; S.item = null; }
+    else if (b.dataset.ss) { S.sport = b.dataset.ss; S.item = null; }
+    else if (b.dataset.si) { if (S.item !== b.dataset.si) { S.size_label = ''; S.size_num = ''; S.foot_val = ''; } S.item = b.dataset.si; }
+    else return;
+    renderSell();
+  });
+  var txt = { 's-brand':'brand', 's-model':'model', 's-year':'year', 's-price':'price', 's-floor':'floor', 's-dp':'delivery_price', 's-desc':'description' };
+  Object.keys(txt).forEach(function(id){ var el = m.querySelector('#' + id); if (el) el.addEventListener('input', function(){
+    S[txt[id]] = el.value;
+    if ((id === 's-brand' || id === 's-model') && !S.titleTouched) { S.title = autoTitle(); m.querySelector('#s-title').value = S.title; }
+    if (id === 's-price') { var f = m.querySelector('#s-floor'); if (f) f.placeholder = S.price ? Math.round(S.price * 0.85) : ''; }
+  }); });
+  ['s-brand', 's-model'].forEach(function(id){ m.querySelector('#' + id).addEventListener('change', function(){ renderSellKeepScroll(); }); });
+  var ti = m.querySelector('#s-title'); ti.addEventListener('input', function(){ S.title = ti.value; S.titleTouched = !!ti.value.trim(); });
+  var fu = m.querySelector('#s-fu'), fv = m.querySelector('#s-fv');
+  if (fu) {
+    fu.value = S.foot_unit;
+    var upd = function(){ S.foot_unit = fu.value; S.foot_val = fv.value; var mo = G.footToMondo(fu.value, fv.value); S.size_num = mo == null ? '' : Math.round(mo * 2) / 2;
+      S.size_label = mo == null ? '' : { usm:'US M ' + fv.value, usw:'US W ' + fv.value, eu:'EU ' + fv.value, mondo:'Mondo ' + fv.value }[fu.value];
+      m.querySelector('#s-fl').textContent = mo == null ? '' : G.mondoLabel(mo); };
+    fu.addEventListener('change', upd); fv.addEventListener('input', upd);
+  }
+  var sn = m.querySelector('#s-num'); if (sn) sn.addEventListener('input', function(){ var it = G.item(S.item), k = G.SIZE_KINDS[it.size]; S.size_num = sn.value; S.size_label = sn.value ? sn.value + ' ' + k.unit : ''; });
+  var clickers = { 's-let':function(b){ S.size_label = S.size_label === b.dataset.let ? '' : b.dataset.let; }, 's-gen':function(b){ S.gender = S.gender === b.dataset.gen ? '' : b.dataset.gen; },
+    's-yrs':function(b){ S.years_used = Number(b.dataset.y); }, 's-use':function(b){ S.usage = b.dataset.u; }, 's-not':function(b){ S.notify = b.dataset.n; }, 's-del':function(b){ S.delivery = b.dataset.d; } };
+  Object.keys(clickers).forEach(function(id){ var el = m.querySelector('#' + id); if (el) el.addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; clickers[id](b); renderSellKeepScroll(); }); });
+  m.querySelectorAll('[data-cond]').forEach(function(c){ c.addEventListener('click', function(){ S.condition = c.dataset.cond; renderSellKeepScroll(); }); });
+  var hr = m.querySelector('#s-hour'); if (hr) hr.addEventListener('change', function(){ S.notify_hour = Number(hr.value); });
+  bindTown('s-town', 's-tbox', function(x){ S.town = x.label; S.lat = x.lat; S.lng = x.lng; });
+  m.querySelector('#s-town').addEventListener('input', function(){ S.town = this.value; S.lat = null; S.lng = null; });
+  m.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(e){ e.preventDefault(); var p = S.photos.splice(Number(b.dataset.rm), 1)[0];
+    if (p && p.fresh) sb().storage.from('gear-photos').remove([p.p, p.t].filter(Boolean)).then(function(){});
+    renderSellKeepScroll(); }); });
+  var fi = m.querySelector('#s-file'); if (fi) fi.addEventListener('change', function(){ addPhotos(Array.prototype.slice.call(fi.files)); });
+  m.querySelector('#s-post').addEventListener('click', postListing);
+  var rs = m.querySelector('#s-reset'); if (rs) rs.onclick = function(){ if (window.confirm('Clear this form?')) { S = newSell(); renderSell(); } };
+  var cn = m.querySelector('#s-cancel'); if (cn) cn.onclick = function(){ S = newSell(); go('mine'); };
+}
+function renderSellKeepScroll(){ var y = window.scrollY; renderSell(); window.scrollTo(0, y); }
+function shrink(file, max, q){
+  return new Promise(function(ok, bad){
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function(){ var sc = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(function(b){ b ? ok(b) : bad(new Error('Couldn’t read that photo')); }, 'image/jpeg', q); };
+    img.onerror = function(){ URL.revokeObjectURL(url); bad(new Error('Couldn’t read that photo')); };
+    img.src = url;
+  });
+}
+function addPhotos(files){
+  var st = document.getElementById('s-phst'), c = sb(), room = 10 - S.photos.length;
+  files = files.slice(0, room); if (!files.length || !c || !ME) return;
+  if (!S.tmp) S.tmp = S.id || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+  var i = 0;
+  (function next(){
+    if (i >= files.length) { renderSellKeepScroll(); return; }
+    st.textContent = 'Adding photo ' + (i + 1) + ' of ' + files.length + '…';
+    var f = files[i++], base = ME.id + '/' + S.tmp + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    Promise.all([shrink(f, 1600, 0.82), shrink(f, 480, 0.75)]).then(function(bs){
+      return c.storage.from('gear-photos').upload(base + '.jpg', bs[0], { contentType:'image/jpeg' }).then(function(r1){
+        if (r1.error) throw r1.error;
+        return c.storage.from('gear-photos').upload(base + '-t.jpg', bs[1], { contentType:'image/jpeg' }).then(function(r2){
+          S.photos.push({ p:base + '.jpg', t:r2.error ? null : base + '-t.jpg', fresh:true }); });
+      });
+    }).then(next, function(e){ toast(/bucket|not found/i.test((e && e.message) || '') ? 'Photos need the one-time database setup (section 101).' : 'Couldn’t add a photo: ' + ((e && e.message) || 'try again')); next(); });
+  })();
+}
+function postListing(){
+  var err = document.getElementById('s-err'), it = G.item(S.item), btn = document.getElementById('s-post');
+  var price = Number(S.price), floor = S.floor === '' ? price : Number(S.floor);
+  var fail = function(t){ err.textContent = t; };
+  if (!it) return fail('Pick what it is (step 1).');
+  if (!S.condition) return fail('Pick the condition (step 3).');
+  if (!S.photos.length) return fail('Add at least one photo (step 4).');
+  if (!(price > 0)) return fail('Set a price (step 5).');
+  if (!(floor > 0)) return fail('Your lowest price needs to be a number.');
+  if (floor > price) return fail('Your lowest price can’t be more than the price.');
+  if (!S.town.trim()) return fail('Add the pickup town (step 6).');
+  if (S.town && S.lat == null) return fail('Pick your town from the list as you type (step 6).');
+  if (!S.title.trim() || S.title.trim().length < 3) return fail('Add a title (step 7).');
+  if (S.year && !(Number(S.year) >= 1950 && Number(S.year) <= 2100)) return fail('That year doesn’t look right.');
+  err.textContent = ''; btn.disabled = true; btn.textContent = 'Posting…';
+  var row = { seller_id:ME.id, grp:S.grp, sport:S.sport, item:S.item, brand:S.brand.trim() || null, model:S.model.trim() || null, year_made:S.year ? Number(S.year) : null, title:S.title.trim(),
+    size_kind:it.size === 'none' ? null : it.size, size_label:S.size_label || null, size_num:S.size_num === '' ? null : Number(S.size_num), gender:S.gender || null,
+    condition:S.condition, years_used:S.years_used, usage:S.usage || null, description:S.description.trim() || null, price:price, delivery:S.delivery,
+    delivery_price:S.delivery === 'no' || S.delivery_price === '' ? null : Number(S.delivery_price), town:S.town.trim(), lat:S.lat, lng:S.lng,
+    photos:S.photos.map(function(p){ return { p:p.p, t:p.t || null }; }) };
+  var c = sb(), q = S.id ? c.from('gear_listings').update(row).eq('id', S.id).select('id').single() : c.from('gear_listings').insert(row).select('id').single();
+  q.then(function(r){
+    if (r.error) { btn.disabled = false; btn.textContent = S.id ? 'Save changes' : 'Post it'; return fail(/gear_listings|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : 'Couldn’t post: ' + r.error.message); }
+    var id = r.data.id, tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || null;
+    return c.from('gear_listing_private').upsert({ listing_id:id, floor:floor, notify:S.notify, notify_hour:Number(S.notify_hour), tz:tz }, { onConflict:'listing_id' }).then(function(r2){
+      if (r2.error) toast('Posted, but your lowest price didn’t save — edit the listing to set it.');
+      if (!PREFS.town || PREFS.town !== S.town) { PREFS.town = S.town; PREFS.lat = S.lat; PREFS.lng = S.lng; savePrefs(); }
+      var was = !!S.id, how = S.notify === 'live' ? 'as they come in' : 'together at ' + hourLabel(S.notify_hour); S = newSell();
+      toast(was ? 'Saved' : 'Posted! Offers reach you ' + how + '.');
+      MINE_TAB = 'selling'; go('mine');
+    });
+  });
+}
+function editListing(l){
+  var it = G.item(l.item) || {};
+  S = newSell();
+  Object.assign(S, { id:l.id, grp:l.grp, sport:l.sport, item:l.item, brand:l.brand || '', model:l.model || '', year:l.year_made || '', size_label:l.size_label || '', size_num:l.size_num == null ? '' : l.size_num,
+    gender:l.gender || '', condition:l.condition, years_used:l.years_used, usage:l.usage || '', photos:(l.photos || []).map(function(p){ return { p:p.p, t:p.t }; }), price:l.price,
+    delivery:l.delivery, delivery_price:l.delivery_price == null ? '' : l.delivery_price, town:l.town || '', lat:l.lat, lng:l.lng, title:l.title, titleTouched:true, description:l.description || '' });
+  if (it.size === 'foot' && l.size_label) { var mm = /^(US M|US W|EU|Mondo) ([\d.]+)/.exec(l.size_label); if (mm) { S.foot_unit = { 'US M':'usm', 'US W':'usw', 'EU':'eu', 'Mondo':'mondo' }[mm[1]]; S.foot_val = mm[2]; } }
+  sb().from('gear_listing_private').select('*').eq('listing_id', l.id).maybeSingle().then(function(r){
+    if (r.data) { S.floor = r.data.floor; S.notify = r.data.notify; S.notify_hour = r.data.notify_hour; }
+    closeSheet(); go('sell');
+  });
+}
+
+// ---- Mine
+function renderMine(){
+  var m = document.getElementById('main');
+  if (!ME) { m.innerHTML = '<div class="empty">Sign in to see what you’re selling, your offers and chats.<br/><br/><button class="btn" id="m-si">Sign in</button></div>'; m.querySelector('#m-si').onclick = function(){ openSignIn(renderMine); }; return; }
+  var tabs = [['selling', 'Selling'], ['buying', 'My offers'], ['deals', 'Chats'], ['sizes', 'My sizes']];
+  m.innerHTML = '<div class="subtabs">' + tabs.map(function(t){ return '<button class="chip' + (MINE_TAB === t[0] ? ' on' : '') + '" data-mt="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="mine-body"><div class="empty">Loading…</div></div>'
+    + '<div class="hint" style="margin-top:20px">Offers and messages come to your phone if phone notifications are on in <a href="/">Friend Calendar</a> (Settings → Phone notifications).</div>';
+  m.querySelectorAll('[data-mt]').forEach(function(b){ b.onclick = function(){ MINE_TAB = b.dataset.mt; renderMine(); }; });
+  ({ selling:mineSelling, buying:mineBuying, deals:mineDeals, sizes:mineSizes })[MINE_TAB]();
+}
+function statusBadge(l){
+  var left = Math.ceil((new Date(l.expires_at).getTime() - Date.now()) / 86400000);
+  if (l.status === 'active') return left <= 5 ? '<span class="badge b-st">Expires in ' + Math.max(0, left) + (left === 1 ? ' day' : ' days') + '</span>' : '<span class="badge b-fit">Live</span>';
+  return '<span class="badge b-st">' + ({ pending:'Deal in progress', sold:'Sold', expired:'Expired', removed:'Removed' }[l.status] || l.status) + '</span>';
+}
+function mineSelling(){
+  var body = document.getElementById('mine-body'), c = sb();
+  c.from('gear_listings').select('*').eq('seller_id', ME.id).neq('status', 'removed').order('created_at', { ascending:false }).then(function(r){
+    if (r.error) { body.innerHTML = '<div class="empty">' + (/gear_listings|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : esc(r.error.message)) + '</div>'; return; }
+    var list = r.data || [];
+    if (!list.length) { body.innerHTML = '<div class="empty">You’re not selling anything yet.<br/><br/><button class="btn" id="ms-sell">Sell something</button></div>'; body.querySelector('#ms-sell').onclick = function(){ go('sell'); }; return; }
+    body.innerHTML = list.map(function(l){
+      return '<div class="lrow" data-id="' + l.id + '"><div class="im" style="' + (cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title) + '</b><div class="meta">' + money(l.price) + ' · ' + ago(l.created_at) + '</div>' + statusBadge(l)
+        + '<span class="badge b-del" data-oc="' + l.id + '" style="display:none"></span>'
+        + '<div class="acts">' + (l.status === 'active' || l.status === 'pending' ? '<button class="btn small" data-act="offers">Offers</button>' : '')
+        + (l.status === 'expired' || (l.status === 'active' && new Date(l.expires_at).getTime() - Date.now() < 5 * 86400000) ? '<button class="btn small good" data-act="renew">Renew 30 days</button>' : '')
+        + (l.status === 'pending' ? '<button class="btn small ghost" data-act="relist">Fell through — relist</button>' : '')
+        + (l.status !== 'sold' ? '<button class="btn small ghost" data-act="sold">Mark sold</button><button class="btn small ghost" data-act="edit">Edit</button>' : '')
+        + '<button class="btn small ghost" data-act="view">View</button><button class="btn small danger" data-act="remove">Remove</button></div></div></div>';
+    }).join('');
+    list.forEach(function(l){ if (l.status !== 'active' && l.status !== 'pending') return; c.rpc('gear_seller_offers', { p_listing:l.id }).then(function(x){
+      var d = x.data, el = body.querySelector('[data-oc="' + l.id + '"]'); if (!d || !el) return;
+      var open = d.offers.filter(function(o){ return o.status === 'sent'; }).length;
+      var t = (open ? open + ' to answer' : '') + (d.waiting ? (open ? ' · ' : '') + d.waiting + ' arriving later' : '');
+      if (t) { el.textContent = t; el.style.display = 'inline-block'; }
+    }); });
+    body.querySelectorAll('.lrow').forEach(function(row){ row.querySelectorAll('[data-act]').forEach(function(b){ b.onclick = function(){
+      var l = list.filter(function(x){ return x.id === row.dataset.id; })[0], a = b.dataset.act;
+      if (a === 'offers') openOffers(l.id);
+      else if (a === 'view') openListing(l.id);
+      else if (a === 'edit') editListing(l);
+      else if (a === 'renew') setStatus(l, { status:'active', expires_at:new Date(Date.now() + 30 * 86400000).toISOString() }, 'Renewed for 30 days');
+      else if (a === 'relist') setStatus(l, { status:'active' }, 'Back on the market');
+      else if (a === 'sold') { var v = window.prompt('Sold for how much? (Only used for price guides later — never shown with your name.)', Math.round(l.price)); if (v === null) return; setStatus(l, { status:'sold', sold_price:Number(v) > 0 ? Number(v) : null }, 'Marked sold 🎉'); }
+      else if (a === 'remove') { if (window.confirm('Remove “' + l.title + '”? Anyone with an open offer will be told it sold or was taken down.')) setStatus(l, { status:'removed' }, 'Removed'); }
+    }; }); });
+  });
+}
+function setStatus(l, patch, msg){ sb().from('gear_listings').update(patch).eq('id', l.id).then(function(r){ toast(r.error ? 'Couldn’t save: ' + r.error.message : msg); renderMine(); }); }
+function openOffers(listingId){
+  var c = sb();
+  Promise.all([c.from('gear_listings').select('*').eq('id', listingId).maybeSingle(), c.rpc('gear_seller_offers', { p_listing:listingId }), c.from('gear_listing_private').select('*').eq('listing_id', listingId).maybeSingle()]).then(function(rs){
+    var l = rs[0].data, d = rs[1].data, pv = rs[2].data || {};
+    if (!l || !d) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">Couldn’t load the offers.</div>'); return; }
+    var open = d.offers.filter(function(o){ return o.status === 'sent'; }), done = d.offers.filter(function(o){ return o.status !== 'sent'; });
+    var row = function(o){ return '<div class="ofrow"><span class="amt">' + money(o.amount) + '</span><span style="flex:1;font-size:13px">' + (o.buyer ? '<b>' + esc(o.buyer) + '</b> · ' : 'Someone · ') + ago(o.at) + (o.wants_delivery ? ' · 🚚 wants delivery' : '') + (o.note ? '<br/>“' + esc(o.note) + '”' : '') + '</span>'
+      + (o.status === 'sent' ? '<button class="btn small good" data-acc="' + o.id + '">Accept</button><button class="btn small ghost" data-pass="' + o.id + '">Pass</button>'
+        : o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button>' : '<span class="meta">Passed</span>') + '</div>'; };
+    var s = openSheet('<button class="x" id="x">×</button><h3>Offers</h3><div class="meta" style="margin-bottom:8px">' + esc(l.title) + ' · asking ' + money(l.price) + ' · your lowest ' + money(pv.floor || l.price) + '</div>'
+      + (open.length ? open.map(row).join('') : '<div class="hint">No offers waiting for an answer.</div>')
+      + (d.waiting ? '<div class="lock">📬 ' + d.waiting + (d.waiting === 1 ? ' offer is' : ' offers are') + ' arriving together at ' + hourLabel(pv.notify_hour) + '. <button class="btn small" id="of-now">See them now</button></div>' : '')
+      + (d.below ? '<div class="hint" style="margin:8px 0">' + d.below + (d.below === 1 ? ' offer was' : ' offers were') + ' under your lowest price (highest ' + money(d.below_max) + ') and turned down automatically.</div>' : '')
+      + (done.length ? '<div class="sec">Answered</div>' + done.map(row).join('') : '')
+      + '<div class="sec">Settings</div><div class="row2"><div class="field"><label>🔒 Lowest you’ll take</label><input type="number" id="of-floor" value="' + esc(pv.floor || l.price) + '"/></div>'
+      + '<div class="field"><label>Offers arrive</label><select id="of-mode"><option value="live">Live</option>' + Array.apply(null, Array(24)).map(function(_, hh){ return '<option value="' + hh + '">Daily at ' + hourLabel(hh) + '</option>'; }).join('') + '</select></div></div>'
+      + '<button class="btn small" id="of-save">Save</button>');
+    s.querySelector('#x').onclick = closeSheet;
+    s.querySelector('#of-mode').value = pv.notify === 'live' ? 'live' : String(pv.notify_hour == null ? 19 : pv.notify_hour);
+    var now = s.querySelector('#of-now'); if (now) now.onclick = function(){ c.rpc('gear_release', { p_listing:listingId }).then(function(){ openOffers(listingId); }); };
+    s.querySelectorAll('[data-acc]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Accept this offer? The buyer gets a notification and you can message each other. The listing shows as “deal in progress”.')) return;
+      c.rpc('gear_decide', { p_offer:b.dataset.acc, p_accept:true }).then(function(r){ if (r.data && r.data.ok) { toast('Accepted — say hi!'); openDeal(b.dataset.acc); } else toast((r.data && r.data.error) || 'Couldn’t accept'); }); }; });
+    s.querySelectorAll('[data-pass]').forEach(function(b){ b.onclick = function(){ c.rpc('gear_decide', { p_offer:b.dataset.pass, p_accept:false }).then(function(){ openOffers(listingId); }); }; });
+    s.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    s.querySelector('#of-save').onclick = function(){
+      var fl = Number(s.querySelector('#of-floor').value), md = s.querySelector('#of-mode').value;
+      if (!(fl > 0) || fl > Number(l.price)) { toast('Lowest price must be between $1 and your price'); return; }
+      c.from('gear_listing_private').upsert({ listing_id:listingId, floor:fl, notify:md === 'live' ? 'live' : 'digest', notify_hour:md === 'live' ? (pv.notify_hour || 19) : Number(md), tz:Intl.DateTimeFormat().resolvedOptions().timeZone || null }, { onConflict:'listing_id' })
+        .then(function(r){ toast(r.error ? 'Couldn’t save' : 'Saved'); });
+    };
+  });
+}
+function mineBuying(){
+  var body = document.getElementById('mine-body');
+  sb().from('gear_offers').select('*, gear_listings(id, title, price, photos, status)').eq('buyer_id', ME.id).order('created_at', { ascending:false }).limit(100).then(function(r){
+    if (r.error) { body.innerHTML = '<div class="empty">' + esc(r.error.message) + '</div>'; return; }
+    var list = r.data || [];
+    if (!list.length) { body.innerHTML = '<div class="empty">No offers yet. Find something in Browse and make an offer.</div>'; return; }
+    body.innerHTML = list.map(function(o){ var l = o.gear_listings || {};
+      return '<div class="lrow"><div class="im" style="' + (l.photos && cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title || 'No longer listed') + '</b><div class="meta">Your offer ' + money(o.amount) + (l.price ? ' · asking ' + money(l.price) : '') + ' · ' + ago(o.created_at) + '</div>'
+        + '<div style="font-size:13px">' + offerStatusText(o, l) + '</div><div class="acts">' + (o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button>' : '') + (l.id ? '<button class="btn small ghost" data-view="' + l.id + '">View</button>' : '') + '</div></div></div>'; }).join('');
+    body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    body.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ openListing(b.dataset.view); }; });
+  });
+}
+function mineDeals(){
+  var body = document.getElementById('mine-body');
+  sb().rpc('gear_my_deals').then(function(r){
+    var list = r.data || [];
+    if (!list.length) { body.innerHTML = '<div class="empty">Chats open here once an offer is accepted.</div>'; return; }
+    body.innerHTML = list.map(function(d){ return '<div class="lrow" data-chat="' + d.offer_id + '" style="cursor:pointer"><div class="im" style="' + (d.photo ? 'background-image:url(\'' + esc(photoUrl(d.photo.t || d.photo.p)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(d.title) + '</b><div class="meta">' + (d.i_am === 'seller' ? 'Selling to ' : 'Buying from ') + esc(d.other) + ' · ' + money(d.amount) + '</div><div class="meta">' + (d.last ? 'Last message ' + ago(d.last) : 'No messages yet') + (d.listing_status === 'sold' ? ' · Sold' : '') + '</div></div></div>'; }).join('');
+    body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+  });
+}
+function openDeal(offerId){
+  var c = sb();
+  c.rpc('gear_my_deals').then(function(r){
+    var d = (r.data || []).filter(function(x){ return x.offer_id === offerId; })[0];
+    if (!d) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This chat isn’t available.</div>'); return; }
+    var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + money(d.amount) + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
+      + '<div class="chat" id="chat"><div class="hint">Loading…</div></div>'
+      + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Set up pickup — where and when works?"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
+      + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div>'
+      + (d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
+      + '<a href="#" id="ch-view" style="display:inline-block;margin-top:10px;font-size:13px">View listing</a>');
+    s.querySelector('#x').onclick = closeSheet;
+    s.querySelector('#ch-view').onclick = function(e){ e.preventDefault(); openListing(d.listing_id); };
+    var seen = 0;
+    function load(){ c.from('gear_messages').select('*').eq('offer_id', offerId).order('created_at', { ascending:true }).then(function(x){
+      var el = document.getElementById('chat'); if (!el) return clearInterval(openDeal._poll);
+      var ms = x.data || []; if (ms.length === seen && seen) return; seen = ms.length;
+      el.innerHTML = ms.length ? ms.map(function(m){ return '<div class="msg' + (m.from_id === ME.id ? ' mine' : '') + '">' + esc(m.text) + '<i>' + ago(m.created_at) + '</i></div>'; }).join('') : '<div class="hint">' + (d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>';
+      el.scrollTop = el.scrollHeight;
+    }); }
+    load(); clearInterval(openDeal._poll); openDeal._poll = setInterval(load, 8000);
+    s.querySelector('#ch-s').onclick = function(){ var t = s.querySelector('#ch-t'), v = t.value.trim(); if (!v) return; t.value = '';
+      c.from('gear_messages').insert({ offer_id:offerId, from_id:ME.id, text:v.slice(0, 1000) }).then(function(x){ if (x.error) { toast('Couldn’t send'); t.value = v; } else { seen = -1; load(); } }); };
+    var so = s.querySelector('#ch-sold'); if (so) so.onclick = function(){ c.from('gear_listings').update({ status:'sold', sold_price:d.amount }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Marked sold 🎉'); openDeal(offerId); }); };
+    var rl = s.querySelector('#ch-relist'); if (rl) rl.onclick = function(){ if (!window.confirm('Put it back on the market? Other buyers can make offers again.')) return; c.from('gear_listings').update({ status:'active' }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Back on the market'); }); };
+  });
+}
+function mineSizes(){ document.getElementById('mine-body').innerHTML = sizesFormHtml(); bindSizes(document.getElementById('mine-body'), function(){ toast('Sizes saved'); }); }
+function openSizes(){ var s = openSheet('<button class="x" id="x">×</button><h3>My sizes</h3>' + sizesFormHtml()); s.querySelector('#x').onclick = closeSheet; bindSizes(s, function(){ closeSheet(); F.fits = true; renderBrowse(); }); }
+function sizesFormHtml(){
+  var z = PREFS.sizes || {}, sel = function(id, letters, cur){ return '<select id="' + id + '"><option value="">—</option>' + letters.map(function(x){ return '<option' + (cur === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>'; };
+  return '<div class="hint" style="margin-bottom:10px">Set these once and “Fits me” hides gear that won’t fit — size 6 boots stay out of the way of a size 9 foot. Stored on your account, never shown to anyone.</div>'
+    + '<div class="field"><label>Foot</label><div class="row2"><select id="z-fu"><option value="usm">US men’s</option><option value="usw">US women’s</option><option value="eu">EU</option><option value="mondo">Mondo (cm)</option></select><input type="number" id="z-fv" step="0.5" inputmode="decimal" value="' + (z.foot ? Math.round((z.foot - 18) * 2) / 2 : '') + '"/></div><div class="hint" id="z-fl">' + esc(z.foot ? G.mondoLabel(z.foot) : '') + '</div></div>'
+    + '<div class="field"><label>Height (cm) — for ski, board and pole lengths</label><input type="number" id="z-h" inputmode="numeric" value="' + esc(z.height || '') + '" placeholder="e.g. 175"/></div>'
+    + '<div class="row2"><div class="field"><label>Clothing</label>' + sel('z-cl', G.SIZE_KINDS.apparel.letters, z.clothing) + '</div><div class="field"><label>Gloves</label>' + sel('z-gl', G.SIZE_KINDS.glove.letters, z.glove) + '</div></div>'
+    + '<div class="row2"><div class="field"><label>Helmet</label>' + sel('z-he', ['XS', 'S', 'M', 'L', 'XL'], z.helmet) + '</div><div class="field"><label>Bike frame</label>' + sel('z-fr', G.SIZE_KINDS.frame.letters, z.frame) + '</div></div>'
+    + '<div class="field"><label>Cut</label>' + '<select id="z-cut"><option value="">Any</option><option value="mens"' + (z.cut === 'mens' ? ' selected' : '') + '>Men’s</option><option value="womens"' + (z.cut === 'womens' ? ' selected' : '') + '>Women’s</option></select></div>'
+    + '<button class="btn wide" id="z-save">Save my sizes</button>';
+}
+function bindSizes(root, done){
+  var fu = root.querySelector('#z-fu'), fv = root.querySelector('#z-fv');
+  var upd = function(){ var mo = G.footToMondo(fu.value, fv.value); root.querySelector('#z-fl').textContent = mo ? G.mondoLabel(mo) : ''; };
+  fu.addEventListener('change', upd); fv.addEventListener('input', upd);
+  root.querySelector('#z-save').onclick = function(){
+    var mo = G.footToMondo(fu.value, fv.value), h = Number(root.querySelector('#z-h').value);
+    PREFS.sizes = { foot:mo ? Math.round(mo * 2) / 2 : null, height:h >= 80 && h <= 230 ? h : null, clothing:root.querySelector('#z-cl').value || null, glove:root.querySelector('#z-gl').value || null,
+      helmet:root.querySelector('#z-he').value || null, frame:root.querySelector('#z-fr').value || null, cut:root.querySelector('#z-cut').value || null };
+    savePrefs(); done();
+  };
+}
+
+// ---------------- sign in ----------------
+function openSignIn(after){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as Friend Calendar and the map.</div>'
+    + '<div class="field" style="margin-top:10px"><label>Email</label><input type="email" id="si-e" autocomplete="email"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-p" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button>'
+    + '<div class="hint" style="margin-top:10px">New here? <a href="/">Create a free account in Friend Calendar</a>, then come back.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#si-go').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Signing in…';
+    AS.auth.signIn(s.querySelector('#si-e').value, s.querySelector('#si-p').value).then(function(r){
+      if (!r.ok) { b.disabled = false; b.textContent = 'Sign in'; s.querySelector('#si-err').textContent = r.error || 'Couldn’t sign in'; return; }
+      closeSheet(); setMe(AS.auth.user()); if (after) after();
+    });
+  };
+}
+document.getElementById('me').addEventListener('click', function(){
+  if (!ME) return openSignIn(function(){ go(VIEW); });
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + esc((AS.auth.profile() && (AS.auth.profile().name || AS.auth.profile().display_name)) || 'Signed in') + '</h3>'
+    + '<button class="btn wide" id="a-mine" style="margin-top:8px">My listings, offers and chats</button><button class="btn ghost wide" id="a-sizes" style="margin-top:8px">My sizes</button><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#a-mine').onclick = function(){ closeSheet(); MINE_TAB = 'selling'; go('mine'); };
+  s.querySelector('#a-sizes').onclick = function(){ closeSheet(); MINE_TAB = 'sizes'; go('mine'); };
+  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); go('browse'); }); };
+});
+function setMe(u){
+  ME = u || null;
+  var p = AS.auth.profile && AS.auth.profile();
+  document.getElementById('me').textContent = ME ? ((p && (p.first_name || (p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
+  if (ME && sb()) sb().from('gear_prefs').select('*').eq('user_id', ME.id).maybeSingle().then(function(r){
+    if (r.data) { PREFS.sizes = r.data.sizes || PREFS.sizes; if (r.data.town) { PREFS.town = r.data.town; PREFS.lat = r.data.lat; PREFS.lng = r.data.lng; } try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {} }
+    else if (hasSizes() || PREFS.town) savePrefs();
+  });
+}
+
+// ---------------- start ----------------
+function start(){
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('mine')) { MINE_TAB = qs.get('mine') === 'offers' ? 'buying' : 'selling'; go('mine'); }
+  else if (qs.get('sell')) go('sell');
+  else go('browse');
+  if (qs.get('l')) openListing(qs.get('l'));
+  if (qs.get('offers') && ME) openOffers(qs.get('offers'));
+  if (qs.get('deal') && ME) openDeal(qs.get('deal'));
+}
+if (window.AS && AS.auth) {
+  AS.auth.ready().then(function(r){ setMe(r && r.user); start(); }, function(){ start(); });
+  AS.auth.onChange(function(u){ if (!!u !== !!ME) { setMe(u); go(VIEW); } });
+} else start();
+</script>
+</body>
+</html>

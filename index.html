@@ -605,6 +605,7 @@
   <div id="more-menu" hidden>
     <button class="btn" id="profile-btn">My profile</button>
     <button class="btn" id="map-btn">🗺 Outdoors map</button>
+    <button class="btn" id="gear-btn">🎒 Gear — buy &amp; sell</button>
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
@@ -9416,6 +9417,7 @@ function renderAvoidTab(card, me, tabs){
 document.getElementById('profile-btn').addEventListener('click', function(){ renderProfile(); openSheet(); });
 // The Outdoors map is the same site and the same sign-in: you arrive there signed in as you.
 document.getElementById('map-btn').addEventListener('click', function(){ location.href = '/outdoors/'; });
+document.getElementById('gear-btn').addEventListener('click', function(){ location.href = '/gear/'; });
 document.getElementById('biz-btn').addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
 
 /* ---------------- PLAYDATE MATCHING ---------------- */
