@@ -7,24 +7,42 @@ var G = window.GEAR = {};
 // ---- How things are sized. 'fit' = which "My sizes" field it's checked against (blank = never hidden).
 G.SIZE_KINDS = {
   foot:    { label:'Size', fit:'foot' },
-  ski:     { label:'Length (cm)', unit:'cm', fit:'height', range:function(h){ return [h - 20, h + 5]; } },
-  board:   { label:'Length (cm)', unit:'cm', fit:'height', range:function(h){ return [h - 32, h - 8]; } },
-  xcski:   { label:'Length (cm)', unit:'cm', fit:'height', range:function(h){ return [h, h + 30]; } },
+  ski:     { label:'Length (cm)', unit:'cm', fit:'height', wt:true, range:function(h){ return [h - 20, h + 5]; } },
+  board:   { label:'Length (cm)', unit:'cm', fit:'height', wt:true, range:function(h){ return [h - 32, h - 8]; } },
+  xcski:   { label:'Length (cm)', unit:'cm', fit:'height', wt:true, range:function(h){ return [h, h + 30]; } },
   pole:    { label:'Length (cm)', unit:'cm', fit:'height', range:function(h){ return [Math.round(h * 0.64), Math.round(h * 0.74)]; } },
   xcpole:  { label:'Length (cm)', unit:'cm', fit:'height', range:function(h){ return [Math.round(h * 0.80), Math.round(h * 0.93)]; } },
   skin:    { label:'Fits skis up to (cm)', unit:'cm' },
-  apparel: { label:'Size', letters:['XXS','XS','S','M','L','XL','XXL','XXXL'], fit:'clothing', gender:true },
+  // Tops and bottoms are separate (plenty of people are an L jacket and XL pants). Measurements are optional and,
+  // when both the buyer and the seller have one, they beat the letter size.
+  top:     { label:'Size', letters:['XXS','XS','S','M','L','XL','XXL','XXXL'], fit:'top', gender:true, meas:['chest'] },
+  bottom:  { label:'Size', letters:['XXS','XS','S','M','L','XL','XXL','XXXL'], fit:'bottom', gender:true, meas:['waist', 'inseam'] },
+  apparel: { label:'Size', letters:['XXS','XS','S','M','L','XL','XXL','XXXL'], fit:'clothing', gender:true, meas:['chest', 'waist'] },
   glove:   { label:'Size', letters:['XS','S','M','L','XL','XXL'], fit:'glove', gender:true },
-  helmet:  { label:'Size', letters:['XS','S','M','L','XL','One size'], fit:'helmet' },
+  helmet:  { label:'Size', letters:['XS','S','M','L','XL','One size'], fit:'helmet', meas:['head'] },
   frame:   { label:'Frame size', letters:['XXS','XS','S','M','L','XL','XXL'], fit:'frame' },
   letter:  { label:'Size', letters:['XS','S','M','L','XL','XXL'] },
-  boat:    { label:'Length (ft)', unit:'ft' },
+  boat:    { label:'Length (ft)', unit:'ft', wt:true, wtLabel:'Paddler weight / max load' },
   rope:    { label:'Length (m)', unit:'m' },
   volume:  { label:'Volume (L)', unit:'L' },
   people:  { label:'Sleeps', unit:'people' },
   temp:    { label:'Rated to (°C)', unit:'°C' },
   none:    { label:'' }
 };
+
+// Body measurements, stored in cm. tol = how far apart (cm) still counts as a fit. head is a range on the helmet ("55–59 cm").
+G.MEAS = {
+  chest:  { name:'Chest', hint:'around the fullest part', tol:5 },
+  waist:  { name:'Waist', hint:'where your pants sit', tol:4 },
+  inseam: { name:'Inseam', hint:'crotch to ankle', tol:3 },
+  head:   { name:'Head', hint:'around your forehead', range:true, unit:'cm' }
+};
+G.toCm = function(u, v){ v = Number(v); return v > 0 ? Math.round((u === 'in' ? v * 2.54 : v) * 2) / 2 : null; };
+G.fromCm = function(u, v){ return v == null || v === '' ? '' : u === 'in' ? Math.round(v / 2.54 * 2) / 2 : v; };
+G.toKg = function(u, v){ v = Number(v); return v > 0 ? Math.round((u === 'lb' ? v * 0.45359 : v) * 2) / 2 : null; };
+G.fromKg = function(u, v){ return v == null || v === '' ? '' : u === 'lb' ? Math.round(v / 0.45359) : v; };
+G.cmLabel = function(v){ return v + ' cm / ' + Math.round(v / 2.54 * 2) / 2 + ' in'; };
+G.kgLabel = function(v){ return Math.round(v / 0.45359) + ' lb / ' + v + ' kg'; };
 
 // ---- Photo checklists: what buyers always ask to see.
 G.SHOTS = {
@@ -65,7 +83,7 @@ G.ITEMS = {
   splitboard:['Splitboard','board','ski'], split_bindings:['Splitboard bindings','letter','any'],
   snowshoes:['Snowshoes','none','any'],
   beacon:['Avalanche transceiver','none','beacon','beacon'], probe:['Probe','none','any'], shovel:['Shovel','none','any'], airbag:['Airbag pack','volume','pack','airbag'],
-  snow_helmet:['Helmet','helmet','helmet','helmet'], goggles:['Goggles','none','any'], snow_jacket:['Jacket','apparel','wear'], snow_pants:['Pants','apparel','wear'], snow_gloves:['Gloves / mitts','glove','wear'], snow_pack:['Pack','volume','pack'],
+  snow_helmet:['Helmet','helmet','helmet','helmet'], goggles:['Goggles','none','any'], snow_jacket:['Jacket','top','wear'], snow_pants:['Pants','bottom','wear'], snow_gloves:['Gloves / mitts','glove','wear'], snow_pack:['Pack','volume','pack'],
   mtb:['Mountain bike','frame','bike'], road_bike:['Road bike','frame','bike'], gravel_bike:['Gravel bike','frame','bike'], ebike:['E-bike','frame','bike'], bmx:['BMX / dirt jump bike','none','bike'], kids_bike:['Kids’ bike','none','bike'],
   wheels:['Wheels','none','any'], fork:['Fork','none','any'], shock:['Rear shock','none','any'], drivetrain:['Drivetrain parts','none','any'], brakes:['Brakes','none','any'], pedals:['Pedals','none','any'],
   bike_helmet:['Helmet','helmet','helmet','helmet'], fullface:['Full-face helmet','helmet','helmet','helmet'], bike_shoes:['Shoes','foot','shoe'], pads:['Pads / armour','apparel','wear'], bike_wear:['Clothing','apparel','wear'], bike_pack:['Pack / hydration','volume','pack'], bike_rack:['Car rack','none','any'],
@@ -73,17 +91,17 @@ G.ITEMS = {
   ww_kayak:['Whitewater kayak','boat','boat'], sea_kayak:['Sea / touring kayak','boat','boat'], rec_kayak:['Recreational kayak','boat','boat'], kayak_paddle:['Paddle','none','any'], spray_skirt:['Spray skirt','letter','any'],
   sup:['SUP board','boat','board'], sup_paddle:['Paddle','none','any'],
   surfboard:['Surfboard','boat','board'], wetsuit:['Wetsuit','apparel','wear'], leash:['Leash','none','any'],
-  pfd:['PFD / life jacket','apparel','wear','pfd'], drysuit:['Drysuit / drytop','apparel','wear'], water_helmet:['Helmet','helmet','helmet','helmet'], dry_bag:['Dry bags','volume','any'],
-  climb_shoes:['Climbing shoes','foot','shoe'], harness:['Harness','apparel','soft','soft'], rope:['Rope','rope','soft','soft'], quickdraws:['Quickdraws','none','hard','hard'], cams:['Cams / nuts','none','hard','hard'],
+  pfd:['PFD / life jacket','top','wear','pfd'], drysuit:['Drysuit / drytop','apparel','wear'], water_helmet:['Helmet','helmet','helmet','helmet'], dry_bag:['Dry bags','volume','any'],
+  climb_shoes:['Climbing shoes','foot','shoe'], harness:['Harness','bottom','soft','soft'], rope:['Rope','rope','soft','soft'], quickdraws:['Quickdraws','none','hard','hard'], cams:['Cams / nuts','none','hard','hard'],
   belay:['Belay device / carabiners','none','hard','hard'], climb_helmet:['Helmet','helmet','helmet','helmet'], crash_pad:['Crash pad','none','any'], chalk:['Chalk bag','none','any'],
   ice_tools:['Ice tools / axe','none','hard','ice'], crampons:['Crampons','none','hard','ice'], ice_screws:['Ice screws','none','hard','ice'], mtn_boots:['Mountaineering boots','foot','boot'],
   hike_boots:['Hiking boots','foot','shoe'], trail_shoes:['Trail shoes','foot','shoe'], backpack:['Backpack','volume','pack'], daypack:['Daypack','volume','pack'], trek_poles:['Trekking poles','none','any'],
   tent:['Tent','people','tent'], sleeping_bag:['Sleeping bag','temp','any'], sleeping_pad:['Sleeping pad','none','any'], stove:['Stove / cook kit','none','any'], water_filter:['Water filter','none','any'], bear_can:['Bear canister','none','any'],
   cooler:['Cooler','volume','any'], camp_chair:['Chairs / table','none','any'], lantern:['Lights / lantern','none','any'],
-  outer_jacket:['Jacket','apparel','wear'], outer_pants:['Pants','apparel','wear'], run_vest:['Running vest','volume','pack'],
+  outer_jacket:['Jacket','top','wear'], outer_pants:['Pants','bottom','wear'], run_vest:['Running vest','volume','pack'],
   skateboard:['Skateboard','none','board'], skate_shoes:['Shoes','foot','shoe'], inline_skates:['Inline / roller skates','foot','boot'], ice_skates:['Ice skates','foot','boot'], skate_helmet:['Helmet','helmet','helmet','helmet'], skate_pads:['Pads','apparel','wear'],
   rod:['Rod','none','any'], reel:['Reel','none','any'], fly_rod:['Fly rod','none','any'], waders:['Waders','foot','wear'], tackle:['Tackle / flies','none','any'],
-  moto_helmet:['Helmet','helmet','helmet','helmet'], moto_jacket:['Jacket','apparel','wear'], moto_pants:['Pants','apparel','wear'], moto_boots:['Boots','foot','boot'], moto_gloves:['Gloves','glove','wear'], moto_goggles:['Goggles','none','any'], moto_armour:['Armour / pressure suit','apparel','wear'],
+  moto_helmet:['Helmet','helmet','helmet','helmet'], moto_jacket:['Jacket','top','wear'], moto_pants:['Pants','bottom','wear'], moto_boots:['Boots','foot','boot'], moto_gloves:['Gloves','glove','wear'], moto_goggles:['Goggles','none','any'], moto_armour:['Armour / pressure suit','top','wear'],
   other:['Something else','none','any']
 };
 

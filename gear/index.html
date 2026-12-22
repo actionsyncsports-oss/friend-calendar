@@ -196,15 +196,42 @@ function bindTown(inputId, boxId, onPick){
 // ---------------- fit ----------------
 // true = fits your saved sizes, false = doesn't, null = can't tell (no size saved or not a sized thing).
 function fitsMe(l){
-  var k = G.SIZE_KINDS[l.size_kind], z = PREFS.sizes || {};
-  if (!k || !k.fit) return null;
+  var k = G.SIZE_KINDS[l.size_kind], z = PREFS.sizes || {}, a = l.attrs || {}, res = null;
+  if (!k || (!k.fit && !k.wt)) return null;
+  function add(v){ if (v === false) res = false; else if (v === true && res !== false) res = true; }
   if (k.gender && z.cut && l.gender && l.gender !== 'unisex' && l.gender !== z.cut) return false;
-  if (k.fit === 'foot') return z.foot && l.size_num ? Math.abs(Number(l.size_num) - Number(z.foot)) <= 0.5 : null;
-  if (k.fit === 'height') { if (!z.height || !l.size_num) return null; var r = k.range(Number(z.height)); return l.size_num >= r[0] && l.size_num <= r[1]; }
-  var mine = z[k.fit]; if (!mine || !l.size_label) return null;
-  return l.size_label === 'One size' || l.size_label === mine;
+  if (k.fit === 'foot') add(z.foot && l.size_num ? Math.abs(Number(l.size_num) - Number(z.foot)) <= 0.5 : null);
+  else if (k.fit === 'height') { if (z.height && l.size_num) { var r = k.range(Number(z.height)); add(l.size_num >= r[0] && l.size_num <= r[1]); } }
+  else if (k.fit) {
+    // Measurements beat letter sizes when both sides have them.
+    var measured = false;
+    (k.meas || []).forEach(function(mk){
+      var M = G.MEAS[mk], me = Number(z[mk]);
+      if (!me) return;
+      if (M.range) { if (a[mk + '_min'] != null && a[mk + '_max'] != null) { measured = true; add(me >= a[mk + '_min'] - 0.5 && me <= a[mk + '_max'] + 0.5); } }
+      else if (a[mk] != null) { measured = true; add(Math.abs(me - Number(a[mk])) <= M.tol); }
+    });
+    if (!measured && l.size_label) {
+      var mine = k.fit === 'top' ? [z.top || z.clothing] : k.fit === 'bottom' ? [z.bottom || z.clothing] : k.fit === 'clothing' ? [z.top, z.bottom, z.clothing] : [z[k.fit]];
+      mine = mine.filter(Boolean);
+      if (mine.length) add(l.size_label === 'One size' || mine.indexOf(l.size_label) !== -1);
+    }
+  }
+  if (k.wt && z.weight && (a.wt_min != null || a.wt_max != null)) add((a.wt_min == null || z.weight >= a.wt_min - 2) && (a.wt_max == null || z.weight <= a.wt_max + 2));
+  return res;
 }
-function hasSizes(){ var z = PREFS.sizes || {}; return !!(z.foot || z.height || z.clothing || z.glove || z.helmet || z.frame); }
+function measRowsHtml(l){
+  var a = l.attrs || {}, k = G.SIZE_KINDS[l.size_kind] || {}, parts = [];
+  ['chest', 'waist', 'inseam'].forEach(function(mk){ if (a[mk] != null) parts.push(G.MEAS[mk].name + ' ' + G.cmLabel(a[mk])); });
+  var h = parts.length ? '<b>Measures</b><span>' + esc(parts.join(' · ')) + '</span>' : '';
+  if (a.head_min != null && a.head_max != null) h += '<b>Head</b><span>' + esc(a.head_min + '–' + a.head_max + ' cm') + '</span>';
+  if (a.wt_min != null || a.wt_max != null) {
+    var lb = function(v){ return Math.round(v / 0.45359); }, w = a.wt_min != null && a.wt_max != null ? lb(a.wt_min) + '–' + lb(a.wt_max) + ' lb (' + a.wt_min + '–' + a.wt_max + ' kg)' : a.wt_max != null ? 'up to ' + G.kgLabel(a.wt_max) : 'from ' + G.kgLabel(a.wt_min);
+    h += '<b>' + (k.wtLabel ? 'Load' : 'Rider weight') + '</b><span>' + esc(w) + '</span>';
+  }
+  return h;
+}
+function hasSizes(){ var z = PREFS.sizes || {}; return ['foot', 'height', 'weight', 'top', 'bottom', 'clothing', 'glove', 'helmet', 'frame', 'chest', 'waist', 'inseam', 'head'].some(function(x){ return !!z[x]; }); }
 
 // ---------------- views ----------------
 document.querySelectorAll('nav.tabs button').forEach(function(b){ b.addEventListener('click', function(){ go(b.dataset.view); }); });
@@ -325,6 +352,7 @@ function openListing(id){
       + '<b>Sport</b><span>' + esc(sp ? sp.name : l.sport) + ' · ' + esc(it.name || '') + '</span>'
       + (l.brand || l.model ? '<b>Make</b><span>' + esc([l.brand, l.model].filter(Boolean).join(' ')) + (l.year_made ? ' (' + l.year_made + ')' : '') + '</span>' : '')
       + (l.size_label ? '<b>Size</b><span>' + esc(l.size_label) + (l.gender ? ' · ' + esc({ mens:'Men’s', womens:'Women’s', unisex:'Unisex', kids:'Kids’' }[l.gender]) : '') + '</span>' : '')
+      + measRowsHtml(l)
       + '<b>Condition</b><span>' + esc(condName(l.condition)) + '</span>'
       + (l.years_used != null || l.usage ? '<b>Used</b><span>' + (l.years_used != null ? (l.years_used === 0 ? 'Never' : l.years_used + (l.years_used >= 10 ? '+' : '') + (l.years_used === 1 ? ' season' : ' seasons')) : '') + (l.usage ? ', ' + esc((G.USAGE.filter(function(u){ return u[0] === l.usage; })[0] || [0, ''])[1].toLowerCase()) + ' use' : '') + '</span>' : '')
       + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + Math.round(l.km) + ' km away' : '') + '</span>'
@@ -393,7 +421,7 @@ function drawOfferArea(l){
 }
 
 // ---- Sell
-function newSell(){ return { id:null, grp:null, sport:null, item:null, brand:'', model:'', year:'', size_label:'', size_num:'', gender:'', foot_unit:'usm', foot_val:'', condition:'', years_used:null, usage:'', photos:[], price:'', floor:'', notify:'digest', notify_hour:19, delivery:'no', delivery_price:'', town:PREFS.town || '', lat:PREFS.lat, lng:PREFS.lng, title:'', titleTouched:false, description:'', status:'active' }; }
+function newSell(){ return { id:null, grp:null, sport:null, item:null, brand:'', model:'', year:'', size_label:'', size_num:'', gender:'', foot_unit:'usm', foot_val:'', condition:'', years_used:null, usage:'', photos:[], price:'', floor:'', notify:'digest', notify_hour:19, attrs:{}, mu:(PREFS.sizes && PREFS.sizes.mu) || 'in', wu:(PREFS.sizes && PREFS.sizes.wu) || 'lb', delivery:'no', delivery_price:'', town:PREFS.town || '', lat:PREFS.lat, lng:PREFS.lng, title:'', titleTouched:false, description:'', status:'active' }; }
 function autoTitle(){
   var it = S.item && G.ITEMS[S.item]; if (!it) return '';
   var name = S.item === 'other' ? '' : it[0];
@@ -418,8 +446,41 @@ function sizeHtml(){
   } else {
     h += '<input type="number" id="s-num" inputmode="decimal" value="' + esc(S.size_num) + '" placeholder="' + esc(k.unit || '') + '"/>';
   }
+  if (k.meas || k.wt) h += measFieldsHtml(k);
   if (k.gender || it.size === 'foot') h += '<div class="chips" id="s-gen" style="margin-top:6px">' + [['mens', 'Men’s'], ['womens', 'Women’s'], ['unisex', 'Unisex'], ['kids', 'Kids’']].map(function(x){ return '<button class="chip' + (S.gender === x[0] ? ' on' : '') + '" data-gen="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
   return h + '</div>';
+}
+// Optional measurements (tops: chest; bottoms: waist + inseam; helmets: head range) and rider weight (skis, boards, boats).
+function measFieldsHtml(k){
+  var a = S.attrs || {}, h = '';
+  var cm = (k.meas || []).filter(function(mk){ return !G.MEAS[mk].unit; }), head = (k.meas || []).indexOf('head') !== -1;
+  if (cm.length) {
+    h += '<label style="font-size:13px;color:var(--soft);display:block;margin-top:10px">Measurements <span style="font-weight:400">(optional)</span></label><div class="row2">'
+      + cm.map(function(mk){ return '<div class="field"><label style="font-weight:400">' + G.MEAS[mk].name + ' (' + S.mu + ')</label><input type="number" inputmode="decimal" data-meas="' + mk + '" value="' + esc(G.fromCm(S.mu, a[mk])) + '"/></div>'; }).join('')
+      + '<div class="field" style="flex:0 0 76px"><label style="font-weight:400">Units</label><select id="s-mu" aria-label="Units"><option value="in"' + (S.mu === 'in' ? ' selected' : '') + '>in</option><option value="cm"' + (S.mu === 'cm' ? ' selected' : '') + '>cm</option></select></div></div>'
+      + '<div class="hint">' + cm.map(function(mk){ return G.MEAS[mk].name + ': ' + G.MEAS[mk].hint; }).join(' · ') + '. Buyers who saved their measurements see if it fits.</div>';
+  }
+  if (head) h += '<label style="font-size:13px;color:var(--soft);display:block;margin-top:10px">Fits head size (cm) <span style="font-weight:400">(optional — it’s on the label inside)</span></label><div class="row2">'
+    + '<div class="field"><label style="font-weight:400">From</label><input type="number" inputmode="decimal" data-attr="head_min" value="' + esc(a.head_min == null ? '' : a.head_min) + '" placeholder="e.g. 55"/></div><div class="field"><label style="font-weight:400">To</label><input type="number" inputmode="decimal" data-attr="head_max" value="' + esc(a.head_max == null ? '' : a.head_max) + '" placeholder="e.g. 59"/></div></div>';
+  if (k.wt) h += '<label style="font-size:13px;color:var(--soft);display:block;margin-top:10px">' + esc(k.wtLabel || 'Best for rider weight') + ' <span style="font-weight:400">(optional — not necessary)</span></label><div class="row2">'
+    + '<div class="field"><label style="font-weight:400">From</label><input type="number" inputmode="decimal" data-wt="wt_min" value="' + esc(G.fromKg(S.wu, a.wt_min)) + '"/></div><div class="field"><label style="font-weight:400">Up to</label><input type="number" inputmode="decimal" data-wt="wt_max" value="' + esc(G.fromKg(S.wu, a.wt_max)) + '"/></div>'
+    + '<div class="field" style="flex:0 0 76px"><label style="font-weight:400">Units</label><select id="s-wu" aria-label="Weight units"><option value="lb"' + (S.wu === 'lb' ? ' selected' : '') + '>lb</option><option value="kg"' + (S.wu === 'kg' ? ' selected' : '') + '>kg</option></select></div></div>';
+  return h;
+}
+function bindMeas(m){
+  S.attrs = S.attrs || {};
+  m.querySelectorAll('[data-meas]').forEach(function(i){ i.addEventListener('input', function(){ var v = G.toCm(S.mu, i.value); if (v) S.attrs[i.dataset.meas] = v; else delete S.attrs[i.dataset.meas]; }); });
+  m.querySelectorAll('[data-attr]').forEach(function(i){ i.addEventListener('input', function(){ var v = Number(i.value); if (v > 0) S.attrs[i.dataset.attr] = Math.round(v * 2) / 2; else delete S.attrs[i.dataset.attr]; }); });
+  m.querySelectorAll('[data-wt]').forEach(function(i){ i.addEventListener('input', function(){ var v = G.toKg(S.wu, i.value); if (v) S.attrs[i.dataset.wt] = v; else delete S.attrs[i.dataset.wt]; }); });
+  var mu = m.querySelector('#s-mu'); if (mu) mu.addEventListener('change', function(){ S.mu = mu.value; PREFS.sizes.mu = mu.value; renderSellKeepScroll(); });
+  var wu = m.querySelector('#s-wu'); if (wu) wu.addEventListener('change', function(){ S.wu = wu.value; PREFS.sizes.wu = wu.value; renderSellKeepScroll(); });
+}
+// Only keep the extras that belong to this kind of gear.
+function cleanAttrs(k){
+  var a = S.attrs || {}, out = {};
+  (k && k.meas || []).forEach(function(mk){ if (G.MEAS[mk].range) { if (a[mk + '_min'] != null) out[mk + '_min'] = a[mk + '_min']; if (a[mk + '_max'] != null) out[mk + '_max'] = a[mk + '_max']; } else if (a[mk] != null) out[mk] = a[mk]; });
+  if (k && k.wt) { if (a.wt_min != null) out.wt_min = a.wt_min; if (a.wt_max != null) out.wt_max = a.wt_max; }
+  return out;
 }
 function renderSell(){
   var m = document.getElementById('main');
@@ -471,7 +532,7 @@ function bindSell(m){
     var b = e.target.closest('button'); if (!b) return;
     if (b.dataset.sg) { S.grp = b.dataset.sg; S.sport = null; S.item = null; }
     else if (b.dataset.ss) { S.sport = b.dataset.ss; S.item = null; }
-    else if (b.dataset.si) { if (S.item !== b.dataset.si) { S.size_label = ''; S.size_num = ''; S.foot_val = ''; } S.item = b.dataset.si; }
+    else if (b.dataset.si) { if (S.item !== b.dataset.si) { S.size_label = ''; S.size_num = ''; S.foot_val = ''; S.attrs = {}; } S.item = b.dataset.si; }
     else return;
     renderSell();
   });
@@ -491,6 +552,7 @@ function bindSell(m){
       m.querySelector('#s-fl').textContent = mo == null ? '' : G.mondoLabel(mo); };
     fu.addEventListener('change', upd); fv.addEventListener('input', upd);
   }
+  bindMeas(m);
   var sn = m.querySelector('#s-num'); if (sn) sn.addEventListener('input', function(){ var it = G.item(S.item), k = G.SIZE_KINDS[it.size]; S.size_num = sn.value; S.size_label = sn.value ? sn.value + ' ' + k.unit : ''; });
   var clickers = { 's-let':function(b){ S.size_label = S.size_label === b.dataset.let ? '' : b.dataset.let; }, 's-gen':function(b){ S.gender = S.gender === b.dataset.gen ? '' : b.dataset.gen; },
     's-yrs':function(b){ S.years_used = Number(b.dataset.y); }, 's-use':function(b){ S.usage = b.dataset.u; }, 's-not':function(b){ S.notify = b.dataset.n; }, 's-del':function(b){ S.delivery = b.dataset.d; } };
@@ -555,7 +617,7 @@ function postListing(){
     size_kind:it.size === 'none' ? null : it.size, size_label:S.size_label || null, size_num:S.size_num === '' ? null : Number(S.size_num), gender:S.gender || null,
     condition:S.condition, years_used:S.years_used, usage:S.usage || null, description:S.description.trim() || null, price:price, delivery:S.delivery,
     delivery_price:S.delivery === 'no' || S.delivery_price === '' ? null : Number(S.delivery_price), town:S.town.trim(), lat:S.lat, lng:S.lng,
-    photos:S.photos.map(function(p){ return { p:p.p, t:p.t || null }; }) };
+    photos:S.photos.map(function(p){ return { p:p.p, t:p.t || null }; }), attrs:cleanAttrs(G.SIZE_KINDS[it.size]) };
   var c = sb(), q = S.id ? c.from('gear_listings').update(row).eq('id', S.id).select('id').single() : c.from('gear_listings').insert(row).select('id').single();
   q.then(function(r){
     if (r.error) { btn.disabled = false; btn.textContent = S.id ? 'Save changes' : 'Post it'; return fail(/gear_listings|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : 'Couldn’t post: ' + r.error.message); }
@@ -574,7 +636,7 @@ function editListing(l){
   S = newSell();
   Object.assign(S, { id:l.id, grp:l.grp, sport:l.sport, item:l.item, brand:l.brand || '', model:l.model || '', year:l.year_made || '', size_label:l.size_label || '', size_num:l.size_num == null ? '' : l.size_num,
     gender:l.gender || '', condition:l.condition, years_used:l.years_used, usage:l.usage || '', photos:(l.photos || []).map(function(p){ return { p:p.p, t:p.t }; }), price:l.price,
-    delivery:l.delivery, delivery_price:l.delivery_price == null ? '' : l.delivery_price, town:l.town || '', lat:l.lat, lng:l.lng, title:l.title, titleTouched:true, description:l.description || '' });
+    delivery:l.delivery, delivery_price:l.delivery_price == null ? '' : l.delivery_price, town:l.town || '', lat:l.lat, lng:l.lng, title:l.title, titleTouched:true, description:l.description || '', attrs:Object.assign({}, l.attrs || {}) });
   if (it.size === 'foot' && l.size_label) { var mm = /^(US M|US W|EU|Mondo) ([\d.]+)/.exec(l.size_label); if (mm) { S.foot_unit = { 'US M':'usm', 'US W':'usw', 'EU':'eu', 'Mondo':'mondo' }[mm[1]]; S.foot_val = mm[2]; } }
   sb().from('gear_listing_private').select('*').eq('listing_id', l.id).maybeSingle().then(function(r){
     if (r.data) { S.floor = r.data.floor; S.notify = r.data.notify; S.notify_hour = r.data.notify_hour; }
@@ -715,23 +777,43 @@ function openDeal(offerId){
 function mineSizes(){ document.getElementById('mine-body').innerHTML = sizesFormHtml(); bindSizes(document.getElementById('mine-body'), function(){ toast('Sizes saved'); }); }
 function openSizes(){ var s = openSheet('<button class="x" id="x">×</button><h3>My sizes</h3>' + sizesFormHtml()); s.querySelector('#x').onclick = closeSheet; bindSizes(s, function(){ closeSheet(); F.fits = true; renderBrowse(); }); }
 function sizesFormHtml(){
-  var z = PREFS.sizes || {}, sel = function(id, letters, cur){ return '<select id="' + id + '"><option value="">—</option>' + letters.map(function(x){ return '<option' + (cur === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>'; };
-  return '<div class="hint" style="margin-bottom:10px">Set these once and “Fits me” hides gear that won’t fit — size 6 boots stay out of the way of a size 9 foot. Stored on your account, never shown to anyone.</div>'
+  var z = PREFS.sizes || {}, mu = z.mu || 'in', wu = z.wu || 'lb', L = G.SIZE_KINDS.top.letters;
+  var sel = function(id, letters, cur){ return '<select id="' + id + '"><option value="">—</option>' + letters.map(function(x){ return '<option' + (cur === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select>'; };
+  var meas = function(mk){ return '<div class="field"><label>' + G.MEAS[mk].name + ' <span style="font-weight:400;color:var(--soft)">' + G.MEAS[mk].hint + '</span></label><input type="number" inputmode="decimal" id="z-' + mk + '" value="' + esc(G.fromCm(mu, z[mk])) + '"/></div>'; };
+  var anyMeas = z.chest || z.waist || z.inseam || z.head;
+  return '<div class="hint" style="margin-bottom:10px">Set these once and “Fits me” hides gear that won’t fit — size 6 boots stay out of the way of a size 9 foot. Stored on your account, never shown to anyone. Fill in only what you care about.</div>'
     + '<div class="field"><label>Foot</label><div class="row2"><select id="z-fu"><option value="usm">US men’s</option><option value="usw">US women’s</option><option value="eu">EU</option><option value="mondo">Mondo (cm)</option></select><input type="number" id="z-fv" step="0.5" inputmode="decimal" value="' + (z.foot ? Math.round((z.foot - 18) * 2) / 2 : '') + '"/></div><div class="hint" id="z-fl">' + esc(z.foot ? G.mondoLabel(z.foot) : '') + '</div></div>'
     + '<div class="field"><label>Height (cm) — for ski, board and pole lengths</label><input type="number" id="z-h" inputmode="numeric" value="' + esc(z.height || '') + '" placeholder="e.g. 175"/></div>'
-    + '<div class="row2"><div class="field"><label>Clothing</label>' + sel('z-cl', G.SIZE_KINDS.apparel.letters, z.clothing) + '</div><div class="field"><label>Gloves</label>' + sel('z-gl', G.SIZE_KINDS.glove.letters, z.glove) + '</div></div>'
-    + '<div class="row2"><div class="field"><label>Helmet</label>' + sel('z-he', ['XS', 'S', 'M', 'L', 'XL'], z.helmet) + '</div><div class="field"><label>Bike frame</label>' + sel('z-fr', G.SIZE_KINDS.frame.letters, z.frame) + '</div></div>'
-    + '<div class="field"><label>Cut</label>' + '<select id="z-cut"><option value="">Any</option><option value="mens"' + (z.cut === 'mens' ? ' selected' : '') + '>Men’s</option><option value="womens"' + (z.cut === 'womens' ? ' selected' : '') + '>Women’s</option></select></div>'
+    + '<div class="field"><label>Weight <span style="font-weight:400;color:var(--soft)">(optional — not necessary)</span></label><div class="row2"><input type="number" id="z-w" inputmode="decimal" value="' + esc(G.fromKg(wu, z.weight)) + '"/><select id="z-wu" style="flex:0 0 76px"><option value="lb"' + (wu === 'lb' ? ' selected' : '') + '>lb</option><option value="kg"' + (wu === 'kg' ? ' selected' : '') + '>kg</option></select></div><div class="hint">Only used for skis, snowboards and boats when the seller lists a rider weight or max load.</div></div>'
+    + '<div class="row2"><div class="field"><label>Tops &amp; jackets</label>' + sel('z-top', L, z.top || z.clothing) + '</div><div class="field"><label>Pants &amp; bottoms</label>' + sel('z-bot', L, z.bottom || z.clothing) + '</div></div>'
+    + '<div class="row2"><div class="field"><label>Gloves</label>' + sel('z-gl', G.SIZE_KINDS.glove.letters, z.glove) + '</div><div class="field"><label>Helmet</label>' + sel('z-he', ['XS', 'S', 'M', 'L', 'XL'], z.helmet) + '</div></div>'
+    + '<div class="row2"><div class="field"><label>Bike frame</label>' + sel('z-fr', G.SIZE_KINDS.frame.letters, z.frame) + '</div><div class="field"><label>Cut</label><select id="z-cut"><option value="">Any</option><option value="mens"' + (z.cut === 'mens' ? ' selected' : '') + '>Men’s</option><option value="womens"' + (z.cut === 'womens' ? ' selected' : '') + '>Women’s</option></select></div></div>'
+    + '<details' + (anyMeas ? ' open' : '') + ' style="margin:4px 0 12px"><summary style="cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center">Measurements (optional)</summary>'
+    +   '<div class="hint" style="margin-bottom:6px">Sizes vary by brand, so when a seller lists measurements these beat the letter size.</div>'
+    +   '<div class="field" style="max-width:160px"><label>Units</label><select id="z-mu"><option value="in"' + (mu === 'in' ? ' selected' : '') + '>inches</option><option value="cm"' + (mu === 'cm' ? ' selected' : '') + '>cm</option></select></div>'
+    +   '<div class="row2">' + meas('chest') + meas('waist') + '</div><div class="row2">' + meas('inseam')
+    +   '<div class="field"><label>Head <span style="font-weight:400;color:var(--soft)">cm, around your forehead</span></label><input type="number" inputmode="decimal" id="z-head" value="' + esc(z.head || '') + '"/></div></div>'
+    + '</details>'
     + '<button class="btn wide" id="z-save">Save my sizes</button>';
 }
 function bindSizes(root, done){
   var fu = root.querySelector('#z-fu'), fv = root.querySelector('#z-fv');
   var upd = function(){ var mo = G.footToMondo(fu.value, fv.value); root.querySelector('#z-fl').textContent = mo ? G.mondoLabel(mo) : ''; };
   fu.addEventListener('change', upd); fv.addEventListener('input', upd);
+  // Switching units converts what's typed rather than reinterpreting it.
+  var muSel = root.querySelector('#z-mu'), muWas = muSel.value;
+  muSel.addEventListener('change', function(){ ['chest', 'waist', 'inseam'].forEach(function(mk){ var i = root.querySelector('#z-' + mk); i.value = G.fromCm(muSel.value, G.toCm(muWas, i.value)); }); muWas = muSel.value; });
+  var wuSel = root.querySelector('#z-wu'), wuWas = wuSel.value;
+  wuSel.addEventListener('change', function(){ var i = root.querySelector('#z-w'); i.value = G.fromKg(wuSel.value, G.toKg(wuWas, i.value)); wuWas = wuSel.value; });
   root.querySelector('#z-save').onclick = function(){
-    var mo = G.footToMondo(fu.value, fv.value), h = Number(root.querySelector('#z-h').value);
-    PREFS.sizes = { foot:mo ? Math.round(mo * 2) / 2 : null, height:h >= 80 && h <= 230 ? h : null, clothing:root.querySelector('#z-cl').value || null, glove:root.querySelector('#z-gl').value || null,
-      helmet:root.querySelector('#z-he').value || null, frame:root.querySelector('#z-fr').value || null, cut:root.querySelector('#z-cut').value || null };
+    var mo = G.footToMondo(fu.value, fv.value), h = Number(root.querySelector('#z-h').value), mu = muSel.value, wu = wuSel.value;
+    var w = G.toKg(wu, root.querySelector('#z-w').value), hd = Number(root.querySelector('#z-head').value);
+    var inRange = function(v, lo, hi){ return v && v >= lo && v <= hi ? v : null; };
+    PREFS.sizes = { foot:mo ? Math.round(mo * 2) / 2 : null, height:h >= 80 && h <= 230 ? h : null, weight:inRange(w, 15, 250),
+      top:root.querySelector('#z-top').value || null, bottom:root.querySelector('#z-bot').value || null,
+      glove:root.querySelector('#z-gl').value || null, helmet:root.querySelector('#z-he').value || null, frame:root.querySelector('#z-fr').value || null, cut:root.querySelector('#z-cut').value || null,
+      chest:inRange(G.toCm(mu, root.querySelector('#z-chest').value), 40, 200), waist:inRange(G.toCm(mu, root.querySelector('#z-waist').value), 40, 200),
+      inseam:inRange(G.toCm(mu, root.querySelector('#z-inseam').value), 30, 120), head:inRange(Math.round(hd * 2) / 2, 40, 70), mu:mu, wu:wu };
     savePrefs(); done();
   };
 }
