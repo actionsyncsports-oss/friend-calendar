@@ -5648,7 +5648,7 @@ function handleJoinFromLink(){
 // being added to a group. This phone subscribes once (Web Push); the database decides who to tell and the server
 // delivers it. Which kinds you get is chosen per phone, and a muted chat stays muted.
 var PUSH_PUBLIC_KEY = 'BCQ7GIIsaELDIFc0QUaSjIaX5kV3-ZEiz5XbHO0KNT9rDkpjjis6Nb1iGl7AYivCs7EV_mU1L5DCwsfc9VPVrzQ';
-var PUSH_KINDS = [['message', 'New messages'], ['invite', 'Invites to plans'], ['rsvp', 'Replies to plans I set up'], ['group', 'Groups I’m added to, and people joining mine'], ['reminder', 'My reminders'], ['catchup', 'Nudges to catch up with friends'], ['pets', 'Pet walks (when your walker finishes)']];
+var PUSH_KINDS = [['friend', 'Someone adds me as a friend (QR code or link)'], ['message', 'New messages'], ['invite', 'Invites to plans'], ['rsvp', 'Replies to plans I set up'], ['group', 'Groups I’m added to, and people joining mine'], ['reminder', 'My reminders'], ['catchup', 'Nudges to catch up with friends'], ['pets', 'Pet walks (when your walker finishes)'], ['gear', 'Gear: offers, sales and messages']];
 function pushSupported(){ return ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window); }
 function b64ToBytes(b64){
   var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(raw.length);
@@ -5734,6 +5734,7 @@ document.getElementById('notify-btn').addEventListener('click', openNotifySettin
 // Tapping a notification lands on what it was about: ?open=thread:<id> | plan:<id> | group:<id>
 function openTarget(target, q){
   if (target === 'reminders') { renderNotifs(); openSheet(); return; }
+  if (target === 'friends') { openFriends(); return; }   // "X is now your friend" notification
   if (target === 'rewards') { openSheet(); var sb9 = AS.auth.client(); (sb9 ? loadReminders(sb9) : Promise.resolve()).then(function(){ renderBadges(); openMyRewards(); }); return; }
   if (target === 'profile') { renderProfile(); openSheet(); return; }   // e.g. from the Outdoors map's account sheet
   if (target === 'bizspot') {   // back from picking the business's spot on the map

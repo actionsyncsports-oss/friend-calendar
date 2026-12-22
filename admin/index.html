@@ -58,6 +58,17 @@
   .chips button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
   .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
   .tile{text-align:left;background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:10px 12px;color:var(--ink);cursor:pointer;font:500 13px var(--sans);min-height:72px}
+  .thermo{display:flex;gap:16px;align-items:stretch}
+  .thermo .tube{position:relative;width:44px;flex:none;display:flex;flex-direction:column;align-items:center}
+  .thermo .glass{position:relative;width:22px;height:220px;border-radius:11px 11px 0 0;background:var(--paper);border:2px solid var(--rule);border-bottom:none;overflow:hidden}
+  .thermo .fill{position:absolute;left:0;right:0;bottom:0;background:var(--busy);transition:height .6s}
+  .thermo .bulb{width:44px;height:44px;border-radius:50%;background:var(--busy);border:2px solid var(--rule);margin-top:-4px;display:grid;place-items:center;color:#fff;font:700 12px var(--sans)}
+  .thermo .marks{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:2px 0 50px;font-size:13px;color:var(--soft)}
+  .thermo .big{font:400 30px var(--serif);color:var(--ink)}
+  .thermo.full .fill,.thermo.full .bulb{background:var(--good)}
+  .tiprow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule)}.tiprow:first-child{border-top:none}
+  .tiprow b{font:400 18px var(--serif);min-width:4.5em}
+  .monthnav{display:flex;align-items:center;gap:8px;margin:6px 0 10px}.monthnav .t{flex:1;text-align:center}
   .tile b{display:block;font:400 26px var(--serif)}.tile span{color:var(--soft)}
   .tile.hot{border-color:var(--busy)}.tile.hot b{color:var(--busy)}
   .hotcard{border-color:var(--busy);border-width:1.5px}
@@ -126,13 +137,13 @@
   }
   function flagPill(uid){ return FLAGS[uid] ? '<span class="pill flagpill">🚩 Flagged</span>' : ''; }
   // One admin app for every ActionSync app: Friend Calendar, the Outdoors map and the ActionSync app share one database.
-  var TABS = [['ov', 'Overview'], ['flags', 'Reports'], ['apps', 'Business apps'], ['biz', 'Businesses'], ['upd', 'Spot updates'], ['content', 'Map posts'], ['users', 'Users'], ['resp', 'Responders'], ['inc', 'Incidents'], ['set', 'Settings']];
+  var TABS = [['ov', 'Overview'], ['flags', 'Reports'], ['apps', 'Business apps'], ['biz', 'Businesses'], ['upd', 'Spot updates'], ['content', 'Map posts'], ['users', 'Users'], ['resp', 'Responders'], ['inc', 'Incidents'], ['tips', 'Tips'], ['set', 'Settings']];
   function draw(){
     if (view) return drawProfile();
     main.innerHTML = '<nav class="tabs" aria-label="Sections">' + TABS.map(function(t){ return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav><div id="list"><div class="empty">Loading…</div></div>';
     var on = main.querySelector('.tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline:'center', block:'nearest' });
     try { localStorage.setItem('fc-admin-tab', tab); } catch (e) {}
-    ({ ov:loadOv, flags:loadFlagQ, apps:loadApps, biz:loadBiz, upd:loadUpd, content:loadMc, users:loadUsers, resp:loadResp, inc:loadInc, set:loadSet }[tab] || loadOv)();
+    ({ ov:loadOv, flags:loadFlagQ, apps:loadApps, biz:loadBiz, upd:loadUpd, content:loadMc, users:loadUsers, resp:loadResp, inc:loadInc, tips:loadTips, set:loadSet }[tab] || loadOv)();
   }
   // ---------- Shared helpers for the ActionSync sections ----------
   // A bottom sheet instead of prompt()/confirm(): those are clumsy on a phone and some browsers block them.
@@ -418,6 +429,96 @@
   }
 
   // ---------- Platform settings ----------
+  // ---------- Tips / support ----------
+  // A thermometer of this month's tips against what it costs to run everything. Tips are entered by hand for now.
+  var tipMonth = null;
+  function money(n){ n = Number(n) || 0; return '$' + (n % 1 ? n.toFixed(2) : String(n)); }
+  function monthKey(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+  function loadTips(){
+    if (!tipMonth) tipMonth = monthKey(new Date());
+    var y = +tipMonth.slice(0, 4), m = +tipMonth.slice(5, 7);
+    var from = tipMonth + '-01', to = monthKey(new Date(y, m, 1)) + '-01';
+    Promise.all([
+      sb.from('as_support_settings').select('monthly_goal,costs,tip_link').eq('id', 1).maybeSingle(),
+      sb.from('as_support_tips').select('id,amount,received_on,source,from_name,note').gte('received_on', from).lt('received_on', to).order('received_on', { ascending:false }),
+      sb.from('as_support_tips').select('amount,received_on').gte('received_on', monthKey(new Date(y, m - 12, 1)) + '-01').lt('received_on', to)
+    ]).then(function(r){
+      var el = document.getElementById('list'); if (!el) return;
+      if (r[0].error) return listErr(r[0]);
+      var set = r[0].data || { monthly_goal:200, costs:[] }, goal = Number(set.monthly_goal) || 0, tips = r[1].data || [];
+      var got = tips.reduce(function(a, t){ return a + Number(t.amount); }, 0);
+      var pct = goal ? Math.min(100, Math.round(got / goal * 100)) : 0;
+      var label = new Date(y, m - 1, 1).toLocaleDateString('en-CA', { month:'long', year:'numeric' });
+      var isNow = tipMonth === monthKey(new Date()); var inM = isNow ? ' this month' : ' in ' + new Date(y, m - 1, 1).toLocaleDateString('en-CA', { month:'long' });
+      var months = {}; (r[2].data || []).forEach(function(t){ var k = t.received_on.slice(0, 7); months[k] = (months[k] || 0) + Number(t.amount); });
+      var hist = Object.keys(months).sort().reverse().filter(function(k){ return k !== tipMonth; }).slice(0, 6);
+      var costs = Array.isArray(set.costs) ? set.costs : [];
+      el.innerHTML = '<h2>Tips &amp; support</h2>'
+        + '<div class="monthnav"><button class="btn g" data-tm="-1" aria-label="Previous month">‹</button><div class="t">' + esc(label) + '</div><button class="btn g" data-tm="1" aria-label="Next month"' + (isNow ? ' disabled' : '') + '>›</button></div>'
+        + '<div class="card"><div class="thermo' + (got >= goal && goal ? ' full' : '') + '" role="img" aria-label="' + esc(money(got) + ' of ' + money(goal) + inM + ', ' + pct + '%') + '">'
+        +   '<div class="tube"><div class="glass"><div class="fill" style="height:' + pct + '%"></div></div><div class="bulb">' + pct + '%</div></div>'
+        +   '<div class="marks"><div><div class="big">' + money(got) + '</div><div>of ' + money(goal) + ' a month to run ActionSync</div></div>'
+        +   '<div>' + (got >= goal && goal ? '🎉 Fully covered' + (got > goal ? ' — ' + money(Math.round((got - goal) * 100) / 100) + ' extra' : '') : money(Math.round((goal - got) * 100) / 100) + ' to go') + '</div>'
+        +   '<div>' + tips.length + (tips.length === 1 ? ' tip' : ' tips') + inM + '</div></div>'
+        + '</div></div>'
+        + '<div class="acts" style="margin-bottom:10px"><button class="btn ok" id="tip-add">+ Add a tip</button><button class="btn g" id="tip-goal">What it costs</button></div>'
+        + '<div class="card">' + (tips.length ? tips.map(function(t){
+            return '<div class="tiprow"><b>' + money(t.amount) + '</b><div style="flex:1"><div>' + esc(t.from_name || 'Anonymous') + (t.source ? ' <span class="hint">· ' + esc(t.source) + '</span>' : '') + '</div><div class="hint">' + esc(when(t.received_on + 'T12:00:00')) + (t.note ? ' · ' + esc(t.note) : '') + '</div></div><button class="btn g x" data-tipdel="' + t.id + '" aria-label="Remove this tip">✕</button></div>';
+          }).join('') : '<div class="empty">No tips logged for ' + esc(label) + ' yet.</div>') + '</div>'
+        + '<div class="cat">What it costs each month</div><div class="card">' + (costs.length ? costs.map(function(c){ return '<div class="tiprow"><b>' + money(c.amount) + '</b><div style="flex:1">' + esc(c.name) + '</div></div>'; }).join('') : '<div class="empty">Not broken down yet.</div>') + '</div>'
+        + (hist.length ? '<div class="cat">Earlier months</div><div class="card">' + hist.map(function(k){ var p = goal ? Math.min(100, Math.round(months[k] / goal * 100)) : 0; return '<div class="tiprow"><b>' + money(Math.round(months[k] * 100) / 100) + '</b><div style="flex:1">' + esc(new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, 1).toLocaleDateString('en-CA', { month:'long', year:'numeric' })) + '</div><span class="hint">' + p + '%</span></div>'; }).join('') + '</div>' : '')
+        + '<p class="hint">Only admins see this page for now. Tips are logged by hand (e-Transfer, cash, Ko-fi…) until there’s a public tip page.</p>';
+      el.querySelectorAll('[data-tm]').forEach(function(b){ b.onclick = function(){ tipMonth = monthKey(new Date(y, m - 1 + Number(b.dataset.tm), 1)); loadTips(); }; });
+      el.querySelector('#tip-add').onclick = function(){ tipForm(isNow ? new Date().toISOString().slice(0, 10) : tipMonth + '-01'); };
+      el.querySelector('#tip-goal').onclick = function(){ costForm(set); };
+      el.querySelectorAll('[data-tipdel]').forEach(function(b){ b.onclick = function(){
+        ask({ title:'Remove this tip?', input:false, ok:'Remove', danger:true }).then(function(ok){ if (ok === null) return; sb.from('as_support_tips').delete().eq('id', b.dataset.tipdel).then(function(r2){ if (r2.error) return fail(r2.error.message); loadTips(); }); });
+      }; });
+    });
+  }
+  function sheet(html){ var d = document.createElement('div'); d.className = 'ovl'; d.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + '</div>'; document.body.appendChild(d); d.addEventListener('click', function(e){ if (e.target === d) d.remove(); }); return d; }
+  function tipForm(day){
+    var d = sheet('<div class="t">Add a tip</div><label>Amount ($)<input id="tp-amt" type="number" inputmode="decimal" min="0" step="0.01"></label>'
+      + '<label>Date<input id="tp-day" type="date" value="' + esc(day) + '"></label>'
+      + '<label>How it came in<input id="tp-src" maxlength="40" list="tp-srcs" placeholder="e-Transfer, cash, Ko-fi…"></label><datalist id="tp-srcs"><option>e-Transfer</option><option>Cash</option><option>Ko-fi</option><option>Buy Me a Coffee</option><option>PayPal</option><option>Stripe</option><option>Sponsor</option></datalist>'
+      + '<label>From (optional)<input id="tp-from" maxlength="80" placeholder="Leave blank for anonymous"></label>'
+      + '<label>Note (optional)<input id="tp-note" maxlength="300"></label>'
+      + '<div class="err" id="tp-err"></div><div class="acts"><button class="btn ok" id="tp-ok">Add</button><button class="btn g" id="tp-no">Cancel</button></div>');
+    d.querySelector('#tp-amt').focus();
+    d.querySelector('#tp-no').onclick = function(){ d.remove(); };
+    d.querySelector('#tp-ok').onclick = function(){
+      var a = Number(d.querySelector('#tp-amt').value), dy = d.querySelector('#tp-day').value;
+      if (!(a > 0)) { d.querySelector('#tp-err').textContent = 'Enter an amount.'; return; }
+      if (!dy) { d.querySelector('#tp-err').textContent = 'Pick a date.'; return; }
+      var b = this; b.disabled = true;
+      sb.from('as_support_tips').insert({ amount:Math.round(a * 100) / 100, received_on:dy, source:d.querySelector('#tp-src').value.trim() || null, from_name:d.querySelector('#tp-from').value.trim() || null, note:d.querySelector('#tp-note').value.trim() || null }).then(function(r){
+        if (r.error) { b.disabled = false; d.querySelector('#tp-err').textContent = r.error.message; return; }
+        d.remove(); tipMonth = dy.slice(0, 7); loadTips();
+      });
+    };
+  }
+  function costForm(set){
+    var rows = (Array.isArray(set.costs) && set.costs.length ? set.costs : [{ name:'', amount:'' }]).slice();
+    function rowHtml(c, i){ return '<div class="acts" data-cr="' + i + '" style="margin-top:6px;flex-wrap:nowrap"><input data-cn placeholder="What (e.g. Hosting)" maxlength="60" value="' + esc(c.name || '') + '" style="flex:2"><input data-ca type="number" inputmode="decimal" min="0" step="0.01" placeholder="$/mo" value="' + esc(c.amount == null ? '' : c.amount) + '" style="flex:1"></div>'; }
+    var d = sheet('<div class="t">What it costs each month</div><p class="hint">The thermometer’s goal is the total of these.</p><div id="cr-list">' + rows.map(rowHtml).join('') + '</div>'
+      + '<button class="btn g" id="cr-add" style="margin-top:8px">+ Another cost</button><div class="hint" id="cr-tot" style="margin-top:8px"></div>'
+      + '<div class="err" id="cr-err"></div><div class="acts"><button class="btn ok" id="cr-ok">Save</button><button class="btn g" id="cr-no">Cancel</button></div>');
+    function read(){ return Array.prototype.map.call(d.querySelectorAll('[data-cr]'), function(r){ return { name:r.querySelector('[data-cn]').value.trim(), amount:Number(r.querySelector('[data-ca]').value) || 0 }; }).filter(function(c){ return c.name || c.amount; }); }
+    function tot(){ var t = read().reduce(function(a, c){ return a + c.amount; }, 0); d.querySelector('#cr-tot').textContent = 'Total: ' + money(Math.round(t * 100) / 100) + ' a month'; return t; }
+    d.addEventListener('input', tot); tot();
+    d.querySelector('#cr-add').onclick = function(){ d.querySelector('#cr-list').insertAdjacentHTML('beforeend', rowHtml({}, d.querySelectorAll('[data-cr]').length)); };
+    d.querySelector('#cr-no').onclick = function(){ d.remove(); };
+    d.querySelector('#cr-ok').onclick = function(){
+      var c = read(), t = Math.round(tot() * 100) / 100;
+      if (c.some(function(x){ return !x.name; })) { d.querySelector('#cr-err').textContent = 'Give each cost a name.'; return; }
+      var b = this; b.disabled = true;
+      sb.from('as_support_settings').upsert({ id:1, monthly_goal:t, costs:c, updated_at:new Date().toISOString() }).then(function(r){
+        if (r.error) { b.disabled = false; d.querySelector('#cr-err').textContent = r.error.message; return; }
+        d.remove(); loadTips();
+      });
+    };
+  }
+
   function loadSet(){
     Promise.all([sb.rpc('as_affiliates_enabled'), sb.rpc('as_sponsored_enabled'), sb.rpc('as_video_enabled')]).then(function(r){
       var el = document.getElementById('list'); if (!el) return;
