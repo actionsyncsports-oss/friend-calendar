@@ -226,7 +226,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04t · outdoors</div>
+<div class="stamp">V04u · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -477,6 +477,25 @@ var FILTERS = [
   ['parking',   'Parking',           function(p){ return p.cat === 'parking'; }]
 ];
 var FBY = {}; FILTERS.forEach(function(f){ FBY[f[0]] = f; });
+// Photos follow the Filters by the activity they're tagged with: a Snowboarding photo shows under Skiing or
+// Alpine, a Cross-country one under Skiing or Cross-country -- never under Alpine alone. An untagged photo
+// pinned to a place goes by that place; untagged and not at a place, it shows only with no filters on.
+var SPORT_F = { hiking:['hike'], running:['hike'], walking:['hike', 'park'], dog_walking:['dog'],
+  mtb:['bike', 'bk_mtb'], gravel:['bike', 'bk_gravel'], road_cycling:['bike', 'bk_road'], bmx:['bike', 'bk_bmx'], fat_biking:['bike'],
+  skateboarding:['skate', 'sk_board'], scooter:['skate', 'sk_scooter'], inline_skating:['skate', 'sk_inline'],
+  skiing:['ski', 'ski_alpine'], snowboarding:['ski', 'ski_alpine'], xc_skiing:['ski', 'ski_xc'], ski_touring:['ski', 'ski_tour'],
+  splitboarding:['ski', 'ski_tour', 'ski_bc'], backcountry_skiing:['ski', 'ski_bc'], snowshoeing:['shoe'],
+  climbing:['climb', 'cl_sport', 'cl_trad'], bouldering:['climb', 'cl_boulder'], ice_climbing:['climb', 'cl_ice'], via_ferrata:['climb', 'cl_ferrata'],
+  canoeing:['paddle', 'pd_canoe'], kayaking:['paddle', 'pd_kayak'], sup:['paddle', 'pd_sup'], whitewater:['whitewater', 'paddle'], paddling:['paddle'],
+  surfing:['surf'], swimming:['lake'] };
+function mediaPasses(m, sel){
+  var on = sel.filter(function(k){ return k !== 'logs' && k !== 'pics'; });
+  if (!on.length) return true;
+  var fs = m.sport && SPORT_F[m.sport];
+  if (fs) return fs.some(function(k){ return on.indexOf(k) !== -1; });
+  var p = m.place_id && PLACES[m.place_id];
+  return !!p && passes(p, sel);
+}
 // Dog rule (from the build). null = not listed (never "allowed").
 var DOG = {
   park:  { cls:'ok',  short:'Dog park',       long:'Off-leash dog park' },
@@ -660,7 +679,7 @@ function render(){
     FCOUNT[f[0]] = n;
   });
   var nplace = FSEL.filter(function(k){ return k !== 'logs' && k !== 'pics'; }).length;
-  var showPics = FSEL.indexOf('pics') !== -1, picsIn = mediaInCircle(), onlyPics = showPics && FSEL.length === 1;
+  var showPics = FSEL.indexOf('pics') !== -1, picsIn = mediaInCircle().filter(function(m){ return mediaPasses(m, FSEL); }), onlyPics = showPics && FSEL.length === 1;
   document.getElementById('tabs').innerHTML = '<button class="fchip fbtn' + (nplace ? ' on' : '') + '" data-fpanel="1">☰ Filters' + (nplace ? '<span class="n">' + nplace + '</span>' : '') + '</button>'
     + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>'
     + '<button class="fchip' + (showPics ? ' on' : '') + '" data-f="pics">📷 Photos' + (ME && picsIn.length ? '<span class="n">' + picsIn.length + '</span>' : '') + '</button>';
@@ -677,7 +696,7 @@ function render(){
   var logHtml = showLogs ? (!ME ? '<div class="empty">Conditions come from field logs people post — trail state, snow, water, hazards. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see them.</div>'
         : ageBar + (logsIn.length ? logsIn.slice(0, 150).map(logRowHtml).join('') : '<div class="empty">No conditions reported in the circle' + (COND_AGE ? ' in that time' : ' yet') + '. Open a trail or place and report what you find.</div>'))
       : onlyPics ? '' : (logsAll.length ? '<div class="logbar" data-showlogs="1">🌦 <b>' + logsAll.length + ' conditions report' + (logsAll.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsAll[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
-  var picHtml = showPics ? picsFeedHtml(picsIn) : (!onlyLogs && picsIn.length ? '<div class="picbar" data-showpics="1">📷 <b>' + picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs</b> in the circle<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var picHtml = showPics ? picsFeedHtml(picsIn, nplace) : (!onlyLogs && picsIn.length ? '<div class="picbar" data-showpics="1">📷 <b>' + picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs</b> in the circle<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   var note = picHtml + logHtml + (w && !onlyPics ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
   if (FSEL.length && !nplace) feed.innerHTML = note;   // only Conditions and / or Photos picked
   else if (!list.length) {
@@ -1161,7 +1180,7 @@ function drawMinor(b){
 // ---- Field logs (same table as the ActionSync map: a log posted here shows there too) ----
 var ME = null, LOGS = {}, _logQ = null, _logBox = null, _logLayer = L.layerGroup().addTo(map), _logMarkers = {};
 var FL_SPORTS = [['hiking','Hiking'],['running','Trail running'],['mtb','Mountain biking'],['gravel','Gravel riding'],['road_cycling','Road cycling'],['bmx','BMX / pump track'],['skateboarding','Skateboarding'],['scooter','Scooter'],['inline_skating','Inline / roller skating'],
-  ['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],
+  ['skiing','Alpine skiing'],['snowboarding','Snowboarding'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],
   ['climbing','Rock climbing'],['bouldering','Bouldering'],['ice_climbing','Ice climbing'],['via_ferrata','Via ferrata'],
   ['canoeing','Canoeing'],['kayaking','Kayaking'],['sup','Stand-up paddleboarding'],['whitewater','Whitewater / rafting'],['paddling','Paddling (other)'],
   ['surfing','Surfing'],['swimming','Swimming'],['walking','Walking'],['dog_walking','Dog walking'],['other','Other']];
@@ -1195,6 +1214,7 @@ var FL_CONDS = {
   dog_walking:['Dry','Muddy','Puddles','Icy','Lots of dogs','Off-leash dogs','Ticks','Water for dogs','Quiet'],
   other:['Good','Fair','Poor','Excellent','Dangerous']
 };
+FL_CONDS.snowboarding = FL_CONDS.skiing;
 var FL_DOG = ['Good for dogs','Lots of dogs','Dogs off-leash','Ticks','Water for dogs','Not dog-friendly'];
 var FL_HAZ = [['wildlife','Wildlife (bear, cougar)'],['deadfall','Trees down'],['washed','Washout'],['highwater','High water'],['ice','Ice'],['rockfall','Rockfall'],['avalanche','Avalanche'],['wildfire','Wildfire / smoke'],['closed','Closed']];
 var HAZ_LABEL = {}; FL_HAZ.forEach(function(h){ HAZ_LABEL[h[0]] = h[1]; });
@@ -1457,12 +1477,14 @@ function mediaTile(m){
     + (m.kind === 'gif' ? '<b class="gifb">GIF</b>' : '') + (m.privacy === 'private' ? '<span class="pvb" title="Only you">🔒</span>' : m.privacy === 'crew' ? '<span class="pvb" title="Friends only">👥</span>' : '')
     + (m.reports && IS_ADMIN ? '<span class="rpb" title="Reports">⚑ ' + m.reports + '</span>' : m.held ? '<span class="rpb" title="Hidden while an admin reviews it">⏸</span>' : '') + '</div>';
 }
-function picsFeedHtml(list){
+function picsFeedHtml(list, filtered){
   if (!ME) return '<div class="empty">Photos and GIFs people pin to the map — trails, crags, launches, the view from the top. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see them and add yours.</div>';
   var add = '<button class="btn pri" data-addmedia="1" style="width:100%;margin-bottom:8px">📷 Add a photo or GIF</button>'
     + (IS_ADMIN && MREPORTS ? '<button class="btn" data-mreports="1" style="width:100%;margin-bottom:8px;border-color:#f59e0b">🛡 Reported photos' + (MREPORTS.length ? ' (' + MREPORTS.length + ')' : ' — none') + '</button>' : '');
   if (MEDIA_ERR === 'sql') return add + '<div class="empty">Photos need a quick database update first (section 90).</div>';
   if (wide()) return add + '<div class="empty">Zoom in to see photos here.</div>';
+  if (filtered) add += '<div style="font-size:12px;color:var(--soft);margin:-2px 0 8px">☰ Following your Filters — clear them to see every photo.</div>';
+  if (filtered && !list.length) return add + '<div class="empty">No photos in the circle for these filters.</div>';
   return add + (list.length ? '<div class="mgrid">' + list.slice(0, 150).map(mediaTile).join('') + '</div>' + (list.length > 150 ? '<div class="empty">Showing the newest 150. Zoom in for the rest.</div>' : '')
     : '<div class="empty">No photos in the circle yet. Add the first — pin it to a trail, a crag, a launch or anywhere on the map. A short video becomes a GIF.</div>');
 }
