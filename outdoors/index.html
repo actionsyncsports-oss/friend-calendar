@@ -226,7 +226,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04u · outdoors</div>
+<div class="stamp">V04v · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1508,6 +1508,42 @@ function drawMediaMarkers(list){
   Object.keys(_mediaMarkers).forEach(function(id){ if (!keep[id]) { _mediaLayer.removeLayer(_mediaMarkers[id]); delete _mediaMarkers[id]; } });
   queue3D();
 }
+// ✏️ Edit your own photo / GIF or report: the activity it's tagged with (what the Filters go by), the caption or
+// note, and who can see it. Changing a photo's activity needs SQL section 104.
+function openPostEdit(kind, x){
+  var isM = kind === 'media', priv = x.privacy || 'public';
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  function back(){ if (isM) openMedia(x.id); else openLog(x.id); }
+  sh.innerHTML = '<div class="cat" style="color:#38bdf8">✏️ Edit your ' + (isM ? (x.kind === 'gif' ? 'GIF' : 'photo') : 'report') + '</div>'
+    + '<h3>' + esc(x.place_name || (isM ? 'Photo' : 'Field log')) + '</h3>'
+    + '<div class="fsec">Activity</div><select class="fin" id="pe-sport">' + (isM ? '<option value="">—</option>' : '')
+    + FL_SPORTS.map(function(s){ return '<option value="' + s[0] + '"' + (s[0] === (x.sport || '') ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>'
+    + '<div class="fsec">' + (isM ? 'Caption' : 'Notes') + '</div><textarea class="fin" id="pe-text" rows="3" maxlength="' + (isM ? 300 : 1000) + '">' + esc((isM ? x.caption : x.conditions_note) || '') + '</textarea>'
+    + '<div class="fsec">Who can see it</div><div class="chipset" id="pe-priv">' + [['public', 'Everyone'], ['crew', 'Friends only'], ['private', 'Just me']].map(function(v){
+        return '<span class="c' + (priv === v[0] ? ' on' : '') + '" data-pv="' + v[0] + '">' + v[1] + '</span>'; }).join('') + '</div>'
+    + '<div class="hint" id="pe-pvh" style="font-size:12px;color:var(--soft);margin-top:4px">' + esc(PRIV_HINT[priv] || '') + '</div>'
+    + '<div id="pe-err" style="color:#fca5a5;font-size:13px;margin-top:8px"></div>'
+    + '<div class="acts"><button class="btn pri" id="pe-save">Save</button><button class="btn" id="pe-x">Cancel</button></div>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  sh.onclick = function(e){
+    var c = e.target.closest('[data-pv]');
+    if (c) { priv = c.dataset.pv; sh.querySelectorAll('[data-pv]').forEach(function(y){ y.classList.toggle('on', y === c); }); document.getElementById('pe-pvh').textContent = PRIV_HINT[priv] || ''; return; }
+    if (e.target.closest('#pe-x')) { back(); return; }
+    var b = e.target.closest('#pe-save'); if (!b) return;
+    var sport = document.getElementById('pe-sport').value || null, txt = document.getElementById('pe-text').value.trim() || null, err = document.getElementById('pe-err');
+    var rec = isM ? { sport:sport, caption:txt, privacy:priv } : { sport:sport, conditions_note:txt, privacy:priv };
+    b.disabled = true; b.textContent = 'Saving…'; err.textContent = '';
+    sbc().from(isM ? 'map_media' : 'field_logs').update(rec).eq('id', x.id).select('id').then(function(r){
+      if (r.error || !r.data || !r.data.length) {
+        b.disabled = false; b.textContent = 'Save';
+        err.textContent = r.error && /permission denied|sport/i.test(r.error.message || '') ? 'Editing needs a quick database update first (section 104).' : 'Couldn’t save: ' + ((r.error && r.error.message) || 'not allowed');
+        return;
+      }
+      Object.assign(x, rec); if (isM) _mediaMarkerKey = '';
+      render(); back(); backToast('Saved');
+    }, function(){ b.disabled = false; b.textContent = 'Save'; err.textContent = 'Couldn’t save — check your connection.'; });
+  };
+}
 function openMedia(id, fromReports){
   var m = MEDIA[id]; if (!m) return;
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
@@ -1527,6 +1563,7 @@ function openMedia(id, fromReports){
     + '<div class="acts">' + (p ? '<button class="btn pri" id="md-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
     + (lg ? '<button class="btn" id="md-log">Open the report</button>' : '')
     + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + m.lat + ',' + m.lng + '">Directions</a>'
+    + (m.mine ? '<button class="btn" id="md-edit">✏️ Edit</button>' : '')
     + (m.mine || IS_ADMIN ? '<button class="btn" id="md-del" style="color:#fca5a5">' + (m.mine ? 'Delete' : '🛡 Take down') + '</button>' : '')
     + (!m.mine && !IS_ADMIN && m.privacy === 'public' ? '<button class="btn" id="md-report">⚑ Report</button>' : '') + '</div>'
     + '<div class="note">Photos are posted by people using ActionSync and show what it looked like then — conditions change.</div>'
@@ -1572,6 +1609,7 @@ function openMedia(id, fromReports){
   document.getElementById('md-x').addEventListener('click', function(){ if (fromReports) openReports(); else closeSheet(); });
   var bp = document.getElementById('md-place'); if (bp) bp.addEventListener('click', function(){ openPlace(p.id, false); });
   var bl = document.getElementById('md-log'); if (bl) bl.addEventListener('click', function(){ openLog(lg.id); });
+  var ed = document.getElementById('md-edit'); if (ed) ed.addEventListener('click', function(){ openPostEdit('media', m); });
   var del = document.getElementById('md-del'); if (del) del.addEventListener('click', function(){
     if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
     del.disabled = true;
@@ -1863,7 +1901,7 @@ function openLog(id){
     + (mediaForLog(l.id).length ? '<div class="mgrid" id="lg-media" style="margin-top:12px">' + mediaForLog(l.id).map(mediaTile).join('') + '</div>' : '')
     + '<div class="acts">' + (p ? '<button class="btn pri" id="lg-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
     + '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + l.lat + ',' + l.lng + '">Directions</a>'
-    + (l.mine ? '<button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
+    + (l.mine ? '<button class="btn" id="lg-edit">✏️ Edit</button><button class="btn" id="lg-del" style="color:#fca5a5">Delete</button>' : '') + '</div>'
     + (!l.mine && ME ? '<div style="margin-top:8px">' + helpfulBtnHtml(l) + '<div id="lg-help-err" style="font-size:12px;color:#fca5a5;margin-top:4px"></div></div>'
        : l.mine && HELP[l.id] && HELP[l.id].n ? '<div style="font-size:13px;margin-top:8px">👍 ' + HELP[l.id].n + (HELP[l.id].n === 1 ? ' person' : ' people') + ' found this helpful — +' + HELP[l.id].n * 10 + ' trace for you</div>' : '')
     + (IS_ADMIN && !l.mine ? '<div id="lg-admin" style="margin-top:12px;border:1px solid #f59e0b;border-radius:12px;padding:10px;font-size:13px;line-height:1.5"><b>🛡 Admin</b><div style="color:var(--soft)">Looking up who posted this…</div></div>' : '')
@@ -1882,6 +1920,7 @@ function openLog(id){
   }
   var op = document.getElementById('lg-place'); if (op) op.addEventListener('click', function(){ openPlace(p.id, false); });
   if (document.getElementById('lg-admin')) adminLogBox(l);
+  var ed = document.getElementById('lg-edit'); if (ed) ed.addEventListener('click', function(){ openPostEdit('log', l); });
   var del = document.getElementById('lg-del'); if (del) del.addEventListener('click', function(){
     if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Tap again to delete'; return; }
     sbc().from('field_logs').delete().eq('id', l.id).then(function(r){
