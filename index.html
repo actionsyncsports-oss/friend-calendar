@@ -4323,7 +4323,7 @@ function askProfileSetup(then){
       btn.disabled = false; btn.textContent = 'Save and continue';
       err.textContent = 'Couldn’t save: ' + why + '. Try again.';
     }
-    sb.from('profiles').update({ display_name:name, location:town }).eq('id', viewerId).select('id').then(function(r){
+    sb.from('profiles').update({ display_name:name, name:name, location:town }).eq('id', viewerId).select('id').then(function(r){
       if (r.error) return failed(r.error.message);
       if (!r.data || !r.data.length) return failed('your profile wasn’t found');
       me.name = name; me.needsName = false; me.area = town; me.shareArea = draft.share;
@@ -4341,7 +4341,7 @@ function askProfileSetup(then){
     var sb = AS.auth.client(); if (!sb) return;
     err.textContent = ''; btn.disabled = true; btn.textContent = 'Sending…';
     function failed(why){ btn.disabled = false; btn.textContent = 'Send for review and continue'; err.textContent = 'Couldn’t send: ' + why + '. Try again.'; }
-    sb.from('profiles').update({ display_name:b.name.trim(), location:b.town.trim() }).eq('id', viewerId).select('id').then(function(r){
+    sb.from('profiles').update({ display_name:b.name.trim(), name:b.name.trim(), location:b.town.trim() }).eq('id', viewerId).select('id').then(function(r){
       if (r.error) return failed(r.error.message);
       if (!r.data || !r.data.length) return failed('your profile wasn’t found');
       me.name = b.name.trim(); me.needsName = false; me.area = b.town.trim();
@@ -10172,7 +10172,7 @@ function syncMyCoreProfile(){
     var sb = AS.auth.client(), me = personById(viewerId);
     if (!sb || !me) return;
     var patch = { location: me.area || null };
-    if (realName(me.name)) patch.display_name = me.name;   // never save a placeholder as someone's name
+    if (realName(me.name)) { patch.display_name = me.name; patch.name = me.name; }   // never save a placeholder as someone's name; both columns, so every app agrees
     sb.from('profiles').update(patch)
       .eq('id', viewerId).then(function(r){
         if (r.error) console.warn('[friend-calendar] name/area save failed:', r.error.message);

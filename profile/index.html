@@ -179,6 +179,15 @@ function avatar(p, cls){ var u = safeImg(p && p.photo_url); return '<span class=
 function loading(){ return '<div class="empty">Loading…</div>'; }
 
 // ---- Saving ----
+// The name you're typing survives any redraw (a photo upload, a privacy change) and saves itself when you leave the
+// box, as well as on "Save name". It goes into both name columns, so every app and the database agree on it.
+var NAME_DRAFT = null;
+function saveName(){
+  var el = document.getElementById('pf-name'), nm = String(el ? el.value : (NAME_DRAFT || '')).trim().slice(0, 60);
+  if (!nm || nm === nameOf(PROF)) { NAME_DRAFT = null; return; }
+  NAME_DRAFT = nm;
+  saveProf({ display_name:nm, name:nm }, 'Name saved — every app shows it now').then(function(ok){ if (ok) { NAME_DRAFT = null; draw(); } });
+}
 function saveProf(patch, okMsg){
   var old = {}; Object.keys(patch).forEach(function(k){ old[k] = PROF[k]; PROF[k] = patch[k]; }); draw();
   return sb().from('profiles').update(patch).eq('id', ME.id).select('id').then(function(r){
@@ -207,7 +216,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:petsHtml,
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P04</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P05</div>';
   bind();
 }
 function go(tab){
@@ -244,8 +253,8 @@ function meHtml(){
       + '<div class="stats"><div><b>' + v(st && st.trace.toLocaleString()) + '</b><span>Trace</span></div><div><b>' + v(st && st.trips) + '</b><span>Trips</span></div>'
       + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + (CREW ? CREW.length : '–') + '</b><span>Friends</span></div></div>'
       + '<div class="err" id="ph-err"></div>'
-      + '<div class="field" style="margin-top:6px"><label>Your name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(nm) + '" placeholder="Your name"/></div>'
-      + '<button class="btn" id="pf-save" disabled>Save name</button> <span class="note">Your town is in <a href="#" data-go="settings">Settings</a>.</span>'
+      + '<div class="field" style="margin-top:6px"><label>Your name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(NAME_DRAFT !== null ? NAME_DRAFT : nm) + '" placeholder="Your name"/></div>'
+      + '<button class="btn" id="pf-save"' + (NAME_DRAFT !== null && NAME_DRAFT.trim() && NAME_DRAFT.trim() !== nm ? '' : ' disabled') + '>Save name</button> <span class="note">Your town is in <a href="#" data-go="settings">Settings</a>.</span>'
     + '</div>'
     + appsHtml()
     + '<div class="sec">Your profile</div><div class="list">'
@@ -497,7 +506,7 @@ function bind(){
     if (d.carerOn || d.carerOff) { setCarer(t, !!d.carerOn, (d.carerOn || d.carerOff).split('|')); return; }
     switch (t.id) {
       case 'ph-pick': document.getElementById('ph-file').click(); return;
-      case 'pf-save': var nm = document.getElementById('pf-name').value.trim(); if (nm) saveProf({ display_name:nm }, 'Saved — every app shows it now'); return;
+      case 'pf-save': saveName(); return;
       case 'cu-add': addCustom(document.getElementById('cu-name').value, document.getElementById('cu-cat').value); return;
       case 'av-add': var al = document.getElementById('av-name').value.trim(); if (!al) return;
         var pre = AVOID_PRESETS.filter(function(a){ return slug(a[1]) === slug(al); })[0], a2 = Object.assign({}, FCP.avoids || {});
@@ -519,7 +528,12 @@ function bind(){
     if (s.dataset && s.dataset.vis) { var p = {}; p[s.dataset.vis] = s.value; saveProf(p, 'Saved'); return; }
     if (s.id === 'ph-file' && s.files[0]) uploadPhoto(s.files[0]);
   };
-  var nmEl = document.getElementById('pf-name'); if (nmEl) nmEl.oninput = function(){ document.getElementById('pf-save').disabled = !nmEl.value.trim() || nmEl.value.trim() === nameOf(PROF); };
+  var nmEl = document.getElementById('pf-name');
+  if (nmEl) {
+    nmEl.oninput = function(){ NAME_DRAFT = nmEl.value; document.getElementById('pf-save').disabled = !nmEl.value.trim() || nmEl.value.trim() === nameOf(PROF); };
+    nmEl.onchange = saveName;   // leaving the box saves it too
+    nmEl.onkeydown = function(e){ if (e.key === 'Enter') { e.preventDefault(); nmEl.blur(); } };
+  }
   var lq = document.getElementById('lk-q'); if (lq) lq.oninput = function(){ LQ = lq.value; draw(); var n = document.getElementById('lk-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
   if (document.getElementById('ar-town')) {
     typeAhead('ar-town', 'ar-town-box', townOptions, function(label){ document.getElementById('ar-town').value = label; tzForTown(label).then(function(z){ var f = document.getElementById('ar-tz'); if (z && f) f.value = z; }); });
@@ -798,7 +812,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">You see what ' + esc((f.name || 'they').split(' ')[0]) + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P04</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P05</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-flm]').forEach(function(b){ b.addEventListener('click', function(){ FR_LMODE = b.dataset.flm; drawFriend(); }); });
   main.querySelectorAll('[data-fmore]').forEach(function(b){ b.addEventListener('click', function(){ FR_OPEN[b.dataset.fmore] = !FR_OPEN[b.dataset.fmore]; drawFriend(); }); });
