@@ -5864,7 +5864,7 @@ function renderFriendsList(){
       + '<div class="fmain" data-ftog="' + p.id + '"><div class="fname' + (p.unnamed ? ' unnamed' : '') + '">' + esc(p.name) + '</div>'
       + '<div class="fsub">' + (p.area ? esc(p.area) + ' · ' : '') + friendStatusHtml(p) + '</div>'
       + (p.unnamed ? '<button class="nameit" data-fname="' + p.id + '">They haven’t set a name — name them</button>' : '') + '</div>'
-      + '<div class="fbtns"><button class="btn small" data-fmsg="' + p.id + '">Message</button><button class="btn small ghost" data-frem="' + p.id + '" title="Remind me / keep in touch">Remind</button>'
+      + '<div class="fbtns"><a class="btn small ghost" href="' + PROFILE_URL + '?u=' + encodeURIComponent(p.id) + '&from=cal" title="See ' + esc(p.name) + '’s profile (what they share)">Profile</a><button class="btn small" data-fmsg="' + p.id + '">Message</button><button class="btn small ghost" data-frem="' + p.id + '" title="Remind me / keep in touch">Remind</button>'
       + '<button class="ftog' + (on ? ' on' : '') + '" data-ftog="' + p.id + '" aria-label="Show ' + esc(p.name) + ' on the calendar" aria-pressed="' + on + '">' + (on ? '✓' : '') + '</button></div></div>';
   }).join('');
   list.innerHTML = h;
