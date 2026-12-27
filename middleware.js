@@ -5,11 +5,13 @@
 // WHO shared the link is to rewrite them here, before the response
 // leaves Vercel's edge. No ?from= (the bare app URL, or ?add= with no
 // name attached): index.html is served untouched.
-export const config = { matcher: ['/', '/outdoors', '/outdoors/'] };
+export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/profile/'] };
 
-// The apps' own addresses: the calendar at calendar.actionsync.com, the map at map.actionsync.com.
-// Both domains serve this same project; the vercel.app address keeps working as before.
-const MAP_HOST = 'map.actionsync.com';
+// The apps' own addresses: the calendar at calendar.actionsync.com, the map at map.actionsync.com, the one
+// ActionSync profile at profile.actionsync.com. All serve this same project; the vercel.app address keeps
+// working as before. Each app's page, opened on another actionsync.com address, moves to its own.
+const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/' };
+const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com' };
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -19,11 +21,12 @@ export default async function middleware(request) {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
   if (url.pathname !== '/') {
-    // The map page opened on the calendar's address (a link like /outdoors/?at=…) moves to the map's own address.
-    if (host.endsWith('actionsync.com') && host !== MAP_HOST) return Response.redirect('https://' + MAP_HOST + '/outdoors/' + url.search, 302);
+    // e.g. /outdoors/?at=… on calendar.actionsync.com → map.actionsync.com/outdoors/?at=…
+    const page = url.pathname.replace(/\//g, ''), own = PAGE_HOST[page];
+    if (own && host.endsWith('actionsync.com') && host !== own) return Response.redirect('https://' + own + '/' + page + '/' + url.search, 302);
     return;
   }
-  if (host === MAP_HOST) return Response.redirect(new URL('/outdoors/' + url.search, url), 302);
+  if (HOME[host]) return Response.redirect(new URL(HOME[host] + url.search, url), 302);
   // The admin app has its own web address (e.g. friend-calendar-admin.vercel.app) so a phone can install it as a
   // second app: on the main address, Chrome treats /admin as part of the already-installed Friend Calendar.
   // On an admin address, the bare address goes straight to the admin page.

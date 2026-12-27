@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>Your ActionSync profile</title>
+<meta name="description" content="One ActionSync profile for Friend Calendar, the Outdoors map, Gear and everything that comes next."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --bad:#a2483c; --bad-bg:#f1d9d4;
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.45 var(--sans);-webkit-tap-highlight-color:transparent}
+  a{color:inherit}
+  header{border-bottom:1px solid var(--rule)}
+  .hrow,.wrap{max-width:640px;margin:0 auto;padding:10px 16px}
+  .wrap{padding-bottom:60px}
+  .brand{font:400 22px var(--serif);display:flex;align-items:baseline;gap:8px}
+  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .card{background:var(--card);border:1.5px solid var(--rule);border-radius:16px;padding:16px;margin-top:14px}
+  .who{display:flex;gap:14px;align-items:center}
+  .av{width:76px;height:76px;border-radius:50%;flex:none;background:var(--accent-bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font:700 30px var(--sans);color:var(--accent);position:relative;cursor:pointer;border:none;padding:0}
+  .av .cam{position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)}
+  .nm{font:400 24px var(--serif);line-height:1.15;word-break:break-word}
+  .sub{color:var(--soft);font-size:14px;margin-top:2px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px;text-align:center}
+  .stats b{display:block;font:700 19px var(--sans)}
+  .stats span{font-size:12px;color:var(--soft)}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:22px 0 6px}
+  .apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+  .app{display:block;text-decoration:none;background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:14px 12px}
+  .app .ic{font-size:26px;line-height:1}
+  .app b{display:block;margin-top:8px;font-size:15px}
+  .app span{display:block;font-size:12.5px;color:var(--soft);margin-top:2px}
+  .list{background:var(--card);border:1.5px solid var(--rule);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:12px;padding:12px 14px;text-decoration:none;border-top:1px solid var(--rule);cursor:pointer;background:none;border-left:none;border-right:none;border-bottom:none;width:100%;text-align:left;font:inherit;color:inherit}
+  .row:first-child{border-top:none}
+  .row .ic{width:26px;text-align:center;font-size:19px;flex:none}
+  .row .tx{flex:1;min-width:0}
+  .row .tx small{display:block;color:var(--soft);font-size:12.5px}
+  .row .go{color:var(--soft)}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
+  input[type=text],input[type=email],input[type=password]{width:100%;padding:10px 11px;border:1.5px solid var(--rule);border-radius:10px;background:var(--paper);font:500 15px var(--sans);color:var(--ink)}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
+  .btn:disabled{opacity:.5}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .err{color:var(--bad);font-size:13px;margin-top:6px;min-height:1em}
+  .note{font-size:13px;color:var(--soft);margin-top:10px;line-height:1.5}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.on{opacity:1}
+  .stamp{text-align:center;color:var(--soft);font-size:11px;margin-top:26px}
+</style>
+</head>
+<body>
+<header><div class="hrow"><div class="brand">ActionSync <small>Profile</small></div></div></header>
+<div class="wrap" id="main"><div class="note">Loading…</div></div>
+<div class="toast" id="toast"></div>
+<script src="/actionsync-auth.js"></script>
+<script>
+// ---- One ActionSync profile ------------------------------------------------------------------------------
+// The same account (Supabase auth + the profiles row) is used by every ActionSync app. On actionsync.com the
+// sign-in is shared by every subdomain (actionsync-auth.js keeps it in a .actionsync.com cookie), so this page,
+// calendar.actionsync.com, map.actionsync.com and any future app all see the same person, signed in once.
+// Stage 1: who you are (photo, name, town), your numbers, every app, and account settings here; the detailed
+// sections still open inside the app they belong to.
+var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
+var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https://map.actionsync.com' : '';
+var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:CAL + '/gear/', admin:CAL + '/admin/' };
+var ME = null, PROF = null, STATS = null, IS_ADMIN = false;
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function sb(){ return window.AS && AS.auth ? AS.auth.client() : null; }
+function toast(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('on'); }, 2200); }
+function nameOf(p){ p = p || {}; return p.display_name || p.name || [p.first_name, p.last_name].filter(Boolean).join(' ') || ''; }
+function safeImg(u){ return /^https:\/\//.test(u || '') ? u : ''; }
+function calOpen(target, extra){ return CAL + '/?open=' + target + (extra || ''); }
+
+// ---- Signed out: sign in here, once, for every app ----
+function renderSignIn(msg){
+  document.getElementById('main').innerHTML = '<div class="card"><div class="nm">Sign in to ActionSync</div>'
+    + '<div class="sub">One account for Friend Calendar, the Outdoors map, Gear and what comes next.</div>'
+    + '<div class="field" style="margin-top:14px"><label>Email</label><input type="email" id="si-em" autocomplete="email"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-pw" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err">' + esc(msg || '') + '</div>'
+    + '<div class="acts"><button class="btn" id="si-go">Sign in</button><button class="btn ghost" id="si-forgot">Forgot password</button></div>'
+    + '<div class="note">New here? <a href="' + URLS.cal + '">Create a free account in Friend Calendar</a> — it works everywhere.</div></div>'
+    + appsHtml();
+  var err = document.getElementById('si-err');
+  document.getElementById('si-go').onclick = function(){
+    var b = this; b.disabled = true; err.textContent = '';
+    AS.auth.signIn(document.getElementById('si-em').value, document.getElementById('si-pw').value).then(function(r){
+      b.disabled = false;
+      if (!r.ok) { err.textContent = r.error || 'Couldn’t sign in.'; return; }
+      load();
+    }, function(){ b.disabled = false; err.textContent = 'Couldn’t sign in — check your connection.'; });
+  };
+  document.getElementById('si-forgot').onclick = function(){
+    var em = document.getElementById('si-em').value.trim();
+    if (!em) { err.textContent = 'Type your email first.'; return; }
+    AS.auth.requestPasswordReset(em).then(function(r){ err.textContent = r.ok ? 'Check your email for a reset link.' : r.error; });
+  };
+}
+
+// ---- Signed in ----
+function appsHtml(){
+  var a = [['📅', 'Friend Calendar', 'See when friends are free, make plans', URLS.cal], ['🗺️', 'Outdoors map', 'Trails, spots, conditions, photos', URLS.map],
+    ['🎒', 'Gear', 'Buy and sell outdoor gear', URLS.gear]];
+  if (IS_ADMIN) a.push(['🛡', 'Admin', 'Moderation, tips, settings', URLS.admin]);
+  return '<div class="sec">Your apps</div><div class="apps">' + a.map(function(x){
+    return '<a class="app" href="' + esc(x[3]) + '"><div class="ic">' + x[0] + '</div><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></a>'; }).join('') + '</div>';
+}
+function rowHtml(ic, title, sub, href, id){
+  return (href ? '<a class="row" href="' + esc(href) + '">' : '<button class="row" id="' + id + '">') + '<span class="ic">' + ic + '</span><span class="tx">' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="go">›</span>' + (href ? '</a>' : '</button>');
+}
+function render(){
+  var p = PROF || {}, nm = nameOf(p), ph = safeImg(p.photo_url), st = STATS;
+  var v = function(x){ return st ? x : '–'; };
+  document.getElementById('main').innerHTML = '<div class="card"><div class="who">'
+      + '<button class="av" id="ph-pick" aria-label="Change your photo" style="' + (ph ? 'background-image:url(&quot;' + esc(ph) + '&quot;)' : '') + '">' + (ph ? '' : esc((nm || '?').charAt(0).toUpperCase())) + '<span class="cam">📷</span></button>'
+      + '<input type="file" id="ph-file" accept="image/*" style="display:none"/>'
+      + '<div style="min-width:0"><div class="nm">' + esc(nm || 'Add your name') + '</div>'
+      + '<div class="sub">' + [p.username ? '@' + p.username : '', p.location || ''].filter(Boolean).map(esc).join(' · ') + '</div></div></div>'
+      + '<div class="stats"><div><b>' + v(st && st.trace.toLocaleString()) + '</b><span>Trace</span></div><div><b>' + v(st && st.trips) + '</b><span>Trips</span></div>'
+      + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + v(st && st.friends) + '</b><span>Friends</span></div></div>'
+      + '<div class="err" id="ph-err"></div>'
+      + '<div class="field" style="margin-top:6px"><label>Your name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(nm) + '" placeholder="Your name"/></div>'
+      + '<div class="field"><label>Your town</label><input type="text" id="pf-town" maxlength="80" value="' + esc(p.location || '') + '" placeholder="e.g. Squamish, BC"/></div>'
+      + '<button class="btn" id="pf-save" disabled>Save</button><span class="err" id="pf-err" style="margin-left:10px"></span>'
+    + '</div>'
+    + appsHtml()
+    + '<div class="sec">Your profile</div><div class="list">'
+      + rowHtml('❤️', 'Likes & allergies', 'Food, drinks, activities — what friends see when planning', calOpen('profile', '&tab=likes'))
+      + rowHtml('✅', 'Activity', 'Trips and “I did this today” check-ins', calOpen('profile', '&tab=activity'))
+      + rowHtml('📈', 'Trace', 'Your points and km chart', calOpen('profile', '&tab=trace'))
+      + rowHtml('📷', 'Photos', 'Everything you’ve posted', calOpen('profile', '&tab=photos'))
+      + rowHtml('🐕', 'Pets', 'Your pets, walkers and walks', calOpen('profile', '&tab=pets'))
+      + rowHtml('🎿', 'Certs & gear you own', 'Courses, tickets and your kit', calOpen('profile', '&tab=certs'))
+      + rowHtml('👥', 'Friends', 'Your crew, add people by QR or link', calOpen('friends'))
+      + rowHtml('📏', 'My sizes', 'Used by Gear to find things that fit', URLS.gear + '?sizes=1')
+    + '</div>'
+    + '<div class="sec">Account</div><div class="list">'
+      + rowHtml('🔒', 'Privacy & settings', 'Who can see what, my area, my kids', calOpen('profile', '&tab=settings'))
+      + rowHtml('🔔', 'Phone notifications', 'Pick what pings your phone', calOpen('notifications'))
+      + rowHtml('🚪', 'Sign out', 'Signs you out of every ActionSync app on this device', null, 'pf-out')
+      + rowHtml('🗑', 'Delete my account', 'Removes everything, for good', calOpen('deleteaccount'))
+    + '</div>'
+    + '<div class="note">This is your one ActionSync profile. Your name, photo and town show the same in every app, and signing in here signs you in everywhere.</div>'
+    + '<div class="stamp">Profile P01</div>';
+  bind();
+}
+function bind(){
+  var name = document.getElementById('pf-name'), town = document.getElementById('pf-town'), save = document.getElementById('pf-save'), err = document.getElementById('pf-err');
+  function dirty(){ save.disabled = name.value.trim() === nameOf(PROF) && town.value.trim() === ((PROF && PROF.location) || ''); }
+  name.oninput = town.oninput = dirty;
+  save.onclick = function(){
+    var nm = name.value.trim(), tw = town.value.trim();
+    if (!nm) { err.textContent = 'Add your name.'; return; }
+    save.disabled = true; err.textContent = '';
+    sb().from('profiles').update({ display_name:nm, location:tw || null }).eq('id', ME.id).select('id').then(function(r){
+      if (r.error || !r.data || !r.data.length) { save.disabled = false; err.textContent = 'Couldn’t save: ' + ((r.error && r.error.message) || 'not allowed'); return; }
+      PROF.display_name = nm; PROF.location = tw || null; render(); toast('Saved — every app shows it now');
+    }, function(){ save.disabled = false; err.textContent = 'Couldn’t save — check your connection.'; });
+  };
+  var file = document.getElementById('ph-file');
+  document.getElementById('ph-pick').onclick = function(){ file.click(); };
+  file.onchange = function(){ if (file.files[0]) uploadPhoto(file.files[0]); };
+  document.getElementById('pf-out').onclick = function(){
+    AS.auth.signOut().then(function(){ ME = null; PROF = null; STATS = null; IS_ADMIN = false; renderSignIn('Signed out.'); });
+  };
+}
+// Same as Friend Calendar: a square photo, into the public 'avatars' bucket under your own folder with a new
+// name each time (plain insert), then profiles.photo_url. The old picture is tidied up when allowed.
+function uploadPhoto(f){
+  var err = document.getElementById('ph-err');
+  if (!/^image\//.test(f.type)) { err.textContent = 'That isn’t an image.'; return; }
+  var fr = new FileReader();
+  fr.onload = function(){
+    var img = new Image();
+    img.onerror = function(){ err.textContent = 'Couldn’t open that image.'; };
+    img.onload = function(){
+      var S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+      var m = Math.min(img.width, img.height);
+      c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+      c.toBlob(function(blob){
+        err.textContent = 'Uploading…';
+        var path = ME.id + '/avatar-' + Date.now().toString(36) + '.jpg', prev = (PROF && PROF.photo_url) || '';
+        sb().storage.from('avatars').upload(path, blob, { contentType:'image/jpeg', upsert:false }).then(function(up){
+          if (up.error) throw up.error;
+          var url = sb().storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+          return sb().from('profiles').update({ photo_url:url }).eq('id', ME.id).then(function(r){
+            if (r.error) throw r.error;
+            var mm = /\/avatars\/([^?]+)/.exec(prev);
+            if (mm) { var old = decodeURIComponent(mm[1]); if (old.indexOf(ME.id + '/') === 0) sb().storage.from('avatars').remove([old]).then(function(){}, function(){}); }
+            PROF.photo_url = url; render(); toast('Photo updated everywhere');
+          });
+        }).catch(function(e){ var el = document.getElementById('ph-err'); if (el) el.textContent = 'Couldn’t upload: ' + ((e && e.message) || 'try again'); });
+      }, 'image/jpeg', 0.85);
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+}
+// Numbers: Trace = trips' trace + points (reports, check-ins, helpful votes…), trips, km, friends.
+function loadStats(){
+  var c = sb();
+  return Promise.all([
+    c.from('sessions').select('trace_total,distance_km').eq('user_id', ME.id).limit(5000),
+    c.from('trace_points').select('points').eq('user_id', ME.id).limit(5000),
+    c.from('crew').select('owner_id', { count:'exact', head:true }).eq('status', 'accepted').eq('owner_id', ME.id)
+  ]).then(function(rs){
+    var ss = (rs[0] && rs[0].data) || [], tr = 0, km = 0;
+    ss.forEach(function(s){ tr += s.trace_total || 0; km += s.distance_km || 0; });
+    ((rs[1] && rs[1].data) || []).forEach(function(x){ tr += x.points || 0; });
+    STATS = { trace:tr, trips:ss.length, km:Math.round(km), friends:(rs[2] && rs[2].count) || 0 };
+  }, function(){});
+}
+function load(){
+  return AS.auth.ready().then(function(){
+    ME = AS.auth.user();
+    if (!ME) { renderSignIn(); return; }
+    return sb().from('profiles').select('display_name,name,first_name,last_name,username,photo_url,location').eq('id', ME.id).maybeSingle().then(function(r){
+      PROF = r.data || {}; render();
+      // Redraw for these only if you're not halfway through editing your name or town.
+      function redraw(){ var sv = document.getElementById('pf-save'); if (!sv || sv.disabled) render(); }
+      sb().rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; redraw(); } }, function(){});
+      loadStats().then(redraw);
+    });
+  });
+}
+if (window.AS && AS.auth) load(); else document.getElementById('main').innerHTML = '<div class="note">Couldn’t load. Check your connection and refresh.</div>';
+</script>
+</body>
+</html>

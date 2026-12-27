@@ -5736,7 +5736,13 @@ function openTarget(target, q){
   if (target === 'reminders') { renderNotifs(); openSheet(); return; }
   if (target === 'friends') { openFriends(); return; }   // "X is now your friend" notification
   if (target === 'rewards') { openSheet(); var sb9 = AS.auth.client(); (sb9 ? loadReminders(sb9) : Promise.resolve()).then(function(){ renderBadges(); openMyRewards(); }); return; }
-  if (target === 'profile') { renderProfile(); openSheet(); return; }   // e.g. from the Outdoors map's account sheet
+  if (target === 'profile') {   // e.g. from the Outdoors map's account sheet, or a section on the ActionSync profile page (&tab=)
+    var tb = q && q.get && q.get('tab');
+    if (tb && PTABS.some(function(t){ return t[0] === tb; })) { profileTop = tb; if (tb === 'settings') profileCat = AREA_TAB; }
+    renderProfile(); openSheet(); return;
+  }
+  if (target === 'notifications') { openNotifySettings(); return; }   // from the ActionSync profile page
+  if (target === 'deleteaccount') { openDeleteAccount(); return; }
   if (target === 'bizspot') {   // back from picking the business's spot on the map
     var bd = null; try { bd = JSON.parse(localStorage.getItem('fc_bizspot_draft') || 'null'); } catch (e) {}
     var sp0 = placeFromQuery(q);
@@ -9108,6 +9114,8 @@ function setVis(col, val){
   });
 }
 
+// The ActionSync profile page: its own address on actionsync.com, /profile/ everywhere else.
+var PROFILE_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://profile.actionsync.com/' : '/profile/';
 function renderProfile(){
   var card = document.getElementById('sheet-card'), me = personById(viewerId);
   if (isBizAccount() && !BIZ_PTABS.some(function(t){ return t[0] === profileTop; })) profileTop = 'likes';
@@ -9116,7 +9124,8 @@ function renderProfile(){
   var h = card.querySelector('h4');
   if (!h || !me) return;
   h.textContent = 'My profile';
-  h.insertAdjacentHTML('afterend', photoRowHtml(me) + nameRowHtml(me) + (isBizAccount() ? bizStatsHtml() : profileStatsHtml()) + profileTabsHtml());
+  h.insertAdjacentHTML('afterend', '<a href="' + PROFILE_URL + '" style="display:block;font-size:13px;color:var(--accent);font-weight:700;text-decoration:none;margin:-4px 0 8px">🧑 Your ActionSync profile — one profile for every app ›</a>'
+    + photoRowHtml(me) + nameRowHtml(me) + (isBizAccount() ? bizStatsHtml() : profileStatsHtml()) + profileTabsHtml());
   // Account type sits at the very bottom of Settings, under Done.
   if (profileTop === 'settings') card.insertAdjacentHTML('beforeend', bizRowHtml());
   bindPhotoRow(card, renderProfile);
