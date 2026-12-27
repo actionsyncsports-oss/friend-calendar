@@ -5,7 +5,11 @@
 // WHO shared the link is to rewrite them here, before the response
 // leaves Vercel's edge. No ?from= (the bare app URL, or ?add= with no
 // name attached): index.html is served untouched.
-export const config = { matcher: '/' };
+export const config = { matcher: ['/', '/outdoors', '/outdoors/'] };
+
+// The apps' own addresses: the calendar at calendar.actionsync.com, the map at map.actionsync.com.
+// Both domains serve this same project; the vercel.app address keeps working as before.
+const MAP_HOST = 'map.actionsync.com';
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -13,6 +17,13 @@ function esc(s) {
 
 export default async function middleware(request) {
   const url = new URL(request.url);
+  const host = url.hostname.toLowerCase();
+  if (url.pathname !== '/') {
+    // The map page opened on the calendar's address (a link like /outdoors/?at=…) moves to the map's own address.
+    if (host.endsWith('actionsync.com') && host !== MAP_HOST) return Response.redirect('https://' + MAP_HOST + '/outdoors/' + url.search, 302);
+    return;
+  }
+  if (host === MAP_HOST) return Response.redirect(new URL('/outdoors/' + url.search, url), 302);
   // The admin app has its own web address (e.g. friend-calendar-admin.vercel.app) so a phone can install it as a
   // second app: on the main address, Chrome treats /admin as part of the already-installed Friend Calendar.
   // On an admin address, the bare address goes straight to the admin page.

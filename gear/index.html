@@ -140,6 +140,10 @@
 <div class="wrap" id="main"></div>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<script>
+// Gear lives on the calendar's address (its 📅 Calendar link is "/"); opened on the map's, it moves over.
+if (location.hostname === 'map.actionsync.com') location.replace('https://calendar.actionsync.com' + location.pathname + location.search + location.hash);
+</script>
 <script src="/actionsync-auth.js"></script>
 <script src="/gear/gear-data.js"></script>
 <script>

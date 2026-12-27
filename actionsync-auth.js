@@ -146,12 +146,66 @@ window.AS = window.AS || {};
       .forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
   }
 
+  // ---- One sign-in across *.actionsync.com ------------------------
+  // calendar.actionsync.com and map.actionsync.com are different sites to the browser, so each would keep
+  // its own session in localStorage and you'd sign in twice. On actionsync.com the session lives in
+  // cookies for .actionsync.com instead (split into chunks: a cookie holds ~4 KB), which both share.
+  // A session already in this site's localStorage is moved over once, so nobody is signed out by the switch.
+  // Everywhere else (the vercel.app address, localhost) nothing changes.
+  var SHARED_DOMAIN = /(^|\.)actionsync\.com$/i.test(location.hostname) ? '.actionsync.com' : null;
+  var CHUNK = 3000, MAX_CHUNKS = 8;
+  function readCookie(name) {
+    var m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/[.$?*|{}()[\]\\/+^-]/g, '\\$&') + '=([^;]*)'));
+    return m ? decodeURIComponent(m[1]) : null;
+  }
+  function writeCookie(name, val, maxAge) {
+    document.cookie = name + '=' + encodeURIComponent(val) + '; Domain=' + SHARED_DOMAIN + '; Path=/; Max-Age=' + maxAge + '; SameSite=Lax; Secure';
+  }
+  var cookieStorage = {
+    getItem: function (key) {
+      var n = parseInt(readCookie(key + '.n') || '0', 10), out = '';
+      if (!n) return readCookie(key);
+      for (var i = 0; i < n; i++) { var part = readCookie(key + '.' + i); if (part == null) return null; out += part; }
+      return out;
+    },
+    setItem: function (key, value) {
+      cookieStorage.removeItem(key);
+      var enc = encodeURIComponent(value), parts = [];
+      // Split on the encoded string so a chunk never cuts a %XX escape in half.
+      for (var i = 0; i < enc.length && parts.length < MAX_CHUNKS; ) {
+        var end = Math.min(i + CHUNK, enc.length);
+        while (end < enc.length && (enc.charAt(end - 1) === '%' || enc.charAt(end - 2) === '%')) end--;
+        parts.push(enc.slice(i, end)); i = end;
+      }
+      var year = 400 * 86400;
+      parts.forEach(function (p, j) { document.cookie = key + '.' + j + '=' + p + '; Domain=' + SHARED_DOMAIN + '; Path=/; Max-Age=' + year + '; SameSite=Lax; Secure'; });
+      writeCookie(key + '.n', String(parts.length), year);
+    },
+    removeItem: function (key) {
+      var n = parseInt(readCookie(key + '.n') || '0', 10);
+      for (var i = 0; i < Math.max(n, MAX_CHUNKS); i++) if (readCookie(key + '.' + i) != null) writeCookie(key + '.' + i, '', 0);
+      writeCookie(key + '.n', '', 0); writeCookie(key, '', 0);
+    }
+  };
+  function clientOptions() {
+    if (!SHARED_DOMAIN) return undefined;
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (/^sb-.*-auth-token/.test(k)) {
+          if (cookieStorage.getItem(k) == null) cookieStorage.setItem(k, localStorage.getItem(k));
+          localStorage.removeItem(k);
+        }
+      });
+    } catch (e) {}
+    return { auth: { storage: cookieStorage } };
+  }
+
   // ---- Init --------------------------------------------------------
   function init() {
     if (_ready) return _ready;
     _ready = loadSdk()
       .then(function () {
-        _client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        _client = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, clientOptions());
         window._sb = _client;   // back-compat: existing pages read window._sb
         window._sbReady = true;
 
