@@ -16,28 +16,34 @@
 <style>
   :root{
     --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
-    --good:#4f7a5b; --good-bg:#d9e8dc; --bad:#a2483c; --bad-bg:#f1d9d4;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --warn-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4;
     --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
   }
   :root[data-theme="dark"]{
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
-    --good:#6fb283; --good-bg:#1f3527; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark;
+    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark;
   }
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
-    --good:#6fb283; --good-bg:#1f3527; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; } }
+    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; } }
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.45 var(--sans);-webkit-tap-highlight-color:transparent}
   a{color:inherit}
-  header{border-bottom:1px solid var(--rule)}
-  .hrow,.wrap{max-width:640px;margin:0 auto;padding:10px 16px}
-  .wrap{padding-bottom:60px}
-  .brand{font:400 22px var(--serif);display:flex;align-items:baseline;gap:8px}
+  header{border-bottom:1px solid var(--rule);background:var(--paper);position:sticky;top:0;z-index:20}
+  .hrow{max-width:640px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
+  .wrap{max-width:640px;margin:0 auto;padding:0 16px 60px}
+  .brand{font:400 22px var(--serif);display:flex;align-items:baseline;gap:8px;flex:1}
   .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .back{font:700 13px var(--sans);color:var(--accent);text-decoration:none;white-space:nowrap}
+  .tabs{max-width:640px;margin:0 auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 10px}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:none;border:none;background:none;padding:9px 10px;font:600 14px var(--sans);color:var(--soft);border-bottom:2.5px solid transparent;cursor:pointer}
+  .tabs button.on{color:var(--ink);font-weight:800;border-bottom-color:var(--ink)}
   .card{background:var(--card);border:1.5px solid var(--rule);border-radius:16px;padding:16px;margin-top:14px}
   .who{display:flex;gap:14px;align-items:center}
   .av{width:76px;height:76px;border-radius:50%;flex:none;background:var(--accent-bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font:700 30px var(--sans);color:var(--accent);position:relative;cursor:pointer;border:none;padding:0}
   .av .cam{position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:13px;display:flex;align-items:center;justify-content:center;border:2px solid var(--card)}
+  .mini{width:34px;height:34px;border-radius:50%;flex:none;background:var(--accent-bg) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font:700 14px var(--sans);color:var(--accent)}
   .nm{font:400 24px var(--serif);line-height:1.15;word-break:break-word}
   .sub{color:var(--soft);font-size:14px;margin-top:2px}
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:14px;text-align:center}
@@ -56,71 +62,168 @@
   .row .tx{flex:1;min-width:0}
   .row .tx small{display:block;color:var(--soft);font-size:12.5px}
   .row .go{color:var(--soft)}
-  .field{margin-bottom:12px}
+  .item{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--rule)}
+  .item .f{flex:1;min-width:0}
+  .item .s{font-size:13px;color:var(--soft)}
+  .trow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--rule)}
+  .trow .tn{flex:1;min-width:0;font-size:14px}
+  .lv{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+  .lvbtn{border:none;background:transparent;border-radius:999px;padding:4px 8px;font:500 12px var(--sans);color:var(--soft);cursor:pointer}
+  .lvbtn.on{color:var(--ink);font-weight:700}
+  .lvbtn.p1{background:var(--good-bg)} .lvbtn.p2{background:var(--good);color:#fff}
+  .lvbtn.n1{background:var(--bad-bg)} .lvbtn.n2{background:var(--bad);color:#fff}
+  .lvbtn.allergy{background:var(--bad);color:#fff} .lvbtn.avoid{background:var(--bad-bg)} .lvbtn.prefer{background:var(--warn-bg)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .vis{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft);margin:10px 0 4px}
+  .field{margin-bottom:12px;position:relative}
   .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
-  input[type=text],input[type=email],input[type=password]{width:100%;padding:10px 11px;border:1.5px solid var(--rule);border-radius:10px;background:var(--paper);font:500 15px var(--sans);color:var(--ink)}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  input[type=text],input[type=email],input[type=password],input[type=date],select,textarea{width:100%;padding:10px 11px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font:500 15px var(--sans);color:var(--ink)}
+  select{padding:8px 10px}
+  .vis select{width:auto;padding:5px 8px;font-size:13px}
+  .check{display:flex;gap:8px;align-items:center;font-size:14px;margin:4px 0 12px}
   .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.small{padding:6px 12px;font-size:13px}
   .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
   .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
   .btn:disabled{opacity:.5}
   .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .err{color:var(--bad);font-size:13px;margin-top:6px;min-height:1em}
   .note{font-size:13px;color:var(--soft);margin-top:10px;line-height:1.5}
-  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .empty{font-size:14px;color:var(--soft);padding:14px 0}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .grid a,.grid div{display:block;aspect-ratio:1;border-radius:10px;background:var(--accent-bg) center/cover no-repeat;position:relative;font-size:11px;color:var(--soft);overflow:hidden;text-decoration:none}
+  .grid b{position:absolute;left:5px;bottom:5px;background:rgba(0,0,0,.7);color:#fff;font-size:10px;padding:1px 5px;border-radius:5px}
+  .streak{display:flex;gap:4px}
+  .streak i{flex:1;height:22px;border-radius:5px;background:var(--rule)}
+  .streak i.out{background:var(--good)}
+  .pet{border:1.5px solid var(--rule);border-radius:14px;padding:12px;margin-bottom:10px;background:var(--card)}
+  .pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .pchips button{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:5px 10px;font:600 13px var(--sans);cursor:pointer}
+  .pchips button.add{border-style:dashed;color:var(--accent)}
+  .ta{display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--card);border:1.5px solid var(--rule);border-radius:10px;max-height:220px;overflow-y:auto;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+  .ta div{padding:9px 11px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--rule)}
+  .sw{display:flex;gap:6px;flex-wrap:wrap}
+  .sw button{width:30px;height:30px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+  .sw button.on{border-color:var(--ink)}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
   .toast.on{opacity:1}
   .stamp{text-align:center;color:var(--soft);font-size:11px;margin-top:26px}
 </style>
 </head>
 <body>
-<header><div class="hrow"><div class="brand">ActionSync <small>Profile</small></div></div></header>
+<header>
+  <div class="hrow"><div class="brand">ActionSync <small>Profile</small></div><a class="back" id="back" style="display:none"></a></div>
+  <nav class="tabs" id="tabs" style="display:none"></nav>
+</header>
 <div class="wrap" id="main"><div class="note">Loading…</div></div>
 <div class="toast" id="toast"></div>
 <script src="/actionsync-auth.js"></script>
+<script src="/catalog.js"></script>
 <script>
-// ---- One ActionSync profile ------------------------------------------------------------------------------
-// The same account (Supabase auth + the profiles row) is used by every ActionSync app. On actionsync.com the
-// sign-in is shared by every subdomain (actionsync-auth.js keeps it in a .actionsync.com cookie), so this page,
-// calendar.actionsync.com, map.actionsync.com and any future app all see the same person, signed in once.
-// Stage 1: who you are (photo, name, town), your numbers, every app, and account settings here; the detailed
-// sections still open inside the app they belong to.
+// ==== The one ActionSync profile ===========================================================================
+// Everything personal is set up and seen here: who you are, likes and allergies, activity, Trace, photos,
+// pets, certs, gear, friends, privacy and your account. The apps (Friend Calendar, the Outdoors map, Gear…)
+// read the same data and link back here. Same account everywhere: on actionsync.com the sign-in is shared by
+// every subdomain (actionsync-auth.js keeps it in a .actionsync.com cookie).
+// Storage (the same rows the apps use):
+//   profiles                  name, photo, town, certs, gear, pets (copy of the pets table), who-can-see-what
+//   friend_calendar_profiles  likes (taste), allergies (avoids), your own added items, kids, area sharing,
+//                             time zone, calendar colour
+//   sessions + trace_points   activity and Trace; map_media + profile_photos  photos; pets + fc_pet_* RPCs
 var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
 var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https://map.actionsync.com' : '';
 var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:CAL + '/gear/', admin:CAL + '/admin/' };
-var ME = null, PROF = null, STATS = null, IS_ADMIN = false;
+var FROM = { cal:['‹ Friend Calendar', URLS.cal], map:['‹ Outdoors map', URLS.map], gear:['‹ Gear', URLS.gear] };
+var TABS = [['me', 'Me'], ['likes', 'Likes'], ['avoid', 'Allergies'], ['activity', 'Activity'], ['trace', 'Trace'], ['photos', 'Photos'],
+  ['pets', 'Pets'], ['certs', 'Certs'], ['gear', 'Gear'], ['friends', 'Friends'], ['settings', 'Settings']];
+var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], friends:['crew_vis', 'Friends'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
+var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
+var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
+var PET_KINDS = ['Dog', 'Cat', 'Bird', 'Horse', 'Rabbit', 'Reptile', 'Ferret', 'Goat', 'Pig', 'Llama', 'Other'];
+var PET_ICON = { Dog:'🐕', Cat:'🐈', Bird:'🦜', Horse:'🐎', Rabbit:'🐇', Reptile:'🦎', Ferret:'🦡', Goat:'🐐', Pig:'🐖', Llama:'🦙' };
+var PERSON_COLORS = ['#1c5fae','#1f7a3d','#a15c00','#6a3aa8','#b0463a','#1c9c9c','#c2185b','#5b5f68','#8a6d00','#3a8a5c','#7a4a2a','#2f4f8f'];
+var TRACE_KINDS = { report:'Conditions report', helpful:'Your report was helpful', meetup:'Meetup with friends', checkin:'I did this today',
+  going:'Going to a local event', scan:'Scanned an event QR code', scan_biz:'Scanned a business QR code', walk:'Dog walk' };
+var REGION_ABBR = { 'british columbia':'BC','alberta':'AB','saskatchewan':'SK','manitoba':'MB','ontario':'ON','quebec':'QC','new brunswick':'NB','nova scotia':'NS',
+  'prince edward island':'PE','newfoundland and labrador':'NL','yukon':'YT','northwest territories':'NT','nunavut':'NU','alabama':'AL','alaska':'AK','arizona':'AZ',
+  'arkansas':'AR','california':'CA','colorado':'CO','connecticut':'CT','delaware':'DE','florida':'FL','georgia':'GA','hawaii':'HI','idaho':'ID','illinois':'IL',
+  'indiana':'IN','iowa':'IA','kansas':'KS','kentucky':'KY','louisiana':'LA','maine':'ME','maryland':'MD','massachusetts':'MA','michigan':'MI','minnesota':'MN',
+  'mississippi':'MS','missouri':'MO','montana':'MT','nebraska':'NE','nevada':'NV','new hampshire':'NH','new jersey':'NJ','new mexico':'NM','new york':'NY',
+  'north carolina':'NC','north dakota':'ND','ohio':'OH','oklahoma':'OK','oregon':'OR','pennsylvania':'PA','rhode island':'RI','south carolina':'SC',
+  'south dakota':'SD','tennessee':'TN','texas':'TX','utah':'UT','vermont':'VT','virginia':'VA','washington':'WA','west virginia':'WV','wisconsin':'WI','wyoming':'WY' };
+var ALL_TZ = (function(){ try { if (Intl.supportedValuesOf) return Intl.supportedValuesOf('timeZone'); } catch (e) {} return ['America/Vancouver','America/Edmonton','America/Winnipeg','America/Toronto','America/Halifax','America/St_Johns','America/Los_Angeles','America/Denver','America/Chicago','America/New_York','Europe/London','UTC']; })();
+var LIKE_CATS = CATS.slice();
+
+var ME = null, PROF = null, FCP = null, SESS = null, POINTS = [], PHOTOS = null, CREW = null, PETX = { stats:{}, carers:[], walks:[], options:null, pick:null, ready:false };
+var IS_ADMIN = false, TAB = 'me', LCAT = CATS[0][0], LQ = '', SET_SUB = 'area';
+var TODAY = dstr(new Date());
+
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function sb(){ return window.AS && AS.auth ? AS.auth.client() : null; }
-function toast(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('on'); }, 2200); }
+function toast(t){ var el = document.getElementById('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove('on'); }, 2400); }
 function nameOf(p){ p = p || {}; return p.display_name || p.name || [p.first_name, p.last_name].filter(Boolean).join(' ') || ''; }
-function safeImg(u){ return /^https:\/\//.test(u || '') ? u : ''; }
-function calOpen(target, extra){ return CAL + '/?open=' + target + (extra || ''); }
+function safeImg(u){ return /^(https:|data:image\/(jpeg|png|webp|gif);)/.test(u || '') ? u : ''; }
+function calOpen(target){ return CAL + '/?open=' + target; }
+function slug(t){ return String(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
+function dstr(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function addDays(ds, n){ var d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return dstr(d); }
+function prettyDay(ds){ if (!ds) return ''; var d = new Date(ds.slice(0, 10) + 'T12:00:00'); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
+function sessDay(s){ return /^\d{4}-\d\d-\d\d/.test(s.date || '') ? s.date.slice(0, 10) : s.created_at ? dstr(new Date(s.created_at)) : ''; }
+function mins(m){ return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
+function sportLabel(x){ return ({ mtb:'Biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing', snowboarding:'Snowboarding', trail_running:'Running', dog_walking:'Dog walk', soaking:'Hot spring soak', fat_biking:'Fat biking', sup:'Paddleboarding', whitewater_kayaking:'Whitewater kayaking' })[x]
+  || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
+function avatar(p, cls){ var u = safeImg(p && p.photo_url); return '<span class="' + (cls || 'mini') + '" style="' + (u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (u ? '' : esc((nameOf(p) || '?').charAt(0).toUpperCase())) + '</span>'; }
+function loading(){ return '<div class="empty">Loading…</div>'; }
 
-// ---- Signed out: sign in here, once, for every app ----
-function renderSignIn(msg){
-  document.getElementById('main').innerHTML = '<div class="card"><div class="nm">Sign in to ActionSync</div>'
-    + '<div class="sub">One account for Friend Calendar, the Outdoors map, Gear and what comes next.</div>'
-    + '<div class="field" style="margin-top:14px"><label>Email</label><input type="email" id="si-em" autocomplete="email"/></div>'
-    + '<div class="field"><label>Password</label><input type="password" id="si-pw" autocomplete="current-password"/></div>'
-    + '<div class="err" id="si-err">' + esc(msg || '') + '</div>'
-    + '<div class="acts"><button class="btn" id="si-go">Sign in</button><button class="btn ghost" id="si-forgot">Forgot password</button></div>'
-    + '<div class="note">New here? <a href="' + URLS.cal + '">Create a free account in Friend Calendar</a> — it works everywhere.</div></div>'
-    + appsHtml();
-  var err = document.getElementById('si-err');
-  document.getElementById('si-go').onclick = function(){
-    var b = this; b.disabled = true; err.textContent = '';
-    AS.auth.signIn(document.getElementById('si-em').value, document.getElementById('si-pw').value).then(function(r){
-      b.disabled = false;
-      if (!r.ok) { err.textContent = r.error || 'Couldn’t sign in.'; return; }
-      load();
-    }, function(){ b.disabled = false; err.textContent = 'Couldn’t sign in — check your connection.'; });
-  };
-  document.getElementById('si-forgot').onclick = function(){
-    var em = document.getElementById('si-em').value.trim();
-    if (!em) { err.textContent = 'Type your email first.'; return; }
-    AS.auth.requestPasswordReset(em).then(function(r){ err.textContent = r.ok ? 'Check your email for a reset link.' : r.error; });
-  };
+// ---- Saving ----
+function saveProf(patch, okMsg){
+  var old = {}; Object.keys(patch).forEach(function(k){ old[k] = PROF[k]; PROF[k] = patch[k]; }); draw();
+  return sb().from('profiles').update(patch).eq('id', ME.id).select('id').then(function(r){
+    if (r.error || !r.data || !r.data.length) { Object.assign(PROF, old); draw(); toast('Couldn’t save: ' + ((r.error && r.error.message) || 'not allowed')); return false; }
+    if (okMsg) toast(okMsg); return true;
+  }, function(){ Object.assign(PROF, old); draw(); toast('Couldn’t save — check your connection'); return false; });
+}
+var _fcpT = null, _fcpPatch = {};
+function saveFcp(patch){   // friend_calendar_profiles: only the columns that changed, batched
+  Object.assign(FCP, patch); Object.assign(_fcpPatch, patch); clearTimeout(_fcpT);
+  _fcpT = setTimeout(function(){
+    var row = Object.assign({ user_id:ME.id, updated_at:new Date().toISOString() }, _fcpPatch); _fcpPatch = {};
+    sb().from('friend_calendar_profiles').upsert(row, { onConflict:'user_id' }).then(function(r){ if (r.error) toast('Couldn’t save: ' + r.error.message); }, function(){ toast('Couldn’t save — check your connection'); });
+  }, 500);
+}
+function visRow(sec){
+  var col = PVIS[sec][0], cur = PROF[col] || 'private';
+  return '<div class="vis">Who can see this: <select data-vis="' + col + '">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>';
 }
 
-// ---- Signed in ----
+// ---- Layout ----
+function draw(){
+  var tabs = document.getElementById('tabs');
+  tabs.style.display = '';
+  tabs.innerHTML = TABS.map(function(t){ return '<button class="' + (t[0] === TAB ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+  var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
+  var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:petsHtml,
+    certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P02</div>';
+  bind();
+}
+function go(tab){
+  TAB = tab; draw(); window.scrollTo(0, 0);
+  try { history.replaceState(null, '', location.pathname + '?tab=' + tab + (FROM_KEY ? '&from=' + FROM_KEY : '')); } catch (e) {}
+}
+
+// ---- Me ----
+function stats(){
+  if (!SESS) return null;
+  var tr = 0, km = 0, week = 0, wk = addDays(TODAY, -7), days = {};
+  SESS.forEach(function(s){ var d = sessDay(s); days[d] = 1; tr += s.trace_total || 0; km += s.distance_km || 0; if (d >= wk) week += s.trace_total || 0; });
+  POINTS.forEach(function(x){ tr += x.points || 0; if (dstr(new Date(x.created_at)) >= wk) week += x.points || 0; });
+  var streak = 0; for (var i = 0; i < 366; i++) { if (days[addDays(TODAY, -i)]) streak++; else if (i > 0) break; }
+  return { trace:tr, trips:SESS.length, km:Math.round(km), week:week, streak:streak, days:days };
+}
 function appsHtml(){
   var a = [['📅', 'Friend Calendar', 'See when friends are free, make plans', URLS.cal], ['🗺️', 'Outdoors map', 'Trails, spots, conditions, photos', URLS.map],
     ['🎒', 'Gear', 'Buy and sell outdoor gear', URLS.gear]];
@@ -128,67 +231,384 @@ function appsHtml(){
   return '<div class="sec">Your apps</div><div class="apps">' + a.map(function(x){
     return '<a class="app" href="' + esc(x[3]) + '"><div class="ic">' + x[0] + '</div><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></a>'; }).join('') + '</div>';
 }
-function rowHtml(ic, title, sub, href, id){
-  return (href ? '<a class="row" href="' + esc(href) + '">' : '<button class="row" id="' + id + '">') + '<span class="ic">' + ic + '</span><span class="tx">' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="go">›</span>' + (href ? '</a>' : '</button>');
+function rowHtml(ic, title, sub, href, attr){
+  return (href ? '<a class="row" href="' + esc(href) + '">' : '<button class="row" ' + attr + '>') + '<span class="ic">' + ic + '</span><span class="tx">' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="go">›</span>' + (href ? '</a>' : '</button>');
 }
-function render(){
-  var p = PROF || {}, nm = nameOf(p), ph = safeImg(p.photo_url), st = STATS;
-  var v = function(x){ return st ? x : '–'; };
-  document.getElementById('main').innerHTML = '<div class="card"><div class="who">'
+function meHtml(){
+  var p = PROF, nm = nameOf(p), ph = safeImg(p.photo_url), st = stats(), v = function(x){ return st ? x : '–'; };
+  return '<div class="card"><div class="who">'
       + '<button class="av" id="ph-pick" aria-label="Change your photo" style="' + (ph ? 'background-image:url(&quot;' + esc(ph) + '&quot;)' : '') + '">' + (ph ? '' : esc((nm || '?').charAt(0).toUpperCase())) + '<span class="cam">📷</span></button>'
       + '<input type="file" id="ph-file" accept="image/*" style="display:none"/>'
       + '<div style="min-width:0"><div class="nm">' + esc(nm || 'Add your name') + '</div>'
       + '<div class="sub">' + [p.username ? '@' + p.username : '', p.location || ''].filter(Boolean).map(esc).join(' · ') + '</div></div></div>'
       + '<div class="stats"><div><b>' + v(st && st.trace.toLocaleString()) + '</b><span>Trace</span></div><div><b>' + v(st && st.trips) + '</b><span>Trips</span></div>'
-      + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + v(st && st.friends) + '</b><span>Friends</span></div></div>'
+      + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + (CREW ? CREW.length : '–') + '</b><span>Friends</span></div></div>'
       + '<div class="err" id="ph-err"></div>'
       + '<div class="field" style="margin-top:6px"><label>Your name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(nm) + '" placeholder="Your name"/></div>'
-      + '<div class="field"><label>Your town</label><input type="text" id="pf-town" maxlength="80" value="' + esc(p.location || '') + '" placeholder="e.g. Squamish, BC"/></div>'
-      + '<button class="btn" id="pf-save" disabled>Save</button><span class="err" id="pf-err" style="margin-left:10px"></span>'
+      + '<button class="btn" id="pf-save" disabled>Save name</button> <span class="note">Your town is in <a href="#" data-go="settings">Settings</a>.</span>'
     + '</div>'
     + appsHtml()
     + '<div class="sec">Your profile</div><div class="list">'
-      + rowHtml('❤️', 'Likes & allergies', 'Food, drinks, activities — what friends see when planning', calOpen('profile', '&tab=likes'))
-      + rowHtml('✅', 'Activity', 'Trips and “I did this today” check-ins', calOpen('profile', '&tab=activity'))
-      + rowHtml('📈', 'Trace', 'Your points and km chart', calOpen('profile', '&tab=trace'))
-      + rowHtml('📷', 'Photos', 'Everything you’ve posted', calOpen('profile', '&tab=photos'))
-      + rowHtml('🐕', 'Pets', 'Your pets, walkers and walks', calOpen('profile', '&tab=pets'))
-      + rowHtml('🎿', 'Certs & gear you own', 'Courses, tickets and your kit', calOpen('profile', '&tab=certs'))
-      + rowHtml('👥', 'Friends', 'Your crew, add people by QR or link', calOpen('friends'))
-      + rowHtml('📏', 'My sizes', 'Used by Gear to find things that fit', URLS.gear + '?sizes=1')
+      + rowHtml('❤️', 'Likes', 'Food, drinks, outdoors, sports — what plans get built around', null, 'data-go="likes"')
+      + rowHtml('🚫', 'Allergies & avoids', 'Kept out of suggestions', null, 'data-go="avoid"')
+      + rowHtml('✅', 'Activity', 'Trips and “I did this today” check-ins', null, 'data-go="activity"')
+      + rowHtml('📈', 'Trace', 'Your points, streak and how to earn more', null, 'data-go="trace"')
+      + rowHtml('📷', 'Photos', 'Everything you’ve posted', null, 'data-go="photos"')
+      + rowHtml('🐕', 'Pets', 'Your pets, walkers and walks', null, 'data-go="pets"')
+      + rowHtml('🎓', 'Certs', 'First aid, avalanche, guiding…', null, 'data-go="certs"')
+      + rowHtml('🎿', 'Gear', 'The kit you own, and your sizes', null, 'data-go="gear"')
+      + rowHtml('👥', 'Friends', 'Your crew', null, 'data-go="friends"')
+      + rowHtml('⚙️', 'Settings', 'Town, time zone, kids, privacy, account', null, 'data-go="settings"')
     + '</div>'
-    + '<div class="sec">Account</div><div class="list">'
-      + rowHtml('🔒', 'Privacy & settings', 'Who can see what, my area, my kids', calOpen('profile', '&tab=settings'))
-      + rowHtml('🔔', 'Phone notifications', 'Pick what pings your phone', calOpen('notifications'))
-      + rowHtml('🚪', 'Sign out', 'Signs you out of every ActionSync app on this device', null, 'pf-out')
-      + rowHtml('🗑', 'Delete my account', 'Removes everything, for good', calOpen('deleteaccount'))
-    + '</div>'
-    + '<div class="note">This is your one ActionSync profile. Your name, photo and town show the same in every app, and signing in here signs you in everywhere.</div>'
-    + '<div class="stamp">Profile P01</div>';
-  bind();
+    + '<div class="note">This is your one ActionSync profile. Everything here shows the same in every app, and signing in here signs you in everywhere.</div>';
 }
+
+// ---- Likes ----
+function likesHtml(){
+  var t = FCP.taste || {}, q = LQ.trim().toLowerCase(), counts = {};
+  CATALOG.forEach(function(c){ if (t[c[0]]) counts[c[2]] = (counts[c[2]] || 0) + 1; });
+  var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : c[2] === LCAT; }).map(function(c){
+    var cur = t[c[0]] || 0;
+    return '<div class="trow"><span class="tn">' + esc(c[1]) + (c[0].indexOf('c:') === 0 ? ' <i style="color:var(--soft);font-style:normal;font-size:11px">(added)</i>' : '') + '</span><span class="lv">'
+      + LEVELS.map(function(l){ return '<button class="lvbtn' + (cur === l[0] ? ' on ' + (l[0] < 0 ? 'n' : 'p') + Math.abs(l[0]) : '') + '" title="' + l[2] + '" data-rate="' + c[0] + '" data-lvl="' + l[0] + '">' + l[1] + '</button>'; }).join('')
+      + '</span></div>';
+  }).join('');
+  return '<div class="sec">Your likes</div><div class="note" style="margin-top:0">Rate what you like. Tap a rating again to clear it. Friend Calendar builds plan ideas around what you and your friends both like.</div>'
+    + '<div class="field" style="margin-top:10px"><input type="text" id="lk-q" placeholder="Search all ' + CATALOG.length + ' items" value="' + esc(LQ) + '"/></div>'
+    + (q ? '' : '<div class="chips">' + CATS.map(function(c){ return '<button class="chip' + (c[0] === LCAT ? ' on' : '') + '" data-lcat="' + c[0] + '">' + esc(c[1]) + (counts[c[0]] ? ' (' + counts[c[0]] + ')' : '') + '</button>'; }).join('') + '</div>')
+    + (rows || '<div class="empty">Nothing matches. Add it below.</div>')
+    + '<div class="sec">Add something</div><div class="row2"><div class="field"><input type="text" id="cu-name" maxlength="60" placeholder="e.g. Pickleball, Pho"/></div>'
+    + '<div class="field"><select id="cu-cat">' + CATS.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === LCAT ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select></div></div>'
+    + '<button class="btn small" id="cu-add">Add it</button>';
+}
+function rate(key, lvl){ var t = Object.assign({}, FCP.taste || {}); if (t[key] === lvl) delete t[key]; else t[key] = lvl; saveFcp({ taste:t }); draw(); }
+function addCustom(label, cat){
+  label = label.trim(); if (!label) return;
+  var ex = CATALOG.filter(function(c){ return slug(c[1]) === slug(label); })[0], key = ex ? ex[0] : 'c:' + slug(label);
+  if (!ex) CATALOG.push([key, label, cat]);
+  var t = Object.assign({}, FCP.taste || {}); if (!t[key]) t[key] = 1;
+  LCAT = (ex || [0, 0, cat])[2]; LQ = '';
+  saveFcp({ taste:t, custom_items:CATALOG.filter(function(c){ return c[0].indexOf('c:') === 0; }) }); draw();
+}
+
+// ---- Allergies ----
+function avoidHtml(){
+  var a = FCP.avoids || {};
+  function row(key, label){
+    var cur = a[key] ? a[key].sev : '';
+    return '<div class="trow"><span class="tn">' + esc(label) + '</span><span class="lv">' + SEVS.map(function(v){
+      return '<button class="lvbtn' + (cur === v[0] ? ' on ' + v[0] : '') + '" data-av="' + esc(key) + '" data-label="' + esc(label) + '" data-sev="' + v[0] + '">' + v[1] + '</button>'; }).join('') + '</span></div>';
+  }
+  var custom = Object.keys(a).filter(function(k){ return k.indexOf('x:') === 0; });
+  return '<div class="sec">Allergies & avoids</div><div class="note" style="margin-top:0">Anything here steers plan suggestions away from it. Allergies are kept out entirely.</div>'
+    + '<div class="sec">Allergies and intolerances</div>' + AVOID_PRESETS.filter(function(x){ return x[2] === 'allergen'; }).map(function(x){ return row(x[0], x[1]); }).join('')
+    + '<div class="sec">Diet</div>' + AVOID_PRESETS.filter(function(x){ return x[2] === 'diet'; }).map(function(x){
+        var on = !!a[x[0]];
+        return '<div class="trow"><span class="tn">' + esc(x[1]) + '</span><span class="lv"><button class="lvbtn' + (on ? ' on avoid' : '') + '" data-av="' + x[0] + '" data-label="' + esc(x[1]) + '" data-sev="avoid">' + (on ? 'On' : 'Off') + '</button></span></div>';
+      }).join('')
+    + '<div class="sec">Foods you skip</div>' + AVOID_PRESETS.filter(function(x){ return x[2] === 'skip'; }).map(function(x){ return row(x[0], x[1]); }).join('')
+    + (custom.length ? '<div class="sec">Your own</div>' + custom.map(function(k){ return row(k, a[k].label); }).join('') : '')
+    + '<div class="sec">Add something else</div><div class="row2"><div class="field"><input type="text" id="av-name" maxlength="60" placeholder="e.g. Cherries, Kombucha"/></div>'
+    + '<div class="field"><select id="av-sev">' + SEVS.map(function(v){ return '<option value="' + v[0] + '"' + (v[0] === 'avoid' ? ' selected' : '') + '>' + v[1] + '</option>'; }).join('') + '</select></div></div>'
+    + '<button class="btn small" id="av-add">Add it</button>';
+}
+function isDiet(key){ return AVOID_PRESETS.some(function(x){ return x[0] === key && x[2] === 'diet'; }); }
+function setAvoid(key, label, sev){
+  var a = Object.assign({}, FCP.avoids || {});
+  if (!sev || (a[key] && a[key].sev === sev)) delete a[key]; else a[key] = { label:label, sev:sev, hard:isDiet(key) };
+  saveFcp({ avoids:a }); draw();
+}
+
+// ---- Activity ----
+function withText(s){
+  var who = (Array.isArray(s.with_ids) ? s.with_ids : []).map(function(id){ var f = (CREW || []).filter(function(x){ return x.id === id; })[0]; return f ? nameOf(f) : 'a friend'; });
+  var pets = (Array.isArray(s.with_pets) ? s.with_pets : []).map(function(n){ var pt = (PROF.pets || []).filter(function(x){ return x.name === n; })[0]; return (PET_ICON[pt && pt.kind] || '🐾') + ' ' + n; });
+  return who.concat(pets).join(', ');
+}
+function activityHtml(){
+  return '<div class="sec">Activity</div>' + visRow('activity') + (!SESS ? loading() : SESS.length ? SESS.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 150).map(function(s){
+      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean), ci = s.source === 'checkin';
+      return '<div class="item"' + (s.walk_id ? ' data-walk="' + esc(s.walk_id) + '" style="cursor:pointer"' : '') + '><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
+        + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
+        + (withText(s) ? '<div class="s">with ' + esc(withText(s)) + '</div>' : '') + '</div>'
+        + (ci ? '<button class="btn danger small" data-sess-del="' + esc(s.id) + '" aria-label="Remove">×</button>' : '') + '</div>';
+    }).join('') : '<div class="empty">Nothing yet. On the <a href="' + URLS.map + '">Outdoors map</a>, open a trail and tap <b>✅ I did this today</b> — it lands here.</div>');
+}
+
+// ---- Trace ----
+function traceHtml(){
+  var st = stats();
+  function rows(list){ return list.map(function(r){ return '<div class="trow"><span class="tn">' + r[0] + '</span><b>+' + r[1] + '</b></div>'; }).join(''); }
+  return '<div class="sec">Trace</div>' + visRow('trace') + (!st ? loading() : '<div class="item"><div class="f"><b style="font-size:24px">' + st.trace.toLocaleString() + '</b> trace<div class="s">+' + st.week.toLocaleString() + ' this week · ' + st.streak + ' day streak</div></div></div>'
+    + '<div class="sec">Last 14 days</div><div class="streak">' + [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function(i){ var dd = addDays(TODAY, -i); return '<i class="' + (st.days[dd] ? 'out' : '') + '" title="' + esc(dd) + '"></i>'; }).join('') + '</div>'
+    + (POINTS.length ? '<div class="sec">Recent</div>' + POINTS.slice(0, 20).map(function(x){ return '<div class="trow"><span class="tn">' + esc(TRACE_KINDS[x.kind] || x.kind) + '<div class="s" style="font-size:12px;color:var(--soft)">' + esc(prettyDay(dstr(new Date(x.created_at)))) + '</div></span><b>+' + x.points + '</b></div>'; }).join('') : '')
+    + '<div class="sec">How to earn Trace</div>' + rows([['Post a conditions report on the map', 20], ['Someone finds your report helpful', 10], ['Set up a meetup with friends', 15], ['“I did this today” on a trail', 10], ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]])
+    + '<div class="sec">Distance (per km)</div>' + rows([['Snowshoeing, swimming', 15], ['Hiking, ski touring', 10], ['Walking, dog walks', 7.5], ['Paddling', 5], ['Running, cross-country skiing', 3.75], ['Skateboard, scooter', 2.5], ['Mountain bike, BMX, inline skates', 2], ['Road cycling', 1.5]])
+    + '<div class="note">Faster sports earn less per km, so a km on foot counts more than a km on wheels. Check-ins and dog walks count the trail’s length (up to 30 km, and 300 distance Trace a day from check-ins). Pets earn +10 plus the km on each walk or check-in they come along to.</div>');
+}
+
+// ---- Photos ----
+function photosHtml(){
+  return '<div class="sec">Photos</div>' + visRow('photos') + (!PHOTOS ? loading() : PHOTOS.length ? '<div class="grid">' + PHOTOS.map(function(ph){
+      var u = safeImg(ph.url), st = u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '', inner = (u ? '' : esc(ph.caption || 'Photo')) + (ph.kind === 'gif' ? '<b>GIF</b>' : '');
+      return ph.href ? '<a href="' + esc(ph.href) + '" title="' + esc(ph.caption || 'Open on the map') + '" style="' + st + '">' + inner + '</a>' : '<div title="' + esc(ph.caption || '') + '" style="' + st + '">' + inner + '</div>';
+    }).join('') + '</div><div class="note">Tap a map photo to open it on the Outdoors map, where you can ✏️ edit or delete it.</div>'
+    : '<div class="empty">No photos yet. Add photos and GIFs on the <a href="' + URLS.map + '">Outdoors map</a> (📷 Photos) — they show here.</div>');
+}
+
+// ---- Pets ----
+function petsHtml(){
+  var pets = Array.isArray(PROF.pets) ? PROF.pets : [];
+  return '<div class="sec">Pets</div>' + visRow('pets') + (pets.length ? pets.map(function(pt, i){
+      var stt = pt.id && PETX.stats[pt.id], cs = PETX.carers.filter(function(c){ return c.pet_id === pt.id; });
+      return '<div class="pet"><div style="display:flex;gap:8px;align-items:center"><span style="font-size:24px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div style="flex:1"><b>' + esc(pt.name || '') + '</b>'
+        + (pt.kind || pt.note ? '<div class="s" style="font-size:13px;color:var(--soft)">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>'
+        + '<button class="btn danger small" data-pet-del="' + i + '" aria-label="Remove">×</button></div>'
+        + (stt ? '<div class="note" style="margin-top:6px">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + (+stt.km).toFixed(1) + ' km'
+            + (stt.last_walk ? ' · last walk ' + esc(prettyDay(dstr(new Date(stt.last_walk)))) : '') + '</div>' : '')
+        + (pt.id && PETX.ready ? '<div class="pchips">' + cs.map(function(c){ return '<button data-carer-off="' + esc(pt.id) + '|' + esc(c.carer_id) + '" title="Stop them walking ' + esc(pt.name) + '">🦮 ' + esc(c.name) + ' ×</button>'; }).join('')
+            + '<button class="add" data-carer-pick="' + esc(pt.id) + '">+ Add a walker</button></div>' + (PETX.pick === pt.id ? petPickHtml(pt) : '') : '')
+        + '</div>';
+    }).join('') : '<div class="empty">No pets yet. Add them and you can tag them when you tap “I did this today” on the map.</div>')
+    + (PETX.walks.length ? '<div class="sec">Recent walks</div>' + PETX.walks.slice(0, 12).map(function(w){
+        var a = new Date(w.started_at);
+        return '<div class="item" data-walk="' + esc(w.id) + '" style="cursor:pointer"><div class="f"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b><div class="s">' + esc(prettyDay(dstr(a))) + ' · '
+          + mins(w.minutes || 0) + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + (+w.km).toFixed(1) + ' km' : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div></div>';
+      }).join('') : '')
+    + (pets.length ? '<div class="note">Log a walk on the <a href="' + URLS.map + '">Outdoors map</a>: open the trail or park and tap <b>🐕 Log a dog walk here</b>. Walkers you add get the same button for your pets, and you get a notification when they log one.</div>' : '')
+    + '<div class="sec">Add a pet</div><div class="row2"><div class="field"><input type="text" id="pet-name" maxlength="40" placeholder="Name (e.g. Max)"/></div>'
+    + '<div class="field"><select id="pet-kind">' + PET_KINDS.map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></div></div>'
+    + '<div class="field"><input type="text" id="pet-note" maxlength="80" placeholder="Note (optional, e.g. reactive on leash, loves water)"/></div>'
+    + '<button class="btn small" id="pet-add">Add it</button>';
+}
+function petPickHtml(pt){
+  var have = PETX.carers.filter(function(c){ return c.pet_id === pt.id; }).map(function(c){ return c.carer_id; });
+  if (!PETX.options) return '<div class="note">Loading…</div>';
+  var opts = PETX.options.filter(function(o){ return have.indexOf(o.id) === -1; });
+  return '<div style="margin-top:8px;padding:10px;border:1.5px dashed var(--rule);border-radius:12px"><div class="note" style="margin:0 0 6px">Who can walk ' + esc(pt.name) + '? They can log walks for ' + esc(pt.name) + ' and you get a notification each time.</div>'
+    + (opts.length ? '<div class="pchips">' + opts.map(function(o){ return '<button data-carer-on="' + esc(pt.id) + '|' + esc(o.id) + '">' + (o.business_type === 'dogwalk' || o.business_type === 'petcare' ? '🦮 ' : o.is_biz ? '🏪 ' : '') + esc(o.name) + '</button>'; }).join('') + '</div>' : '<div class="note">Nobody to pick yet.</div>')
+    + '<div class="note">Not listed? Add them as a friend, or follow their business (scan their QR code).</div></div>';
+}
+
+// ---- Certs ----
+function certsHtml(){
+  var certs = Array.isArray(PROF.certs) ? PROF.certs : [];
+  return '<div class="sec">Certifications</div>' + visRow('certs') + (certs.length ? certs.map(function(c, i){
+      var exp = c.expiry ? new Date(String(c.expiry).slice(0, 10) + 'T12:00:00') : null, days = exp ? Math.round((exp - new Date(TODAY + 'T12:00:00')) / 86400000) : null;
+      var st = !exp ? 'No expiry' : days < 0 ? 'Expired' : days < 90 ? 'Expires in ' + days + ' days' : 'Valid to ' + exp.toLocaleDateString('en', { month:'short', year:'numeric' });
+      return '<div class="item"><div class="f"><b>' + esc(c.name || '') + '</b><div class="s">' + esc([c.body, c.num ? '#' + c.num : ''].filter(Boolean).join(' · ')) + (c.body || c.num ? ' · ' : '') + st + '</div></div>'
+        + '<button class="btn danger small" data-cert-del="' + i + '" aria-label="Remove">×</button></div>';
+    }).join('') : '<div class="empty">No certifications yet — first aid, avalanche, guiding, lifeguard and so on.</div>')
+    + '<div class="sec">Add a certification</div><div class="field"><input type="text" id="cert-name" maxlength="80" placeholder="e.g. AST 1, Wilderness First Aid"/></div>'
+    + '<div class="row2"><div class="field"><input type="text" id="cert-body" maxlength="80" placeholder="Issued by (optional)"/></div>'
+    + '<div class="field"><input type="date" id="cert-exp" aria-label="Expiry date (optional)"/></div></div>'
+    + '<button class="btn small" id="cert-add">Add it</button>';
+}
+
+// ---- Gear ----
+function gearHtml(){
+  var gear = Array.isArray(PROF.gear) ? PROF.gear : [];
+  return '<div class="sec">Gear you own</div>' + visRow('gear') + (gear.length ? gear.map(function(g, i){ return { g:g, i:i }; }).sort(function(a, b){ return String(a.g.cat || '').localeCompare(String(b.g.cat || '')); }).map(function(x, k, arr){
+      var g = x.g, cat = g.cat || 'Gear', head = !k || (arr[k - 1].g.cat || 'Gear') !== cat;
+      return (head ? '<div class="sec">' + esc(cat) + '</div>' : '') + '<div class="item"><div class="f">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.note ? '<div class="s">' + esc(g.note) + '</div>' : '') + '</div>'
+        + '<button class="btn danger small" data-gear-del="' + x.i + '" aria-label="Remove">×</button></div>';
+    }).join('') : '<div class="empty">No gear listed yet. Add the kit you actually use — skis, bike, beacon, tent.</div>')
+    + '<div class="sec">Add gear</div><div class="row2"><div class="field"><input type="text" id="gear-name" maxlength="80" placeholder="What it is (e.g. Helio 95)"/></div>'
+    + '<div class="field"><input type="text" id="gear-brand" maxlength="60" placeholder="Brand (optional)"/></div></div>'
+    + '<div class="row2"><div class="field"><select id="gear-cat">' + GEAR_CATS.map(function(c){ return '<option>' + c + '</option>'; }).join('') + '</select></div>'
+    + '<div class="field"><input type="text" id="gear-note" maxlength="120" placeholder="Note (optional)"/></div></div>'
+    + '<button class="btn small" id="gear-add">Add it</button>'
+    + '<div class="sec">Buying & selling</div><div class="list">'
+      + rowHtml('📏', 'My sizes', 'Gear uses them to show what fits you', URLS.gear + '?sizes=1')
+      + rowHtml('🏷️', 'Sell something', 'List gear on Gear', URLS.gear + '?sell=1')
+      + rowHtml('💬', 'My listings & offers', 'What you’re selling and buying', URLS.gear + '?mine=1')
+    + '</div>';
+}
+
+// ---- Friends ----
+function friendsHtml(){
+  return '<div class="sec">Friends</div>' + visRow('friends') + (!CREW ? loading() : '<div class="note" style="margin-top:0">' + CREW.length + (CREW.length === 1 ? ' friend' : ' friends') + '.</div>'
+      + CREW.map(function(p){ return '<div class="item" style="align-items:center">' + avatar(p) + '<div class="f"><b>' + esc(nameOf(p) || 'Friend') + '</b>' + (p.location ? '<div class="s">' + esc(p.location) + '</div>' : '') + '</div></div>'; }).join(''))
+    + '<div class="acts"><a class="btn" href="' + calOpen('addfriend') + '">+ Add a friend (QR or link)</a><a class="btn ghost" href="' + calOpen('friends') + '">Friends & groups in the calendar</a></div>';
+}
+
+// ---- Settings ----
+function settingsHtml(){
+  var subs = [['area', 'My area'], ['kids', 'My kids'], ['privacy', 'Who can see what'], ['account', 'Account']];
+  var h = '<div class="chips" style="margin-top:14px">' + subs.map(function(s){ return '<button class="chip' + (s[0] === SET_SUB ? ' on' : '') + '" data-sub="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>';
+  if (SET_SUB === 'area') {
+    var tz = FCP.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    h += '<div class="field"><label>Where you are (town or neighbourhood)</label><input type="text" id="ar-town" maxlength="80" autocomplete="off" value="' + esc(PROF.location || '') + '" placeholder="Start typing a town…"/><div class="ta" id="ar-town-box"></div></div>'
+      + '<div class="note" style="margin:-6px 0 10px">Real places from OpenStreetMap — pick one from the list. A town only, never an address.</div>'
+      + '<label class="check"><input type="checkbox" id="ar-share"' + (FCP.share_area !== false ? ' checked' : '') + '/> Friends can see my area</label>'
+      + '<div class="field"><label>Your time zone</label><input type="text" id="ar-tz" maxlength="60" autocomplete="off" value="' + esc(tz) + '"/><div class="ta" id="ar-tz-box"></div></div>'
+      + '<div class="note" style="margin:-6px 0 10px">Set from your town. Friends in other zones see your free time at the right time for them.</div>'
+      + '<div class="field"><label>Your colour in Friend Calendar</label><div class="sw">' + PERSON_COLORS.map(function(c){ return '<button type="button" data-color="' + c + '" class="' + (FCP.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>'; }).join('') + '</div></div>'
+      + '<div class="err" id="ar-err"></div><button class="btn" id="ar-save">Save</button>';
+  } else if (SET_SUB === 'kids') {
+    var kids = Array.isArray(FCP.kids) ? FCP.kids : [];
+    h += '<div class="note" style="margin-top:0">Add your kids so friends can plan playdates around ages, nap times, allergies or whatever’s worth knowing.</div>'
+      + (kids.length ? kids.map(function(k, i){
+          return '<div class="pet"><div class="row2"><div class="field"><input type="text" data-kid="' + i + '" data-k="name" maxlength="40" value="' + esc(k.name || '') + '" placeholder="Kid’s name"/></div>'
+            + '<div class="field"><input type="text" data-kid="' + i + '" data-k="age" maxlength="20" value="' + esc(k.age || '') + '" placeholder="Age (e.g. 4)"/></div></div>'
+            + '<textarea data-kid="' + i + '" data-k="note" maxlength="300" rows="2" placeholder="Notes — allergies, nap time, likes…">' + esc(k.note || '') + '</textarea>'
+            + '<button class="btn small danger" data-kid-del="' + i + '" style="margin-top:6px">Remove</button></div>';
+        }).join('') : '<div class="empty">No kids added yet.</div>')
+      + '<div class="acts"><button class="btn small ghost" id="kid-add">+ Add a kid</button><button class="btn small" id="kid-save">Save</button></div>';
+  } else if (SET_SUB === 'privacy') {
+    h += '<div class="note" style="margin-top:0">Everything starts as <b>Only me</b>. <b>Friends</b> means your crew. <b>Everyone</b> means anyone on ActionSync. Your likes, area and kids are shared with friends for planning.</div>'
+      + Object.keys(PVIS).map(function(k){ var col = PVIS[k][0], cur = PROF[col] || 'private';
+          return '<div class="trow"><span class="tn">' + esc(PVIS[k][1]) + '</span><select data-vis="' + col + '" style="width:auto">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'; }).join('');
+  } else {
+    h += '<div class="list">'
+      + rowHtml('🔔', 'Phone notifications', 'Pick what pings your phone (set up in Friend Calendar)', calOpen('notifications'))
+      + rowHtml('🏪', 'Business account', 'Run a bar, shop, gym or club? Business tools live in Friend Calendar', calOpen('business'))
+      + rowHtml('🚪', 'Sign out', 'Signs you out of every ActionSync app on this device', null, 'id="pf-out"')
+      + rowHtml('🗑', 'Delete my account', 'Removes everything, for good', null, 'id="pf-del"')
+      + '</div><div id="del-box"></div>';
+  }
+  return h;
+}
+
+// ---- Events ----
 function bind(){
-  var name = document.getElementById('pf-name'), town = document.getElementById('pf-town'), save = document.getElementById('pf-save'), err = document.getElementById('pf-err');
-  function dirty(){ save.disabled = name.value.trim() === nameOf(PROF) && town.value.trim() === ((PROF && PROF.location) || ''); }
-  name.oninput = town.oninput = dirty;
-  save.onclick = function(){
-    var nm = name.value.trim(), tw = town.value.trim();
-    if (!nm) { err.textContent = 'Add your name.'; return; }
-    save.disabled = true; err.textContent = '';
-    sb().from('profiles').update({ display_name:nm, location:tw || null }).eq('id', ME.id).select('id').then(function(r){
-      if (r.error || !r.data || !r.data.length) { save.disabled = false; err.textContent = 'Couldn’t save: ' + ((r.error && r.error.message) || 'not allowed'); return; }
-      PROF.display_name = nm; PROF.location = tw || null; render(); toast('Saved — every app shows it now');
-    }, function(){ save.disabled = false; err.textContent = 'Couldn’t save — check your connection.'; });
+  var main = document.getElementById('main');
+  document.getElementById('tabs').onclick = function(e){ var b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+  main.onclick = function(e){
+    var t = e.target.closest('button,a,[data-walk]'); if (!t) return;
+    var d = t.dataset;
+    if (d.go) { e.preventDefault(); go(d.go); return; }
+    if (d.lcat) { LCAT = d.lcat; draw(); return; }
+    if (d.rate) { rate(d.rate, +d.lvl); return; }
+    if (d.av) { setAvoid(d.av, d.label, d.sev); return; }
+    if (d.sub) { SET_SUB = d.sub; draw(); return; }
+    if (d.walk) { location.href = URLS.map + '?walk=' + encodeURIComponent(d.walk); return; }
+    if (d.color) { saveFcp({ color:d.color }); draw(); toast('Colour saved'); return; }
+    if (d.certDel != null) { var cl = (PROF.certs || []).slice(); cl.splice(+d.certDel, 1); saveProf({ certs:cl }); return; }
+    if (d.gearDel != null) { var gl = (PROF.gear || []).slice(); gl.splice(+d.gearDel, 1); saveProf({ gear:gl }); return; }
+    if (d.kidDel != null) { var kl = readKids(); kl.splice(+d.kidDel, 1); saveFcp({ kids:kl }); draw(); return; }
+    if (d.sessDel) { delSession(t, d.sessDel); return; }
+    if (d.petDel != null) { delPet(t, +d.petDel); return; }
+    if (d.carerPick) { PETX.pick = PETX.pick === d.carerPick ? null : d.carerPick; draw();
+      if (PETX.pick && !PETX.options) sb().rpc('fc_pet_carer_options').then(function(r){ PETX.options = r.error ? [] : (r.data || []); draw(); }); return; }
+    if (d.carerOn || d.carerOff) { setCarer(t, !!d.carerOn, (d.carerOn || d.carerOff).split('|')); return; }
+    switch (t.id) {
+      case 'ph-pick': document.getElementById('ph-file').click(); return;
+      case 'pf-save': var nm = document.getElementById('pf-name').value.trim(); if (nm) saveProf({ display_name:nm }, 'Saved — every app shows it now'); return;
+      case 'cu-add': addCustom(document.getElementById('cu-name').value, document.getElementById('cu-cat').value); return;
+      case 'av-add': var al = document.getElementById('av-name').value.trim(); if (!al) return;
+        var pre = AVOID_PRESETS.filter(function(a){ return slug(a[1]) === slug(al); })[0], a2 = Object.assign({}, FCP.avoids || {});
+        a2[pre ? pre[0] : 'x:' + slug(al)] = { label:pre ? pre[1] : al, sev:document.getElementById('av-sev').value || 'avoid' }; saveFcp({ avoids:a2 }); draw(); return;
+      case 'cert-add': var cn = document.getElementById('cert-name').value.trim(); if (!cn) return;
+        saveProf({ certs:(PROF.certs || []).concat([{ name:cn, body:document.getElementById('cert-body').value.trim(), expiry:document.getElementById('cert-exp').value || '' }]) }); return;
+      case 'gear-add': var gn = document.getElementById('gear-name').value.trim(); if (!gn) return;
+        saveProf({ gear:(PROF.gear || []).concat([{ name:gn, brand:document.getElementById('gear-brand').value.trim(), cat:document.getElementById('gear-cat').value, note:document.getElementById('gear-note').value.trim() }]) }); return;
+      case 'pet-add': addPet(t); return;
+      case 'kid-add': var ka = readKids(); ka.push({ id:'kid-' + Date.now().toString(36), name:'', age:'', note:'' }); FCP.kids = ka; draw(); return;
+      case 'kid-save': saveFcp({ kids:readKids().filter(function(k){ return k.name || k.age || k.note; }) }); draw(); toast('Kids saved'); return;
+      case 'ar-save': saveArea(); return;
+      case 'pf-out': AS.auth.signOut().then(function(){ location.replace(location.pathname); }); return;
+      case 'pf-del': deleteBox(); return;
+    }
   };
-  var file = document.getElementById('ph-file');
-  document.getElementById('ph-pick').onclick = function(){ file.click(); };
-  file.onchange = function(){ if (file.files[0]) uploadPhoto(file.files[0]); };
-  document.getElementById('pf-out').onclick = function(){
-    AS.auth.signOut().then(function(){ ME = null; PROF = null; STATS = null; IS_ADMIN = false; renderSignIn('Signed out.'); });
+  main.onchange = function(e){
+    var s = e.target;
+    if (s.dataset && s.dataset.vis) { var p = {}; p[s.dataset.vis] = s.value; saveProf(p, 'Saved'); return; }
+    if (s.id === 'ph-file' && s.files[0]) uploadPhoto(s.files[0]);
+  };
+  var nmEl = document.getElementById('pf-name'); if (nmEl) nmEl.oninput = function(){ document.getElementById('pf-save').disabled = !nmEl.value.trim() || nmEl.value.trim() === nameOf(PROF); };
+  var lq = document.getElementById('lk-q'); if (lq) lq.oninput = function(){ LQ = lq.value; draw(); var n = document.getElementById('lk-q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  if (document.getElementById('ar-town')) {
+    typeAhead('ar-town', 'ar-town-box', townOptions, function(label){ document.getElementById('ar-town').value = label; tzForTown(label).then(function(z){ var f = document.getElementById('ar-tz'); if (z && f) f.value = z; }); });
+    typeAhead('ar-tz', 'ar-tz-box', function(q){ var ql = q.toLowerCase(); return ALL_TZ.filter(function(z){ return z.toLowerCase().indexOf(ql) !== -1; }).slice(0, 8); }, function(z){ document.getElementById('ar-tz').value = z; });
+  }
+}
+function readKids(){
+  var kids = (Array.isArray(FCP.kids) ? FCP.kids : []).map(function(k){ return Object.assign({}, k); });
+  document.querySelectorAll('[data-kid]').forEach(function(el){ var k = kids[+el.dataset.kid]; if (k) k[el.dataset.k] = el.value.trim(); });
+  return kids;
+}
+function saveArea(){
+  var town = document.getElementById('ar-town').value.trim(), tz = document.getElementById('ar-tz').value.trim(), share = document.getElementById('ar-share').checked, err = document.getElementById('ar-err');
+  if (tz && ALL_TZ.indexOf(tz) === -1) { err.textContent = 'Pick a time zone from the list as you type — “' + tz + '” isn’t one.'; return; }
+  err.textContent = '';
+  saveFcp({ timezone:tz || null, share_area:share });
+  if (town !== (PROF.location || '')) saveProf({ location:town || null }, 'Saved — every app shows it now'); else { draw(); toast('Saved'); }
+}
+function delSession(b, id){
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove?'; return; }
+  SESS = SESS.filter(function(s){ return String(s.id) !== id; }); draw();
+  sb().from('sessions').delete().eq('id', id).eq('user_id', ME.id).then(function(r){ if (r.error) toast('Couldn’t remove: ' + r.error.message); loadActivity().then(draw); });
+}
+function addPet(btn){
+  var name = document.getElementById('pet-name').value.trim(); if (!name) { document.getElementById('pet-name').focus(); return; }
+  var pet = { name:name, kind:document.getElementById('pet-kind').value, note:document.getElementById('pet-note').value.trim() };
+  if (!PETX.ready) { saveProf({ pets:(PROF.pets || []).concat([pet]) }); return; }   // before SQL 93: pets live on the profile row
+  btn.disabled = true;
+  sb().from('pets').insert({ name:pet.name, kind:pet.kind, note:pet.note || null }).then(function(r){
+    if (r.error) { btn.disabled = false; toast(/duplicate|unique/i.test(r.error.message) ? 'You already have a pet called ' + name : 'Couldn’t add: ' + r.error.message); return; }
+    reloadPets();
+  });
+}
+function delPet(b, i){
+  var pt = (PROF.pets || [])[i]; if (!pt) return;
+  if (pt.id && PETX.ready) {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove ' + pt.name + '?'; return; }
+    sb().from('pets').delete().eq('id', pt.id).then(function(r){ if (r.error) toast('Couldn’t remove: ' + r.error.message); reloadPets(); });
+    return;
+  }
+  var list = (PROF.pets || []).slice(); list.splice(i, 1); saveProf({ pets:list });
+}
+function setCarer(b, on, v){
+  if (!on && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove?'; return; }
+  b.disabled = true;
+  sb().rpc('fc_pet_carer_set', { p_pet:v[0], p_carer:v[1], p_on:on }).then(function(r){
+    if (r.error) { b.disabled = false; toast(r.error.message); return; }
+    if (on) { PETX.pick = null; toast('Added — they’ll see a 🐕 Walk button on the map'); }
+    reloadPets();
+  });
+}
+function reloadPets(){
+  return Promise.all([sb().from('profiles').select('pets').eq('id', ME.id).maybeSingle(), loadPetExtras()]).then(function(rs){ if (rs[0].data) PROF.pets = rs[0].data.pets; draw(); });
+}
+// Delete my account: their files in every bucket, then every row that's theirs, then the sign-in (as_delete_my_account, SQL 95).
+function deleteBox(){
+  var box = document.getElementById('del-box');
+  box.innerHTML = '<div class="card"><b>Delete my account</b><div class="note" style="margin-top:4px">This deletes <b>everything</b>, for good: your profile, calendar, plans, groups, friends, messages, activity, Trace, pets, walks, photos, map pins and gear listings. It can’t be undone.</div>'
+    + '<div class="field" style="margin-top:10px"><label>Type DELETE to confirm</label><input type="text" id="da-word" autocomplete="off" autocapitalize="characters" placeholder="DELETE"/></div>'
+    + '<div class="err" id="da-err"></div><button class="btn" id="da-go" style="background:var(--bad)" disabled>Delete my account</button></div>';
+  var word = document.getElementById('da-word'), goB = document.getElementById('da-go'), err = document.getElementById('da-err');
+  word.oninput = function(){ goB.disabled = word.value.trim() !== 'DELETE'; };
+  goB.onclick = function(){
+    if (word.value.trim() !== 'DELETE') return;
+    goB.disabled = true; word.disabled = true; goB.textContent = 'Deleting your files…';
+    var c = sb(), uid = ME.id;
+    function listAll(bk, prefix, depth){
+      return bk.list(prefix, { limit:1000 }).then(function(r){
+        var files = [], subs = [];
+        (r.data || []).forEach(function(it){ var p = prefix + '/' + it.name; if (it.id) files.push(p); else if (depth < 3) subs.push(listAll(bk, p, depth + 1)); });
+        return Promise.all(subs).then(function(x){ return files.concat.apply(files, x); });
+      }, function(){ return []; });
+    }
+    Promise.all(['avatars', 'photos', 'map-media', 'gear-photos'].map(function(name){
+      var bk = c.storage.from(name);
+      return listAll(bk, uid, 0).then(function(files){
+        var ch = []; for (var i = 0; i < files.length; i += 100) ch.push(files.slice(i, i + 100));
+        return Promise.all(ch.map(function(x){ return bk.remove(x).then(function(){}, function(){}); }));
+      });
+    })).then(function(){ goB.textContent = 'Deleting your account…'; return c.rpc('as_delete_my_account', { p_confirm:'DELETE' }); }).then(function(r){
+      if (r.error) { goB.disabled = false; word.disabled = false; goB.textContent = 'Delete my account'; err.textContent = 'Couldn’t delete: ' + r.error.message; return; }
+      var d = r.data || {};
+      Promise.resolve(AS.auth.signOut()).catch(function(){}).then(function(){
+        try { localStorage.clear(); sessionStorage.clear(); } catch (e) {}
+        document.getElementById('tabs').style.display = 'none';
+        document.getElementById('main').innerHTML = '<div class="card"><div class="nm">Your account is deleted</div><div class="note">' + (d.signin_deleted === false
+          ? 'All your data is gone, but your sign-in couldn’t be removed automatically. Email us and we’ll remove it.' : 'Everything is gone, including your sign-in. Thanks for trying ActionSync.') + '</div></div>';
+      });
+    }, function(e){ goB.disabled = false; word.disabled = false; goB.textContent = 'Delete my account'; err.textContent = 'Couldn’t delete — check your connection. ' + ((e && e.message) || ''); });
   };
 }
-// Same as Friend Calendar: a square photo, into the public 'avatars' bucket under your own folder with a new
-// name each time (plain insert), then profiles.photo_url. The old picture is tidied up when allowed.
+// Photo: square, into the public 'avatars' bucket under your folder with a new name each time, then profiles.photo_url.
 function uploadPhoto(f){
   var err = document.getElementById('ph-err');
   if (!/^image\//.test(f.type)) { err.textContent = 'That isn’t an image.'; return; }
@@ -202,7 +622,7 @@ function uploadPhoto(f){
       c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
       c.toBlob(function(blob){
         err.textContent = 'Uploading…';
-        var path = ME.id + '/avatar-' + Date.now().toString(36) + '.jpg', prev = (PROF && PROF.photo_url) || '';
+        var path = ME.id + '/avatar-' + Date.now().toString(36) + '.jpg', prev = PROF.photo_url || '';
         sb().storage.from('avatars').upload(path, blob, { contentType:'image/jpeg', upsert:false }).then(function(up){
           if (up.error) throw up.error;
           var url = sb().storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
@@ -210,7 +630,7 @@ function uploadPhoto(f){
             if (r.error) throw r.error;
             var mm = /\/avatars\/([^?]+)/.exec(prev);
             if (mm) { var old = decodeURIComponent(mm[1]); if (old.indexOf(ME.id + '/') === 0) sb().storage.from('avatars').remove([old]).then(function(){}, function(){}); }
-            PROF.photo_url = url; render(); toast('Photo updated everywhere');
+            PROF.photo_url = url; draw(); toast('Photo updated everywhere');
           });
         }).catch(function(e){ var el = document.getElementById('ph-err'); if (el) el.textContent = 'Couldn’t upload: ' + ((e && e.message) || 'try again'); });
       }, 'image/jpeg', 0.85);
@@ -219,33 +639,136 @@ function uploadPhoto(f){
   };
   fr.readAsDataURL(f);
 }
-// Numbers: Trace = trips' trace + points (reports, check-ins, helpful votes…), trips, km, friends.
-function loadStats(){
+
+// ---- Town and time zone pickers (Photon / OpenStreetMap towns; the zone from Open-Meteo at the town's spot) ----
+var _townAt = {};
+function typeAhead(inputId, boxId, fetch, onPick){
+  var input = document.getElementById(inputId), box = document.getElementById(boxId), timer = null, seq = 0;
+  input.addEventListener('input', function(){
+    clearTimeout(timer); var q = input.value.trim(), my = ++seq;
+    if (!q) { box.style.display = 'none'; return; }
+    timer = setTimeout(function(){ Promise.resolve(fetch(q)).then(function(opts){
+      if (my !== seq) return; opts = opts || [];
+      box.innerHTML = opts.map(function(o, i){ return '<div data-i="' + i + '">' + esc(o) + '</div>'; }).join(''); box.style.display = opts.length ? 'block' : 'none';
+      box.querySelectorAll('[data-i]').forEach(function(el){ el.addEventListener('mousedown', function(e){ e.preventDefault(); onPick(opts[+el.dataset.i]); box.style.display = 'none'; }); });
+    }); }, 350);
+  });
+  input.addEventListener('blur', function(){ setTimeout(function(){ box.style.display = 'none'; }, 150); });
+}
+function townOptions(q){
+  if (q.length < 2) return [];
+  return fetch('https://photon.komoot.io/api/?limit=8&lang=en&osm_tag=place&q=' + encodeURIComponent(q)).then(function(r){ return r.json(); }).then(function(j){
+    var seen = {}, out = [];
+    ((j && j.features) || []).forEach(function(f){
+      var p = f.properties || {}; if (!p.name || !/^(city|town|village|hamlet|suburb|neighbourhood|borough|municipality|locality|island|quarter)$/.test(p.osm_value)) return;
+      var region = p.state || '', abbr = REGION_ABBR[region.toLowerCase()] || region, label = [p.name, abbr || p.country].filter(Boolean).join(', ');
+      if (seen[label]) return; seen[label] = 1; out.push(label); _townAt[label] = f.geometry.coordinates;
+    });
+    return out;
+  }).catch(function(){ return []; });
+}
+function tzForTown(label){
+  var c = _townAt[label]; if (!c) return Promise.resolve(null);
+  return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + c[1].toFixed(3) + '&longitude=' + c[0].toFixed(3) + '&timezone=auto').then(function(r){ return r.json(); })
+    .then(function(j){ var z = j && j.timezone; return z && ALL_TZ.indexOf(z) !== -1 ? z : null; }).catch(function(){ return null; });
+}
+
+// ---- Loading ----
+var SESS_COLS = 'id,sport,date,distance_km,duration_min,trace_total,area_name,created_at';
+var SESS_EXTRA = [',source,place_id,with_ids,with_pets,walk_id', ',source,place_id,with_ids,with_pets', ',source,place_id', ''];
+function loadActivity(level){
+  level = level || 0;
+  return sb().from('sessions').select(SESS_COLS + SESS_EXTRA[level]).eq('user_id', ME.id).order('created_at', { ascending:false }).limit(1000).then(function(r){
+    if (r.error && level < SESS_EXTRA.length - 1) return loadActivity(level + 1);
+    SESS = r.data || [];
+    return sb().from('trace_points').select('kind,ref,points,created_at').eq('user_id', ME.id).order('created_at', { ascending:false }).limit(5000).then(function(x){ POINTS = x.data || []; }, function(){});
+  }, function(){ SESS = SESS || []; });
+}
+function loadPetExtras(){
   var c = sb();
-  return Promise.all([
-    c.from('sessions').select('trace_total,distance_km').eq('user_id', ME.id).limit(5000),
-    c.from('trace_points').select('points').eq('user_id', ME.id).limit(5000),
-    c.from('crew').select('owner_id', { count:'exact', head:true }).eq('status', 'accepted').eq('owner_id', ME.id)
-  ]).then(function(rs){
-    var ss = (rs[0] && rs[0].data) || [], tr = 0, km = 0;
-    ss.forEach(function(s){ tr += s.trace_total || 0; km += s.distance_km || 0; });
-    ((rs[1] && rs[1].data) || []).forEach(function(x){ tr += x.points || 0; });
-    STATS = { trace:tr, trips:ss.length, km:Math.round(km), friends:(rs[2] && rs[2].count) || 0 };
+  return Promise.all([c.rpc('fc_pet_stats'), c.rpc('fc_pet_carers'), c.rpc('fc_pet_walks', { p_from:addDays(TODAY, -60), p_to:addDays(TODAY, 14) })]).then(function(rs){
+    PETX.stats = {}; (rs[0].data || []).forEach(function(x){ PETX.stats[x.pet_id] = x; });
+    PETX.carers = rs[1].data || []; PETX.walks = rs[2].data || []; PETX.ready = !rs[0].error;
   }, function(){});
 }
+function loadPhotos(){
+  var c = sb();
+  function sign(bucket, paths){
+    paths = paths.filter(Boolean); if (!paths.length) return Promise.resolve({});
+    return c.storage.from(bucket).createSignedUrls(paths, 3600).then(function(r){ var m = {}; (r.data || []).forEach(function(x){ if (x && x.signedUrl && !x.error) m[x.path] = x.signedUrl; }); return m; }, function(){ return {}; });
+  }
+  var mapQ = c.from('map_media').select('id,kind,path,thumb_path,caption,place_name,lat,lng,taken_at,created_at').eq('user_id', ME.id).order('created_at', { ascending:false }).limit(90).then(function(r){
+    var rows = r.data || [];
+    return sign('map-media', rows.map(function(m){ return m.thumb_path || m.path; })).then(function(u){
+      return rows.map(function(m){ return { kind:m.kind, caption:m.caption || m.place_name || '', url:u[m.thumb_path || m.path] || '', date:m.taken_at || m.created_at, href:URLS.map + '?at=' + m.lat + ',' + m.lng + ',16' }; });
+    });
+  }, function(){ return []; });
+  var oldQ = c.from('profile_photos').select('id,caption,image_url,storage_path,date').eq('user_id', ME.id).order('date', { ascending:false }).limit(60).then(function(r){
+    var rows = r.data || [];
+    return sign('photos', rows.map(function(p){ return p.storage_path; })).then(function(u){
+      return rows.map(function(p){ return { kind:'photo', caption:p.caption || '', date:p.date, url:(p.storage_path && u[p.storage_path]) || safeImg(p.image_url) || '' }; });
+    });
+  }, function(){ return []; });
+  return Promise.all([mapQ, oldQ]).then(function(a){ PHOTOS = a[0].concat(a[1]).sort(function(x, y){ return String(x.date || '') < String(y.date || '') ? 1 : -1; }); });
+}
+function loadCrew(){
+  var c = sb();
+  return c.from('crew').select('owner_id,member_id').eq('status', 'accepted').or('owner_id.eq.' + ME.id + ',member_id.eq.' + ME.id).then(function(r){
+    var ids = (r.data || []).map(function(x){ return x.owner_id === ME.id ? x.member_id : x.owner_id; }).filter(function(x, i, a){ return a.indexOf(x) === i; });
+    if (!ids.length) { CREW = []; return; }
+    return c.from('profiles').select('id,display_name,name,first_name,last_name,username,photo_url,location').in('id', ids).then(function(p){
+      CREW = (Array.isArray(p.data) ? p.data : []).sort(function(a, b){ return nameOf(a).localeCompare(nameOf(b)); });
+    }, function(){ CREW = []; });
+  }, function(){ CREW = []; });
+}
+
+// ---- Signed out ----
+function renderSignIn(msg){
+  document.getElementById('tabs').style.display = 'none';
+  document.getElementById('main').innerHTML = '<div class="card"><div class="nm">Sign in to ActionSync</div>'
+    + '<div class="sub">One account for Friend Calendar, the Outdoors map, Gear and what comes next.</div>'
+    + '<div class="field" style="margin-top:14px"><label>Email</label><input type="email" id="si-em" autocomplete="email"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-pw" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err">' + esc(msg || '') + '</div>'
+    + '<div class="acts"><button class="btn" id="si-go">Sign in</button><button class="btn ghost" id="si-forgot">Forgot password</button></div>'
+    + '<div class="note">New here? <a href="' + URLS.cal + '">Create a free account in Friend Calendar</a> — it works everywhere.</div></div>' + appsHtml();
+  var err = document.getElementById('si-err');
+  document.getElementById('si-go').onclick = function(){
+    var b = this; b.disabled = true; err.textContent = '';
+    AS.auth.signIn(document.getElementById('si-em').value, document.getElementById('si-pw').value).then(function(r){
+      b.disabled = false; if (!r.ok) { err.textContent = r.error || 'Couldn’t sign in.'; return; } load();
+    }, function(){ b.disabled = false; err.textContent = 'Couldn’t sign in — check your connection.'; });
+  };
+  document.getElementById('si-forgot').onclick = function(){
+    var em = document.getElementById('si-em').value.trim(); if (!em) { err.textContent = 'Type your email first.'; return; }
+    AS.auth.requestPasswordReset(em).then(function(r){ err.textContent = r.ok ? 'Check your email for a reset link.' : r.error; });
+  };
+}
+
+// ---- Start ----
+var QS = new URLSearchParams(location.search), FROM_KEY = FROM[QS.get('from')] ? QS.get('from') : '';
+if (FROM_KEY) { var bk = document.getElementById('back'); bk.textContent = FROM[FROM_KEY][0]; bk.href = FROM[FROM_KEY][1]; bk.style.display = ''; }
+if (TABS.some(function(t){ return t[0] === QS.get('tab'); })) TAB = QS.get('tab');
+if (/^(area|kids|privacy|account)$/.test(QS.get('sub') || '')) SET_SUB = QS.get('sub');
 function load(){
   return AS.auth.ready().then(function(){
     ME = AS.auth.user();
     if (!ME) { renderSignIn(); return; }
-    return sb().from('profiles').select('display_name,name,first_name,last_name,username,photo_url,location').eq('id', ME.id).maybeSingle().then(function(r){
-      PROF = r.data || {}; render();
-      // Redraw for these only if you're not halfway through editing your name or town.
-      function redraw(){ var sv = document.getElementById('pf-save'); if (!sv || sv.disabled) render(); }
-      sb().rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; redraw(); } }, function(){});
-      loadStats().then(redraw);
+    var c = sb();
+    return Promise.all([
+      c.from('profiles').select('*').eq('id', ME.id).maybeSingle(),
+      c.from('friend_calendar_profiles').select('*').eq('user_id', ME.id).maybeSingle()
+    ]).then(function(rs){
+      PROF = rs[0].data || {}; FCP = rs[1].data || {};
+      (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
+      draw();
+      c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
+      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras()].forEach(function(p){ p.then(redraw, redraw); });
     });
   });
 }
+// Redraw when data arrives, unless you're typing in a field right now.
+function redraw(){ var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && document.getElementById('main').contains(a)) return; draw(); }
 if (window.AS && AS.auth) load(); else document.getElementById('main').innerHTML = '<div class="note">Couldn’t load. Check your connection and refresh.</div>';
 </script>
 </body>

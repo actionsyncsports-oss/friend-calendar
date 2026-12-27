@@ -133,7 +133,7 @@
     <a class="brand" href="/gear/">Gear <small>ActionSync</small></a>
     <a href="/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">📅 Calendar</a>
     <a href="/outdoors/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🗺️ Map</a>
-    <a id="prof-link" href="/profile/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🧑 Profile</a>
+    <a id="prof-link" href="/profile/?from=gear" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🧑 Profile</a>
     <button class="me" id="me">Sign in</button>
   </div>
   <nav class="tabs"><button data-view="browse" class="on">Browse</button><button data-view="sell">Sell</button><button data-view="mine">Mine</button></nav>
@@ -144,7 +144,7 @@
 <script>
 // Gear lives on the calendar's address (its 📅 Calendar link is "/"); opened on the map's, it moves over.
 if (location.hostname === 'map.actionsync.com') location.replace('https://calendar.actionsync.com' + location.pathname + location.search + location.hash);
-document.addEventListener('DOMContentLoaded', function(){ var a = document.getElementById('prof-link'); if (a && /(^|\.)actionsync\.com$/i.test(location.hostname)) a.href = 'https://profile.actionsync.com/'; });
+document.addEventListener('DOMContentLoaded', function(){ var a = document.getElementById('prof-link'); if (a && /(^|\.)actionsync\.com$/i.test(location.hostname)) a.href = 'https://profile.actionsync.com/?from=gear'; });
 </script>
 <script src="/actionsync-auth.js"></script>
 <script src="/gear/gear-data.js"></script>

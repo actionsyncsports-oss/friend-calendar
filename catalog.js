@@ -85,3 +85,22 @@ CATALOG.push.apply(CATALOG, [
   ['v:outside','Outside if possible','vibe'],['v:cozy','Cozy indoors','vibe'],['v:newthings','Try something new','vibe'],['v:regulars','Our usual spot','vibe'],['v:early9','Done by 9','vibe'],
   ['v:allday','All-day adventure','vibe'],['v:short','Short and sweet','vibe'],['v:vegfriendly','Veg-friendly','vibe'],['v:dryfriendly','Alcohol-free friendly','vibe'],['v:easy','Easy terrain / accessible','vibe'],['v:rainproof','Rain-proof','vibe']
 ]);
+
+// ---- Ratings and allergies (shared by Friend Calendar and the ActionSync profile page) ----
+var LEVELS = [ [-2,'No way','Hard no'], [-1,'Nah','Dislike'], [1,'Like','Like'], [2,'Love','Love'] ];
+// Allergies and avoids: a separate list from likes/dislikes, with 3 severities.
+//  allergy = a real allergy or intolerance (the app steers away from it and says so)
+//  avoid   = won't eat it           prefer  = would rather not
+var SEVS = [ ['allergy','Allergy'], ['avoid','Avoid'], ['prefer','Prefer not'] ];
+var AVOID_PRESETS = [   // [key, label, group]   group: allergen | skip | diet
+  ['peanuts','Peanuts','allergen'],['treenuts','Tree nuts','allergen'],['shellfish','Shellfish','allergen'],['fish','Fish','allergen'],
+  ['dairy','Dairy','allergen'],['gluten','Gluten','allergen'],['egg','Eggs','allergen'],['soy','Soy','allergen'],['sesame','Sesame','allergen'],
+  ['mustard','Mustard','allergen'],['sulphites','Sulphites','allergen'],['lactose','Lactose','allergen'],['corn','Corn','allergen'],['coconut','Coconut','allergen'],
+  ['olives','Olives','skip'],['bluecheese','Blue cheese','skip'],['cilantro','Cilantro','skip'],['mushrooms','Mushrooms','skip'],
+  ['onions','Onions','skip'],['spicy','Spicy food','skip'],['pork','Pork','skip'],['beef','Beef','skip'],['alcohol','Alcohol','skip'],
+  ['chicken','Chicken','skip'],['lamb','Lamb','skip'],['anchovies','Anchovies','skip'],['garlic','Garlic','skip'],['tomato','Tomatoes','skip'],
+  ['peppers','Bell peppers','skip'],['eggplant','Eggplant','skip'],['avocado','Avocado','skip'],['pineapple','Pineapple on pizza','skip'],['mayo','Mayo','skip'],
+  ['rawfish','Raw fish','skip'],['organ','Organ meats','skip'],['cheese','Cheese','skip'],['caffeine','Caffeine','skip'],['sweet','Very sweet food','skip'],
+  ['seeds','Seeds','skip'],['tofu','Tofu','skip'],['bananas','Bananas','skip'],['licorice','Licorice','skip'],['fried','Deep-fried food','skip'],
+  ['vegetarian','Vegetarian','diet'],['vegan','Vegan','diet'],['halal','Halal','diet'],['nopork','No pork','diet']
+];

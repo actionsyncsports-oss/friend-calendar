@@ -5743,6 +5743,7 @@ function openTarget(target, q){
   }
   if (target === 'notifications') { openNotifySettings(); return; }   // from the ActionSync profile page
   if (target === 'deleteaccount') { openDeleteAccount(); return; }
+  if (target === 'addfriend') { openAddFriend(); return; }   // from the ActionSync profile page's Friends tab
   if (target === 'bizspot') {   // back from picking the business's spot on the map
     var bd = null; try { bd = JSON.parse(localStorage.getItem('fc_bizspot_draft') || 'null'); } catch (e) {}
     var sp0 = placeFromQuery(q);
@@ -8434,7 +8435,7 @@ function renderLocal(tab){
 // Every person rates items on a 5-step scale: -2 hard no, -1 dislike, 0 no opinion (unrated),
 // +1 like, +2 love. Only what people actually rated is used -- no guessing for unrated items.
 // Anyone can add their own item ("Pho", "Pickleball"); items match across people by name.
-var LEVELS = [ [-2,'No way','Hard no'], [-1,'Nah','Dislike'], [1,'Like','Like'], [2,'Love','Love'] ];
+// LEVELS, SEVS and AVOID_PRESETS live in /catalog.js (shared with the ActionSync profile page).
 // CATS and CATALOG live in /catalog.js (shared with the admin app).
 // General kinds of plan -- always on offer, even before anyone has filled in their likes (the specific
 // suggestions need two people's profiles). Same shape as a CATALOG item: [key, label, category].
@@ -8465,19 +8466,6 @@ function seedTaste(id, o){ var t = taste(id); Object.keys(o).forEach(function(k)
 // ---- Allergies and avoids: a separate list from likes/dislikes, with 3 severities ----
 //  allergy = a real allergy or intolerance (the app steers away from it and says so)
 //  avoid   = won't eat it           prefer  = would rather not
-var SEVS = [ ['allergy','Allergy'], ['avoid','Avoid'], ['prefer','Prefer not'] ];
-var AVOID_PRESETS = [   // [key, label, group]   group: allergen | skip | diet
-  ['peanuts','Peanuts','allergen'],['treenuts','Tree nuts','allergen'],['shellfish','Shellfish','allergen'],['fish','Fish','allergen'],
-  ['dairy','Dairy','allergen'],['gluten','Gluten','allergen'],['egg','Eggs','allergen'],['soy','Soy','allergen'],['sesame','Sesame','allergen'],
-  ['mustard','Mustard','allergen'],['sulphites','Sulphites','allergen'],['lactose','Lactose','allergen'],['corn','Corn','allergen'],['coconut','Coconut','allergen'],
-  ['olives','Olives','skip'],['bluecheese','Blue cheese','skip'],['cilantro','Cilantro','skip'],['mushrooms','Mushrooms','skip'],
-  ['onions','Onions','skip'],['spicy','Spicy food','skip'],['pork','Pork','skip'],['beef','Beef','skip'],['alcohol','Alcohol','skip'],
-  ['chicken','Chicken','skip'],['lamb','Lamb','skip'],['anchovies','Anchovies','skip'],['garlic','Garlic','skip'],['tomato','Tomatoes','skip'],
-  ['peppers','Bell peppers','skip'],['eggplant','Eggplant','skip'],['avocado','Avocado','skip'],['pineapple','Pineapple on pizza','skip'],['mayo','Mayo','skip'],
-  ['rawfish','Raw fish','skip'],['organ','Organ meats','skip'],['cheese','Cheese','skip'],['caffeine','Caffeine','skip'],['sweet','Very sweet food','skip'],
-  ['seeds','Seeds','skip'],['tofu','Tofu','skip'],['bananas','Bananas','skip'],['licorice','Licorice','skip'],['fried','Deep-fried food','skip'],
-  ['vegetarian','Vegetarian','diet'],['vegan','Vegan','diet'],['halal','Halal','diet'],['nopork','No pork','diet']
-];
 // A diet is a firm rule, like an allergy: foods that usually break it are left out of suggestions.
 
 // (more starter items moved to /catalog.js too)
@@ -9116,7 +9104,18 @@ function setVis(col, val){
 
 // The ActionSync profile page: its own address on actionsync.com, /profile/ everywhere else.
 var PROFILE_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://profile.actionsync.com/' : '/profile/';
+var IN_DEMO = /[?&]demo=1\b/.test(location.search);
+// Your profile lives on the ActionSync profile page now (likes, allergies, activity, Trace, photos, pets, certs,
+// gear, friends, settings). Personal accounts go there, on the matching tab; business accounts keep their
+// business tools here, and demo mode stays in this page.
+function goProfilePage(){
+  var tab = { likes:'likes', activity:'activity', certs:'certs', gear:'gear', pets:'pets', crew:'friends', photos:'photos', trace:'trace', settings:'settings' }[profileTop] || 'me';
+  if (tab === 'likes' && profileCat === ALLERGY_TAB) tab = 'avoid';
+  var sub = tab === 'settings' ? ({ area:'area', kids:'kids', privacy:'privacy' })[profileCat] || 'area' : '';
+  location.href = PROFILE_URL + '?tab=' + tab + (sub ? '&sub=' + sub : '') + '&from=cal';
+}
 function renderProfile(){
+  if (!IN_DEMO && !isBizAccount() && !profileOpen()) { goProfilePage(); return; }
   var card = document.getElementById('sheet-card'), me = personById(viewerId);
   if (isBizAccount() && !BIZ_PTABS.some(function(t){ return t[0] === profileTop; })) profileTop = 'likes';
   if (profileTop === 'likes' || profileTop === 'settings') renderProfileInner();
@@ -9200,7 +9199,7 @@ function openDeleteAccount(){
         return Promise.all(subs).then(function(x){ return files.concat.apply(files, x); });
       }, function(){ return []; });
     }
-    Promise.all(['avatars', 'photos', 'map-media'].map(function(name){
+    Promise.all(['avatars', 'photos', 'map-media', 'gear-photos'].map(function(name){
       var bk = sb.storage.from(name);
       return listAll(bk, uid, 0).then(function(files){
         var chunks = []; for (var i = 0; i < files.length; i += 100) chunks.push(files.slice(i, i + 100));
@@ -10191,6 +10190,9 @@ function boot(){
     var me = personById(viewerId);
     if (me && !me.timezone) { me.timezone = (me.area && areaTzOrGuess(me.area)) || myTimezoneGuess(); syncMyProfile(); }
     _dataReady = true;
+    // The time zone can be changed on the ActionSync profile page: republish your free time once when it differs
+    // from the zone it was last published in on this device.
+    try { if (me && me.timezone && localStorage.getItem('fc_pub_tz') !== me.timezone) { localStorage.setItem('fc_pub_tz', me.timezone); schedulePublish(); } } catch (e) {}
     e2eInit();
     renderAll();
     resolveNames().then(function(ch){ if (ch) renderAll(); });
