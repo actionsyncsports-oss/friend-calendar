@@ -62,6 +62,8 @@
   .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
   .hint{font-size:12px;color:var(--soft);margin-top:4px}
   .lock{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px}
+  .bk{border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}.bk ul{margin:4px 0 0;padding-left:18px;font-size:13px}
+  .bk-ok{background:var(--good-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}.bk-bad{background:var(--bad-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}
   .pg{background:var(--good-bg);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}
   .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
   .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -370,6 +372,37 @@ function fillGuide(el, item, brand, model, cond, exclude, price){
   if (!el) return;
   priceGuide(item, brand, model, cond, exclude).then(function(g){ if (el.isConnected) el.innerHTML = guideHtml(g, item, typeof price === 'function' ? price() : price); });
 }
+// Stolen-bike check: the buyer types the serial (from the serial photo, or off the frame at pickup) and we ask
+// Bike Index, the free stolen-bike registry, straight from their browser. Nothing is saved on our side.
+// Serials are compared the way people misread them: no spaces/dashes, O = 0, I/L = 1.
+function serialKey(s){ return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1'); }
+function bikeCheckHtml(atPickup){
+  return '<div class="bk" data-bk><b>🚲 Check it isn’t stolen</b>'
+    + '<div class="hint" style="margin:2px 0 6px">' + (atPickup ? 'At pickup, read the serial off the frame (usually under the bottom bracket) and check it here before you pay.' : 'Type the serial from the photos (usually under the bottom bracket). Check again off the frame at pickup.') + '</div>'
+    + '<div class="row2"><input type="text" data-bk-in maxlength="40" autocomplete="off" autocapitalize="characters" placeholder="Serial number"/><button class="btn small" data-bk-go style="flex:none">Check</button></div>'
+    + '<div data-bk-out></div><div class="hint">Checked on <a href="https://bikeindex.org" target="_blank" rel="noopener">Bike Index</a>, a free stolen-bike registry. The serial goes from your phone to them; we don’t keep it.</div></div>';
+}
+function bindBikeCheck(root){
+  var box = root.querySelector('[data-bk]'); if (!box) return;
+  var inp = box.querySelector('[data-bk-in]'), out = box.querySelector('[data-bk-out]'), btn = box.querySelector('[data-bk-go]');
+  function go(){
+    var raw = inp.value.trim(), key = serialKey(raw);
+    if (key.length < 4) { out.innerHTML = '<div class="hint">Type the whole serial (at least 4 letters/numbers).</div>'; return; }
+    btn.disabled = true; out.innerHTML = '<div class="hint">Checking…</div>';
+    fetch('https://bikeindex.org/api/v3/search?stolenness=stolen&per_page=25&serial=' + encodeURIComponent(raw)).then(function(r){ if (!r.ok) throw r.status; return r.json(); }).then(function(j){
+      var bikes = (j.bikes || []).filter(function(b){ return b.stolen; });
+      var exact = bikes.filter(function(b){ return serialKey(b.serial) === key; }), close = bikes.filter(function(b){ return serialKey(b.serial) !== key; });
+      function row(b){ return '<li><a href="' + esc(b.url) + '" target="_blank" rel="noopener">' + esc(b.title || 'Bike') + '</a> · serial ' + esc(b.serial) + ((b.frame_colors || []).length ? ' · ' + esc(b.frame_colors.join('/')) : '')
+        + (b.stolen_location ? ' · stolen near ' + esc(b.stolen_location) : '') + (b.date_stolen ? ', ' + new Date(b.date_stolen * 1000).toLocaleDateString([], { year:'numeric', month:'short' }) : '') + '</li>'; }
+      out.innerHTML = exact.length
+        ? '<div class="bk-bad"><b>⚠️ Bike Index has a stolen report for this serial.</b> If the make, model and colour match, don’t buy it and don’t confront the seller. Leave, then call the police non-emergency line, and open the report to let the owner know.<ul>' + exact.map(row).join('') + '</ul></div>'
+        : '<div class="bk-ok">✅ No stolen report on Bike Index for <b>' + esc(raw) + '</b>. That’s a good sign, not a guarantee: not every stolen bike gets registered.</div>'
+          + (close.length ? '<details class="hint" style="margin-top:4px"><summary>' + close.length + ' stolen bike' + (close.length === 1 ? ' has' : 's have') + ' a similar serial — worth a look if one matches this bike</summary><ul>' + close.slice(0, 8).map(row).join('') + '</ul></details>' : '');
+    }).catch(function(){ out.innerHTML = '<div class="hint">Couldn’t reach Bike Index just now. <a href="https://bikeindex.org/search/registrations?stolenness=stolen&serial=' + encodeURIComponent(raw) + '" target="_blank" rel="noopener">Search it on their site</a>.</div>'; })
+      .then(function(){ btn.disabled = false; });
+  }
+  btn.onclick = go; inp.addEventListener('keydown', function(e){ if (e.key === 'Enter') go(); });
+}
 function lookUpUrl(l){ var it = G.ITEMS[l.item]; return 'https://www.google.com/search?q=' + encodeURIComponent([l.brand, l.model, l.year_made, it ? it[0] : ''].filter(Boolean).join(' ')); }
 function openListing(id){
   openSheet('<div class="empty">Loading…</div>');
@@ -393,6 +426,7 @@ function openListing(id){
       + '<b>Seller</b><span>' + esc(l.seller.name || 'Someone') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + (l.seller.sold ? ' · ' + l.seller.sold + ' sold' : '') + '</span>'
       + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
       + '<div id="l-pg"></div>'
+      + (G.isBike(l.item) && !mine ? bikeCheckHtml(false) : '')
       + (l.description ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(l.description) + '</div>' : '')
       + (it.safety ? '<details class="safety"><summary>⚠️ ' + esc(it.safety.t) + ' — read before buying</summary><div style="margin-top:6px">' + esc(it.safety.b) + '</div></details>' : '')
       + (l.brand || l.model ? '<a href="' + esc(lookUpUrl(l)) + '" target="_blank" rel="noopener">🔎 Look up this model online</a>' : '')
@@ -405,6 +439,7 @@ function openListing(id){
     var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
       sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
     fillGuide(s.querySelector('#l-pg'), l.item, l.brand, l.model, l.condition, l.id, l.price);
+    bindBikeCheck(s);
     drawOfferArea(l);
   });
 }
@@ -537,7 +572,7 @@ function renderSell(){
     + (S.usage ? '<div class="hint">' + esc(G.USAGE.filter(function(u){ return u[0] === S.usage; })[0][2]) + '</div>' : '') + '</div>'
     + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>4. Photos</h4>'
     + (it ? '<div class="hint">Buyers always ask for these — add them now and skip the back-and-forth:</div><ul class="checklist">' + it.shots.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : '')
-    + (it && G.isBike(S.item) ? '<div class="lock">🔒 Include the serial number photo — it helps buyers check a bike isn’t stolen.</div>' : '')
+    + (it && G.isBike(S.item) ? '<div class="lock">🔒 Include the serial number photo. Buyers can check it against Bike Index, the stolen-bike registry, right from your listing.</div>' : '')
     + '<div class="thumbs" id="s-ph">' + S.photos.map(function(p, i){ return '<div class="t" style="background-image:url(\'' + esc(photoUrl(p.t || p.p)) + '\')">' + (i === 0 ? '<span class="cov">Cover</span>' : '') + '<button data-rm="' + i + '" aria-label="Remove">×</button></div>'; }).join('')
     + (S.photos.length < 10 ? '<label class="addph">＋<input type="file" id="s-file" accept="image/*" multiple style="display:none"/></label>' : '') + '</div><div class="hint" id="s-phst">' + (S.photos.length ? S.photos.length + ' of 10' : 'Up to 10 photos. The first one is the cover.') + '</div></div>'
     + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>5. Price and offers</h4>'
@@ -792,11 +827,13 @@ function openDeal(offerId){
     var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + money(d.amount) + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
       + '<div class="chat" id="chat"><div class="hint">Loading…</div></div>'
       + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Set up pickup — where and when works?"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
-      + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div>'
+      + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div><div id="ch-bk"></div>'
       + (d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
       + '<a href="#" id="ch-view" style="display:inline-block;margin-top:10px;font-size:13px">View listing</a>');
     s.querySelector('#x').onclick = closeSheet;
     s.querySelector('#ch-view').onclick = function(e){ e.preventDefault(); openListing(d.listing_id); };
+    if (d.i_am === 'buyer') c.from('gear_listings').select('item').eq('id', d.listing_id).maybeSingle().then(function(x){
+      var el = s.querySelector('#ch-bk'); if (el && x.data && G.isBike(x.data.item)) { el.innerHTML = bikeCheckHtml(true); bindBikeCheck(el); } });
     var seen = 0;
     function load(){ c.from('gear_messages').select('*').eq('offer_id', offerId).order('created_at', { ascending:true }).then(function(x){
       var el = document.getElementById('chat'); if (!el) return clearInterval(openDeal._poll);
