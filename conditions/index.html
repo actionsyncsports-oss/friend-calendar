@@ -71,7 +71,7 @@
   .spothead{margin-top:14px}
   .spothead h1{font:400 24px/1.2 var(--serif);margin:0}
   .spothead .mt{font-size:13px;color:var(--soft);margin-top:2px}
-  .tabs{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+  .tabs{display:flex;gap:6px;margin:12px 0 4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.tabs::-webkit-scrollbar{display:none}
   .day{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;margin:6px 0}
   .day .top{display:flex;align-items:baseline;gap:8px}
   .day .dn{font-weight:700;width:86px;flex-shrink:0}
@@ -80,6 +80,9 @@
   .strip{display:flex;gap:2px;margin-top:7px}
   .strip span{flex:1;height:14px;border-radius:3px;position:relative}
   .strip span.sun::after{content:'';position:absolute;left:50%;top:-5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--larch)}
+  .s-tacky{background:var(--good)} .s-dusty{background:#c9b27c} .s-muddy{background:#8a5a3b} .s-snow{background:#c7d7e6} .s-frozen{background:#9fb6c9}
+  .r0{background:var(--rule)} .r1{background:var(--bad)} .r2{background:var(--larch)} .r3{background:var(--good)} .r4{background:#2f6b45}
+  .vd{border-radius:8px;padding:2px 8px;font-weight:700;font-size:13px;display:inline-block}
   .s-dry{background:var(--good)} .s-damp{background:var(--larch)} .s-wet{background:var(--bad)} .s-rain{background:var(--rain)} .s-icy{background:#9fb6c9}
   .hrs{display:flex;justify-content:space-between;font-size:10.5px;color:var(--soft);margin-top:2px}
   .plan{font:700 12.5px var(--sans);color:var(--accent);text-decoration:none;white-space:nowrap}
@@ -210,13 +213,19 @@ function kindOf(p){
   if (!p || !p.cat) return 'any';
   if (p.cat === 'climb' && !isGym(p)) return 'rock';
   if (p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift') return 'snow';
+  if (p.cat === 'skate') return (p.t || {}).leisure === 'ice_rink' ? 'any' : 'skate';
+  if (p.cat === 'trail' || p.cat === 'bike' || p.cat === 'trailhead' || p.cat === 'dog') return /^(asphalt|paved|concrete|paving_stones|sett|metal|wood)/.test((p.t || {}).surface || '') ? 'any' : 'dirt';   // paved paths don't get muddy
+  if (p.cat === 'surf' || p.cat === 'beach' || p.cat === 'launch' || p.cat === 'paddle') return 'water';
+  if (p.cat === 'whitewater') return 'river';
   return 'any';
 }
-var CAT_IC = { climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
-function icOf(p){ return (p && CAT_IC[p.cat]) || '📍'; }
+function isBikeTrail(p){ return p && (p.cat === 'bike' || (p.cat === 'trail' && /b/.test(p.f || ''))); }
+var CAT_IC = { skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
+function icOf(p){ return p && p.cat === 'trail' && isBikeTrail(p) && !/h/.test(p.f || '') ? '🚵' : (p && CAT_IC[p.cat]) || '📍'; }
 function catLabel(p){
   if (!p || !p.cat) return 'Dropped pin';
-  return { climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
+  if (p.cat === 'trail') return isBikeTrail(p) ? (/h/.test(p.f || '') ? 'Hike & bike trail' : 'Bike trail') : 'Trail';
+  return { skate:'Skatepark', bike:'Bike park / trail', dog:'Dog park', climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
 }
 
 // ---------------- open data, cached on this phone ----------------
@@ -230,11 +239,11 @@ function pruneCache(){
   try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('cond_c_') === 0) { var v = JSON.parse(localStorage.getItem(k)); if (!v || Date.now() - v.t > 12 * 3600 * 1000) localStorage.removeItem(k); } } } catch (e) {}
 }
 var HOURLY = 'temperature_2m,relative_humidity_2m,vapour_pressure_deficit,precipitation,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,'
-  + 'shortwave_radiation,direct_normal_irradiance,diffuse_radiation,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa';
+  + 'snow_depth,shortwave_radiation,direct_normal_irradiance,diffuse_radiation,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa';
 function forecast(lat, lng){
   var la = lat.toFixed(3), lo = lng.toFixed(3);
-  return cached('fc_' + la + '_' + lo, TTL, function(){
-    return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&hourly=' + HOURLY + '&daily=sunrise,sunset&past_days=5&forecast_days=8&timezone=auto&wind_speed_unit=kmh')
+  return cached('fc2_' + la + '_' + lo, TTL, function(){
+    return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&hourly=' + HOURLY + '&daily=sunrise,sunset&past_days=7&forecast_days=8&timezone=auto&wind_speed_unit=kmh')
       .then(function(r){ if (!r.ok) throw new Error('forecast ' + r.status); return r.json(); });
   });
 }
@@ -284,81 +293,122 @@ function sunPos(ms, lat, lng){
   return { el:deg(el), az:(deg(az) + 360) % 360 };
 }
 
-// ---------------- rock drying model ----------------
-/* Two buckets of water per wall:
-     surface (S, holds ~1 mm) — what's on the holds; it dries by sun on the wall plus air drying (dryness of the air × wind)
-     soak    (R)              — what got into the rock and cracks; it seeps back out slowly, so a soaked crag stays damp in places.
-   Rain reaching the wall depends on steepness (slabs catch it all, steep walls very little). Sun on the wall comes from
-   the hour's direct beam × the angle between the sun and the wall, plus diffuse sky. No terrain shading or trees —
-   it's an estimate and says so. */
+// ---------------- "is it dry?" models: rock, skatepark concrete, dirt trails ----------------
+/* Rock: two buckets of water per wall — surface (S, ~1 mm on the holds) that dries by sun on the wall plus air drying
+   (dryness of the air × wind), and soak (R) that got into the rock and cracks and seeps back out slowly. Rain reaching
+   the wall depends on steepness (slabs catch it all, steep walls very little). Sun on the wall = the hour's direct beam ×
+   the angle between sun and wall, plus diffuse sky. No terrain shading or trees.
+   Skatepark: flat concrete — puddles (up to ~2 mm, deeper in bowls) dry with sun and air; covered parks stay dry.
+   Dirt trail: water in the top few cm of soil (S, mm). Rain soaks in (less under trees), drains down at a rate set by
+   the soil (only the water above what the soil holds), and dries from sun and wind (much slower in the forest):
+   mud → tacky "hero dirt" → dry → dusty.
+   All of it is an estimate and says so. */
 var TILTS = { slab:{ deg:65, rain:0.9, label:'Slab' }, vertical:{ deg:90, rain:0.5, label:'Vertical' }, steep:{ deg:108, rain:0.12, label:'Steep / overhung' } };
 var ROCKS = { granite:{ soak:0.25, drain:0.045, label:'Granite / gneiss' }, limestone:{ soak:0.35, drain:0.035, label:'Limestone' }, sandstone:{ soak:0.75, drain:0.015, label:'Sandstone' }, other:{ soak:0.35, drain:0.035, label:'Other / not sure' } };
-function rockRun(fc, cfg, lat, lng){
-  var H = fc.hourly, n = H.time.length, tilt = TILTS[cfg.tilt] || TILTS.vertical, rock = ROCKS[cfg.rock] || ROCKS.other;
-  var b = rad(tilt.deg), face = cfg.face, S = 0, R = 0, out = [];
+var SK_SHADE = { open:{ sun:1, label:'Open, full sun' }, part:{ sun:0.5, label:'Partly shaded' }, covered:{ sun:0, label:'Covered / indoor' } };
+var CANOPY = { forest:{ rain:0.75, dry:0.35, label:'Under trees' }, mixed:{ rain:0.9, dry:0.65, label:'Some trees' }, open:{ rain:1, dry:1, label:'Open / alpine' } };
+var SOILS = { loam:{ drain:0.02, label:'Loam / forest dirt' }, clay:{ drain:0.008, label:'Clay' }, rocky:{ drain:0.05, label:'Sandy / rocky' } };
+var SURF = {
+  rock:{ good:{ dry:1 }, names:{ dry:'Dry', damp:'Damp', wet:'Wet', rain:'Rain', icy:'Wet & freezing' }, goodWord:'Dry' },
+  skate:{ good:{ dry:1 }, names:{ dry:'Dry', damp:'Damp', wet:'Puddles', rain:'Rain', icy:'Icy', snow:'Snow' }, goodWord:'Dry' },
+  dirt:{ good:{ tacky:1, dry:1, dusty:1 }, names:{ tacky:'Tacky / hero', dry:'Dry', dusty:'Dusty', muddy:'Muddy', rain:'Rain', frozen:'Frozen', snow:'Snow' }, goodWord:'Rideable' }
+};
+function dryRun(fc, surf, cfg, lat, lng){
+  var H = fc.hourly, n = H.time.length, out = [], S = surf === 'dirt' ? 6 : 0, R = 0, lastRain = -999;
+  var tilt = TILTS[cfg.tilt] || TILTS.vertical, rock = ROCKS[cfg.rock] || ROCKS.other, b = rad(tilt.deg), face = surf === 'rock' ? cfg.face : null;
+  var shade = SK_SHADE[cfg.shade] || SK_SHADE.open, can = CANOPY[cfg.canopy] || CANOPY.forest, soil = SOILS[cfg.soil] || SOILS.loam;
   for (var i = 0; i < n; i++) {
     var p = H.precipitation[i] || 0, T = H.temperature_2m[i], vpd = H.vapour_pressure_deficit[i] || 0, ws = H.wind_speed_10m[i] || 0;
-    var dni = H.direct_normal_irradiance[i] || 0, dhi = H.diffuse_radiation[i] || 0, ghi = H.shortwave_radiation[i] || 0;
-    var sp = sunPos(hourMs(fc, i) - 1800000, lat, lng), cosi = 0;   // radiation is the hour before the stamp: use its middle
-    if (face != null && sp.el > 0) cosi = Math.max(0, Math.cos(b) * Math.sin(rad(sp.el)) + Math.sin(b) * Math.cos(rad(sp.el)) * Math.cos(rad(sp.az - face)));
-    var onWall = dni * cosi + dhi * (1 + Math.cos(b)) / 2 + 0.2 * ghi * (1 - Math.cos(b)) / 2;
-    // water in
-    S += p * tilt.rain;
-    if (S > 1) { R = Math.min(12, R + (S - 1) * rock.soak); S = 1; }
-    var seep = R * rock.drain; R -= seep; S = Math.min(1, S + seep * 0.5);
-    // water out (mm/h): radiation share + air drying
-    var E = 0.35 * onWall * 3600 / 2.45e6 + 0.06 * vpd * (1 + 0.06 * ws);
-    if (T < 0) E *= 0.3;
-    S = Math.max(0, S - E);
-    var st = p >= 0.2 ? 'rain' : (S > 0.1 && T < 0.5) ? 'icy' : S > 0.5 ? 'wet' : (S > 0.1 || (cfg.rock === 'sandstone' && R > 1.5)) ? 'damp' : 'dry';
-    out.push({ S:S, R:R, st:st, sun:face != null && sp.el > 2 && cosi > 0.15, onWall:onWall });
+    var dni = H.direct_normal_irradiance[i] || 0, dhi = H.diffuse_radiation[i] || 0, ghi = H.shortwave_radiation[i] || 0, snow = (H.snow_depth && H.snow_depth[i]) || 0;
+    var st, sunOn = false;
+    if (p >= 0.2) lastRain = i;
+    if (surf === 'rock') {
+      var sp = sunPos(hourMs(fc, i) - 1800000, lat, lng), cosi = 0;   // radiation is the hour before the stamp: use its middle
+      if (face != null && sp.el > 0) cosi = Math.max(0, Math.cos(b) * Math.sin(rad(sp.el)) + Math.sin(b) * Math.cos(rad(sp.el)) * Math.cos(rad(sp.az - face)));
+      var onWall = dni * cosi + dhi * (1 + Math.cos(b)) / 2 + 0.2 * ghi * (1 - Math.cos(b)) / 2;
+      S += p * tilt.rain;
+      if (S > 1) { R = Math.min(12, R + (S - 1) * rock.soak); S = 1; }
+      var seep = R * rock.drain; R -= seep; S = Math.min(1, S + seep * 0.5);
+      var E = 0.35 * onWall * 3600 / 2.45e6 + 0.06 * vpd * (1 + 0.06 * ws); if (T < 0) E *= 0.3;
+      S = Math.max(0, S - E);
+      st = p >= 0.2 ? 'rain' : (S > 0.1 && T < 0.5) ? 'icy' : S > 0.5 ? 'wet' : (S > 0.1 || (cfg.rock === 'sandstone' && R > 1.5)) ? 'damp' : 'dry';
+      sunOn = face != null && sp.el > 2 && cosi > 0.15;
+    } else if (surf === 'skate') {
+      if (cfg.shade === 'covered') st = 'dry';
+      else {
+        S = Math.min(2, S + p);
+        var Es = 0.35 * ghi * shade.sun * 3600 / 2.45e6 + 0.06 * vpd * (1 + 0.06 * ws); if (T < 0) Es *= 0.3;
+        S = Math.max(0, S - Es);
+        st = p >= 0.2 ? 'rain' : snow > 0.01 ? 'snow' : (S > 0.1 && T < 0.5) ? 'icy' : S > 0.6 ? 'wet' : S > 0.1 ? 'damp' : 'dry';
+      }
+    } else {
+      S = Math.min(25, S + p * can.rain);
+      S -= Math.max(0, S - 3) * soil.drain * 1.2;   // only water above what the soil holds drains away; the rest leaves by drying
+      var Ed = can.dry * (0.3 * ghi * 3600 / 2.45e6 + 0.05 * vpd * (1 + 0.05 * ws)); if (T < 0) Ed *= 0.1;
+      S = Math.max(0, S - Ed);
+      st = p >= 0.3 ? 'rain' : snow > 0.02 ? 'snow' : (T < -1 && S > 2.5) ? 'frozen' : S > 9 ? 'muddy' : S > 3.3 ? 'tacky' : (S > 1.5 || i - lastRain < 96) ? 'dry' : 'dusty';
+    }
+    out.push({ S:S, R:R, st:st, sun:sunOn, T:T });
   }
   return out;
 }
-function rockSummary(fc, run, cfg){
-  var H = fc.hourly, ni = nowIdx(fc), today = localToday(fc), suns = sunTimes(fc), cur = run[ni];
-  var rain72 = 0, lastRain = -1;
+var NOW_WORDS = {
+  rock:{ dry:['Dry now','v-good'], rain:['Raining','v-rain'], icy:['Wet and near freezing','v-bad'], wet:['Wet','v-bad'], damp:['Drying, still damp','v-mid'] },
+  skate:{ dry:['Dry — go skate','v-good'], rain:['Raining','v-rain'], snow:['Snow in the park','v-bad'], icy:['Icy','v-bad'], wet:['Puddles','v-bad'], damp:['Drying, still damp','v-mid'] },
+  dirt:{ tacky:['Hero dirt','v-good'], dry:['Dry and fast','v-good'], dusty:['Dusty and loose','v-mid'], muddy:['Muddy','v-bad'], rain:['Raining','v-rain'], snow:['Snow on the trail','v-mid'], frozen:['Frozen solid','v-mid'] }
+};
+function drySummary(fc, run, surf, cfg){
+  var H = fc.hourly, ni = nowIdx(fc), today = localToday(fc), suns = sunTimes(fc), cur = run[ni], G = SURF[surf].good;
+  var rain72 = 0, lastRain = -1, sub = [];
   for (var i = Math.max(0, ni - 72); i <= ni; i++) { rain72 += H.precipitation[i] || 0; if ((H.precipitation[i] || 0) >= 0.2) lastRain = i; }
-  var big, cls, sub = [];
   function when(j){ var t = H.time[j], ds = t.slice(0, 10); return (ds === today ? '' : dayName(ds, today) + ' ') + hourTxt(+t.slice(11, 13)); }
-  function dryFrom(k){ for (var j = k; j < run.length - 2; j++) if (run[j].st === 'dry' && run[j + 1].st === 'dry' && run[j + 2].st === 'dry') return j; return -1; }
-  if (cur.st === 'dry') {
+  function goodFrom(k){ for (var j = k; j < run.length - 2; j++) if (G[run[j].st] && G[run[j + 1].st] && G[run[j + 2].st]) return j; return -1; }
+  var w = NOW_WORDS[surf][cur.st] || ['—', ''], big = w[0], cls = w[1];
+  if (surf === 'skate' && cfg.shade === 'covered') { big = 'Covered — dry rain or shine'; cls = 'v-good'; }
+  else if (G[cur.st]) {
     var nr = -1; for (var j = ni + 1; j < Math.min(run.length, ni + 13); j++) if (run[j].st === 'rain') { nr = j; break; }
-    big = 'Dry now'; cls = 'v-good';
-    if (nr > 0) { big = 'Dry now — rain from ' + when(nr); cls = 'v-mid'; }
-  } else {
-    var df = dryFrom(ni + 1);
-    if (cur.st === 'rain') { big = 'Raining'; cls = 'v-rain'; }
-    else if (cur.st === 'icy') { big = 'Wet and near freezing'; cls = 'v-bad'; }
-    else { big = cur.st === 'wet' ? 'Wet' : 'Drying, still damp'; cls = cur.st === 'wet' ? 'v-bad' : 'v-mid'; }
-    big += df > 0 ? ' — dry by ' + when(df) : ' — stays wet this week';
+    if (nr > 0) { big += ' — rain from ' + when(nr); cls = 'v-mid'; }
+  } else if (cur.st !== 'frozen') {
+    var gf = goodFrom(ni + 1);
+    big += gf > 0 ? ' — ' + SURF[surf].goodWord.toLowerCase() + ' by ' + when(gf) : ' — not this week';
   }
-  if (lastRain >= 0) sub.push('Last rain ' + (ni - lastRain <= 1 ? 'this hour' : (ni - lastRain) + ' h ago') + ', ' + r1(rain72) + ' mm in 3 days.');
-  else sub.push('No rain in the last 3 days.');
-  if (cur.R > 3) sub.push('Soaked deep — cracks and drainage lines may seep for a while after the face looks dry.');
-  if (cfg.rock === 'sandstone' && cur.R > 1) sub.push('Wet sandstone breaks: holds snap and grooves wear. Give it 24–48 h after a soaking, even if it feels dry.');
-  if (cfg.face == null) sub.push('Which way the wall faces isn’t set, so this assumes no direct sun.');
+  if (!(surf === 'skate' && cfg.shade === 'covered')) {
+    if (lastRain >= 0) sub.push('Last rain ' + (ni - lastRain <= 1 ? 'this hour' : (ni - lastRain) + ' h ago') + ', ' + r1(rain72) + ' mm in 3 days.');
+    else sub.push('No rain in the last 3 days.');
+  }
+  if (surf === 'rock') {
+    if (cur.R > 3) sub.push('Soaked deep — cracks and drainage lines may seep for a while after the face looks dry.');
+    if (cfg.rock === 'sandstone' && cur.R > 1) sub.push('Wet sandstone breaks: holds snap and grooves wear. Give it 24–48 h after a soaking, even if it feels dry.');
+    if (cfg.face == null) sub.push('Which way the wall faces isn’t set, so this assumes no direct sun.');
+  }
+  if (surf === 'skate' && cfg.shade !== 'covered' && !G[cur.st] && cur.st !== 'rain') sub.push('Bowls and low spots hold water longest — a towel or squeegee gets you riding sooner.');
+  if (surf === 'dirt') {
+    if (cur.st === 'muddy' || cur.st === 'rain') sub.push('Riding it wet leaves ruts that last all season — give it time, or pick a rockier trail.');
+    var ft = false; for (var k = ni; k < Math.min(run.length - 1, ni + 24); k++) if (run[k].T < 0 && run[k + 1].T > 0.5 && run[k + 1].S > 4) ft = true;
+    if (ft || cur.st === 'frozen') sub.push('Freeze-thaw: firm while frozen, then greasy and easy to tear up as it thaws.');
+  }
   // days
-  var days = [], byDay = {};
-  for (var k = 0; k < H.time.length; k++) { var ds = H.time[k].slice(0, 10); if (ds < today) continue; (byDay[ds] = byDay[ds] || []).push(k); }
+  var days = [], byDay = {}, N = SURF[surf].names;
+  for (var x = 0; x < H.time.length; x++) { var ds = H.time[x].slice(0, 10); if (ds < today) continue; (byDay[ds] = byDay[ds] || []).push(x); }
   Object.keys(byDay).sort().slice(0, 7).forEach(function(ds){
     var st = suns[ds] || [7, 18], from = Math.floor(st[0]), to = Math.ceil(st[1]);
     var idx = byDay[ds].filter(function(k){ var h = +H.time[k].slice(11, 13); return h >= from && h < to; });
-    var good = idx.filter(function(k){ return run[k].st === 'dry'; }), rainy = idx.filter(function(k){ return run[k].st === 'rain'; }).length;
+    var good = idx.filter(function(k){ return G[run[k].st]; }), cnt = {};
+    idx.forEach(function(k){ cnt[run[k].st] = (cnt[run[k].st] || 0) + 1; });
+    var top = Object.keys(cnt).sort(function(a, b){ return cnt[b] - cnt[a]; })[0];
     var sunH = idx.filter(function(k){ return run[k].sun; }).map(function(k){ return +H.time[k].slice(11, 13); });
     var tmax = -99; idx.forEach(function(k){ tmax = Math.max(tmax, H.temperature_2m[k]); });
     var v, c;
     if (!idx.length) { v = '—'; c = ''; }
-    else if (good.length === idx.length) { v = 'Dry all day'; c = 'v-good'; }
-    else if (!good.length) { v = rainy ? 'Rain, wet' : 'Damp all day'; c = rainy ? 'v-rain' : 'v-bad'; }
+    else if (good.length === idx.length) { v = (surf === 'dirt' ? N[top] : 'Dry') + ' all day'; c = top === 'dusty' ? 'v-mid' : 'v-good'; }
+    else if (!good.length) { v = cnt.rain ? 'Rain' + (top !== 'rain' ? ', ' + N[top].toLowerCase() : '') : N[top] + ' all day'; c = cnt.rain ? 'v-rain' : (top === 'frozen' || top === 'damp' || top === 'snow') ? 'v-mid' : 'v-bad'; }
     else {
-      // the longest dry stretch
-      var bs = -1, bl = 0, s = -1;
-      idx.forEach(function(k, n){ if (run[k].st === 'dry') { if (s < 0) s = n; if (n - s + 1 > bl) { bl = n - s + 1; bs = s; } } else s = -1; });
+      var bs = -1, bl = 0, s = -1;   // the longest good stretch
+      idx.forEach(function(k, n){ if (G[run[k].st]) { if (s < 0) s = n; if (n - s + 1 > bl) { bl = n - s + 1; bs = s; } } else s = -1; });
       var h0 = +H.time[idx[bs]].slice(11, 13), h1 = +H.time[idx[bs + bl - 1]].slice(11, 13) + 1;
-      v = 'Dry ' + hourTxt(h0) + '–' + hourTxt(h1); c = bl >= 4 ? 'v-good' : 'v-mid';
+      v = SURF[surf].goodWord + ' ' + hourTxt(h0) + '–' + hourTxt(h1); c = bl >= 4 ? 'v-good' : 'v-mid';
     }
-    var sunTxt = cfg.face == null ? '' : sunH.length ? 'Sun on the wall ~' + hShort(sunH[0]) + '–' + hShort(sunH[sunH.length - 1] + 1) + ' (if clear)' : 'In the shade all day';
+    var sunTxt = surf !== 'rock' || cfg.face == null ? '' : sunH.length ? 'Sun on the wall ~' + hShort(sunH[0]) + '–' + hShort(sunH[sunH.length - 1] + 1) + ' (if clear)' : 'In the shade all day';
     days.push({ ds:ds, idx:idx, v:v, cls:c, good:good.length, tmax:tmax, sun:sunTxt });
   });
   return { big:big, cls:cls, sub:sub, days:days, today:today };
@@ -477,11 +527,11 @@ function centre(){
 function renderHome(){
   VIEW = 'home'; $('#maplink').href = '/outdoors/';
   var app = $('#app'), st = stars(), c = centre();
-  var h = '<div class="hero v-good" style="margin-top:16px"><div class="big">Is it good out there?</div><div class="sub">Rock drying after rain, new snow up high and where the wind is loading it — worked out for your spots from open weather data, next to what people actually found.</div></div>';
+  var h = '<div class="hero v-good" style="margin-top:16px"><div class="big">Is it good out there?</div><div class="sub">Is the crag dry, the park skateable, the trail hero dirt? New snow up high, the surf, the river — worked out for your spots from open data, next to what people actually found.</div></div>';
   h += '<div class="sec">Your spots</div>' + (st.length ? '<div id="stars"></div>' : '<div class="hint" style="margin-bottom:6px">Tap ☆ on any spot to keep it here with today’s verdict.</div>');
   h += '<div class="sec">Spots near ' + (c ? esc(c.name || 'here') : 'you') + '</div>'
     + '<div style="display:flex;gap:6px"><input type="search" id="q" placeholder="Filter by name, or search a town…" value="' + esc(HOME.q) + '"/><button class="btn ghost small" id="loc" title="Use my location">📍</button></div>'
-    + '<div class="chips" style="margin-top:8px">' + [['all','All'],['rock','🧗 Crags'],['snow','⛷️ Ski']].map(function(k){ return '<button class="chip' + (HOME.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>'
+    + '<div class="chips" style="margin-top:8px">' + [['all','All'],['rock','🧗 Crags'],['skate','🛹 Skate'],['dirt','🚵 Trails'],['snow','⛷️ Ski'],['water','🌊 Surf & paddle'],['river','🏞 Rivers']].map(function(k){ return '<button class="chip' + (HOME.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>'
     + '<div id="near">' + (c ? '<div class="empty"><span class="spin"></span></div>' : '<div class="empty">Tap 📍 to use your location, or search a town. You can also open any spot on the <a href="/outdoors/">map</a>.</div>') + '</div>'
     + '<div id="towns"></div>'
     + footHtml();
@@ -511,7 +561,11 @@ function drawStars(st){
 function quickVerdict(s){
   var p = PLACES[s.id] || s, kind = kindOf(p), cfg = cfgFor(s);
   return forecast(s.lat, s.lng).then(function(fc){
-    if (kind === 'rock') { var sm = rockSummary(fc, rockRun(fc, cfg, s.lat, s.lng), cfg); return { cls:sm.cls, txt:sm.big.replace(/ — /, ' · ').replace(/^Dry now · rain from/, 'Rain from') }; }
+    if (kind === 'rock' || kind === 'skate' || kind === 'dirt') {
+      var dc = kind === 'rock' ? { face:cfg.face != null ? cfg.face : cfg.autoFace, tilt:cfg.tilt || 'vertical', rock:cfg.rock || 'other' } : kind === 'skate' ? { shade:cfg.shade || 'open' } : { canopy:cfg.canopy || 'forest', soil:cfg.soil || 'loam' };
+      var sm = drySummary(fc, dryRun(fc, kind, dc, s.lat, s.lng), kind, dc);
+      return { cls:sm.cls, txt:sm.big.replace(/ — /, ' · ').replace(/^Dry now · rain from/, 'Rain from').replace(/^Dry — go skate · /, '') };
+    }
     if (kind === 'snow') {
       var top = cfg.top || cfg.autoTop || ((fc.elevation || 0) + 600), sr = snowRun(fc, [{ ele:top }])[0], ni = nowIdx(fc), n24 = Math.round(sum(sr.sn, ni - 23, ni));
       return { cls:n24 >= 10 ? 'v-good' : n24 >= 3 ? 'v-mid' : '', txt:n24 + ' cm new up top' };
@@ -525,15 +579,15 @@ function drawNear(){
     var q = HOME.q.trim().toLowerCase();
     var list = ps.filter(function(p){
       var k = kindOf(p);
-      if (HOME.kind === 'all' ? k === 'any' : k !== HOME.kind) return false;
+      if (HOME.kind === 'all' ? (k === 'any' || (k === 'dirt' && !isBikeTrail(p))) : k !== HOME.kind) return false;   // All: hiking trails only under Trails
       if (p.cat === 'run' || p.cat === 'lift') return false;   // the ski area itself stands for its runs and lifts
       if (!p.name && p.cat !== 'climb') return false;
       return !q || (p.name || '').toLowerCase().indexOf(q) >= 0;
     }).sort(function(a, b){ return a._d - b._d; });
     // one row per named ski area (OSM often has the same resort as several shapes)
-    var seen = {}; list = list.filter(function(p){ if (p.cat !== 'ski') return true; var k = (p.name || '').toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    var seen = {}; list = list.filter(function(p){ if (p.cat === 'climb') return true; var k = p.cat + '|' + (p.name || '').toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
     el.innerHTML = list.length ? list.slice(0, 40).map(function(p){ return rowHtml(p); }).join('') + (list.length > 40 ? '<div class="hint">' + (list.length - 40) + ' more — type part of a name to find them.</div>' : '')
-      : '<div class="empty">' + (q ? 'Nothing called that within 30 km. Press Enter to search towns.' : 'No crags or ski areas on the map within 30 km.') + '</div>';
+      : '<div class="empty">' + (q ? 'Nothing called that within 30 km. Press Enter to search towns.' : 'No spots like that on the map within 30 km.') + '</div>';
     bindRows(el);
   }, function(){ el.innerHTML = '<div class="empty">Couldn’t load spots — check your connection.</div>'; });
 }
@@ -551,6 +605,8 @@ function searchTowns(q){
 
 // ---------------- a spot ----------------
 var SPOT = null;
+var TABS = { rock:'🧗 Rock', skate:'🛹 Skatepark', dirt:'🚵 Trail', snow:'❄️ Snow', water:'🌊 Surf & paddle', river:'🏞 River', wx:'🌤 Forecast' };
+var TAB_ORDER = { rock:['rock','wx','snow'], skate:['skate','wx'], dirt:['dirt','wx','snow'], snow:['snow','wx'], water:['water','wx','river'], river:['river','wx','water'], any:['wx','dirt','snow'] };
 function openSpot(s){
   VIEW = 'spot';
   var app = $('#app');
@@ -576,11 +632,13 @@ function drawSpot(){
   var h = '<div class="spothead" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><h1>' + icOf(s) + ' ' + esc(s.name) + '</h1><div class="mt">' + esc(catLabel(s)) + (S.terr && S.terr.ele != null ? ' · ' + Math.round(S.terr.ele) + ' m' : '') + ' · <a href="' + esc($('#maplink').href) + '">on the map</a></div></div>'
     + '<button class="star" id="star" title="Keep in Your spots">' + (isStar(s) ? '★' : '☆') + '</button></div>';
   h += '<div id="alerts"></div>';
-  h += '<div class="tabs">' + [['rock','🧗 Rock drying'],['snow','❄️ Snow'],['wx','🌤 Forecast']].map(function(t){ return '<button class="chip' + (S.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  var main = TAB_ORDER[S.kind] || TAB_ORDER.any, shown = S.more ? main.concat(Object.keys(TABS).filter(function(k){ return main.indexOf(k) < 0; })) : main.slice();
+  if (shown.indexOf(S.tab) < 0) shown.push(S.tab);
+  h += '<div class="tabs">' + shown.map(function(t){ return '<button class="chip' + (S.tab === t ? ' on' : '') + '" data-tab="' + t + '">' + TABS[t] + '</button>'; }).join('') + (S.more ? '' : '<button class="chip" id="moretabs">More…</button>') + '</div>';
   h += '<div id="body">';
   if (S.fcErr) h += '<div class="empty">Couldn’t get the forecast — check your connection and try again.</div>';
   else if (!S.fc || !S.terr) h += '<div class="empty"><span class="spin"></span> Getting the forecast…</div>';
-  else h += S.tab === 'rock' ? rockHtml() : S.tab === 'snow' ? snowHtml() : wxHtml();
+  else h += S.tab === 'rock' || S.tab === 'skate' || S.tab === 'dirt' ? dryHtml(S.tab) : S.tab === 'snow' ? snowHtml() : S.tab === 'water' ? waterHtml() : S.tab === 'river' ? riverHtml() : wxHtml();
   h += '</div>';
   h += '<div class="sec">🌦 What people found here</div><div id="logs">' + logsHtml() + '</div>'
     + '<a class="btn ghost wide" style="margin-top:6px" href="' + esc($('#maplink').href) + '">Report conditions on the map</a>';
@@ -589,7 +647,18 @@ function drawSpot(){
   $('#star').onclick = function(){ toggleStar(s); this.textContent = isStar(s) ? '★' : '☆'; };
   app.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick = function(){ S.tab = b.dataset.tab; S.cfg.tab = S.tab; setCfg(s, S.cfg); drawSpot(); }; });
   drawAlerts();
-  var w = $('#setwall'); if (w) w.onclick = wallSheet;
+  var w = $('#setdry'); if (w) w.onclick = function(){ drySheet(S.tab); };
+  var mt = $('#moretabs'); if (mt) mt.onclick = function(){ S.more = true; drawSpot(); };
+  var sbch = $('#setbeach'); if (sbch) sbch.onclick = beachSheet;
+  var srg = $('#setrange'); if (srg) srg.onclick = rangeSheet;
+  app.querySelectorAll('[data-wm]').forEach(function(b){ b.onclick = function(){ S.cfg.wmode = b.dataset.wm; setCfg(s, S.cfg); drawSpot(); }; });
+  app.querySelectorAll('[data-g]').forEach(function(b){ b.onclick = function(){ S.cfg.gauge = b.dataset.g; setCfg(s, S.cfg); loadRiver(); }; });
+  // the water and river tabs fetch their own data the first time they're opened
+  if (S.fc && S.tab === 'water' && !S.water && !S.waterLoading) {
+    S.waterLoading = true;
+    Promise.all([marine(s.lat, s.lng).catch(function(){ return null; }), seaFacing(s.lat, s.lng)]).then(function(r){ if (SPOT !== S) return; S.water = { m:r[0], face:r[1] }; drawSpot(); });
+  }
+  if (S.fc && S.tab === 'river' && !S.river) loadRiver();
   var hb = $('#setbands'); if (hb) hb.onclick = bandsSheet;
 }
 function drawAlerts(){
@@ -602,33 +671,59 @@ function planLink(ds){
 }
 function planA(ds, txt){ return '<a class="plan" href="' + esc(planLink(ds)) + '">' + esc(txt || 'Plan it →') + '</a>'; }
 
-// ---- rock tab ----
-function rockCfg(){
-  var c = SPOT.cfg;
-  return { face:c.face != null ? c.face : (c.faceSet ? null : SPOT.terr.face), tilt:c.tilt || 'vertical', rock:c.rock || 'other' };
+// ---- "is it dry?" tabs: rock, skatepark, trail ----
+function dryCfg(surf){
+  var c = SPOT.cfg, t = (SPOT.s.p && SPOT.s.p.t) || {};
+  if (surf === 'rock') { if (!c.faceSet && SPOT.terr.face != null && c.autoFace !== SPOT.terr.face) { c.autoFace = SPOT.terr.face; setCfg(SPOT.s, c); } return { face:c.face != null ? c.face : (c.faceSet ? null : SPOT.terr.face), tilt:c.tilt || 'vertical', rock:c.rock || 'other' }; }
+  if (surf === 'skate') return { shade:c.shade || (t.covered === 'yes' || t.indoor === 'yes' || t.building ? 'covered' : 'open') };
+  return { canopy:c.canopy || 'forest', soil:c.soil || 'loam' };
 }
-function rockHtml(){
-  var S = SPOT, fc = S.fc, cfg = rockCfg(), run = rockRun(fc, cfg, S.s.lat, S.s.lng), sm = rockSummary(fc, run, cfg), H = fc.hourly;
-  var guessed = S.cfg.face == null && !S.cfg.faceSet && cfg.face != null;
-  var h = latestReportHtml('rock');
+function dryHtml(surf){
+  var S = SPOT, fc = S.fc, cfg = dryCfg(surf), run = dryRun(fc, surf, cfg, S.s.lat, S.s.lng), sm = drySummary(fc, run, surf, cfg), H = fc.hourly, N = SURF[surf].names;
+  var h = latestReportHtml(surf);
   h += '<div class="hero ' + sm.cls + '"><div class="big">' + esc(sm.big) + '</div><div class="sub">' + sm.sub.map(esc).join(' ') + '</div></div>';
-  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (cfg.face == null ? 'Wall direction not set' : 'Faces ' + DIRS_LONG[cfg.face / 45]) + '</b>' + (guessed ? ' <span class="hint">(guessed from the terrain)</span>' : '')
-    + '<div class="hint" style="margin-top:2px">' + esc(TILTS[cfg.tilt].label) + ' · ' + esc(ROCKS[cfg.rock].label) + '</div></div><button class="btn ghost small" id="setwall">' + (cfg.face == null || guessed ? 'Set the wall' : 'Change') + '</button></div>';
-  h += '<div class="sec">Next 7 days · daylight</div>';
-  h += '<div class="legend"><span><i class="s-dry"></i>Dry</span><span><i class="s-damp"></i>Damp</span><span><i class="s-wet"></i>Wet</span><span><i class="s-rain"></i>Rain</span><span><i class="s-icy"></i>Wet & freezing</span><span><i style="background:var(--larch);border-radius:50%;width:6px;height:6px;vertical-align:4px"></i>Sun on the wall</span></div>';
+  var setup, guessed = false;
+  if (surf === 'rock') {
+    guessed = S.cfg.face == null && !S.cfg.faceSet && cfg.face != null;
+    setup = '<b>' + (cfg.face == null ? 'Wall direction not set' : 'Faces ' + DIRS_LONG[cfg.face / 45]) + '</b>' + (guessed ? ' <span class="hint">(guessed from the terrain)</span>' : '')
+      + '<div class="hint" style="margin-top:2px">' + esc(TILTS[cfg.tilt].label) + ' · ' + esc(ROCKS[cfg.rock].label) + '</div>';
+  } else if (surf === 'skate') setup = '<b>' + esc(SK_SHADE[cfg.shade].label) + '</b><div class="hint" style="margin-top:2px">Concrete, puddles in the low spots</div>';
+  else setup = '<b>' + esc(CANOPY[cfg.canopy].label) + '</b><div class="hint" style="margin-top:2px">' + esc(SOILS[cfg.soil].label) + '</div>';
+  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px">' + setup + '</div><button class="btn ghost small" id="setdry">' + (surf === 'rock' && (cfg.face == null || guessed) ? 'Set the wall' : 'Change') + '</button></div>';
+  h += '<div class="sec">Next 7 days · daylight</div><div class="legend">' + Object.keys(N).map(function(k){ return '<span><i class="s-' + k + '"></i>' + esc(N[k]) + '</span>'; }).join('')
+    + (surf === 'rock' ? '<span><i style="background:var(--larch);border-radius:50%;width:6px;height:6px;vertical-align:4px"></i>Sun on the wall</span>' : '') + '</div>';
   sm.days.forEach(function(d){
     var first = d.idx.length ? +H.time[d.idx[0]].slice(11, 13) : 0, last = d.idx.length ? +H.time[d.idx[d.idx.length - 1]].slice(11, 13) + 1 : 0;
-    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, sm.today)) + '</span><span class="dv"><span class="vd ' + d.cls + '" style="border-radius:8px;padding:2px 8px;font-weight:700;font-size:13px">' + esc(d.v) + '</span></span>'
+    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, sm.today)) + '</span><span class="dv"><span class="vd ' + d.cls + '">' + esc(d.v) + '</span></span>'
       + (d.good >= 4 ? planA(d.ds) : '') + '</div>'
-      + '<div class="strip">' + d.idx.map(function(k){ return '<span class="s-' + run[k].st + (run[k].sun ? ' sun' : '') + '" title="' + esc(hourTxt(+H.time[k].slice(11, 13)) + ': ' + run[k].st) + '"></span>'; }).join('') + '</div>'
+      + '<div class="strip">' + d.idx.map(function(k){ return '<span class="s-' + run[k].st + (run[k].sun ? ' sun' : '') + '" title="' + esc(hourTxt(+H.time[k].slice(11, 13)) + ': ' + N[run[k].st]) + '"></span>'; }).join('') + '</div>'
       + '<div class="hrs"><span>' + hShort(first) + '</span><span>' + hShort(last) + '</span></div>'
       + '<div class="dx">' + Math.round(d.tmax) + '° high' + (d.sun ? ' · ' + esc(d.sun) : '') + '</div></div>';
   });
-  h += '<div class="hint" style="margin-top:8px">An estimate from rain, hourly sun on the wall, temperature, humidity and wind. It doesn’t know about trees, the ridge across the valley, or seeps that run all spring — trust a fresh report and your own hands over it.</div>';
+  h += '<div class="hint" style="margin-top:8px">' + {
+    rock:'An estimate from rain, hourly sun on the wall, temperature, humidity and wind. It doesn’t know about trees, the ridge across the valley, or seeps that run all spring — trust a fresh report and your own hands over it.',
+    skate:'An estimate from rain, sun, humidity and wind on open concrete. Shade from trees and walls, and how well the park drains, change it a lot — a fresh report beats it.',
+    dirt:'An estimate of how wet the top of the trail is, from rain, sun, humidity and wind. Roots, rock and drainage vary along every trail — if you’re leaving ruts, turn around.'
+  }[surf] + '</div>';
   return h;
 }
+function drySheet(surf){
+  if (surf === 'rock') return wallSheet();
+  var S = SPOT, c = dryCfg(surf), sel = JSON.parse(JSON.stringify(c));
+  function opts(key, table){ return '<div class="opt">' + Object.keys(table).map(function(k){ return '<button class="chip' + (sel[key] === k ? ' on' : '') + '" data-k="' + key + '" data-v="' + k + '">' + esc(table[k].label) + '</button>'; }).join('') + '</div>'; }
+  function draw(){
+    var sh = openSheet('<button class="x" id="x">×</button><h3>' + (surf === 'skate' ? 'About this park' : 'About this trail') + '</h3><div class="hint">Saved on this phone for this spot.</div>'
+      + (surf === 'skate' ? '<div class="sec">Sun</div>' + opts('shade', SK_SHADE)
+        : '<div class="sec">Cover</div>' + opts('canopy', CANOPY) + '<div class="hint">Trails under trees catch less rain but dry far slower.</div><div class="sec">Ground</div>' + opts('soil', SOILS) + '<div class="hint">Clay holds water for days; rocky and sandy ground drains fast.</div>')
+      + '<button class="btn wide" id="ok" style="margin-top:14px">Save</button>');
+    sh.querySelector('#x').onclick = closeSheet;
+    sh.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){ sel[b.dataset.k] = b.dataset.v; draw(); }; });
+    sh.querySelector('#ok').onclick = function(){ Object.keys(sel).forEach(function(k){ S.cfg[k] = sel[k]; }); setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  }
+  draw();
+}
 function wallSheet(){
-  var S = SPOT, c = rockCfg(), g = S.terr.face, sel = { face:c.face, tilt:c.tilt, rock:c.rock };
+  var S = SPOT, c = dryCfg('rock'), g = S.terr.face, sel = { face:c.face, tilt:c.tilt, rock:c.rock };
   function draw(){
     var order = [7, 0, 1, 6, -1, 2, 5, 4, 3];
     var sh = openSheet('<button class="x" id="x">×</button><h3>Which way does the wall face?</h3><div class="hint">The direction you look when your back is to the wall. ' + (g != null ? 'The terrain suggests <b>' + DIRS_LONG[g / 45] + '</b> (dashed).' : 'The terrain here is too flat to guess.') + '</div>'
@@ -646,6 +741,264 @@ function wallSheet(){
     sh.querySelector('#ok').onclick = function(){ S.cfg.face = sel.face; S.cfg.faceSet = true; S.cfg.tilt = sel.tilt; S.cfg.rock = sel.rock; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
   }
   draw();
+}
+
+// ---- surf & paddle tab: Open-Meteo marine (Copernicus Marine wave models) ----
+function marine(lat, lng){
+  var la = lat.toFixed(3), lo = lng.toFixed(3);
+  return cached('mr_' + la + '_' + lo, TTL, function(){
+    return fetch('https://marine-api.open-meteo.com/v1/marine?latitude=' + la + '&longitude=' + lo + '&cell_selection=sea&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_direction,swell_wave_period,wind_wave_height,sea_level_height_msl,sea_surface_temperature&past_days=1&forecast_days=8&timezone=auto')
+      .then(function(r){ if (!r.ok) throw new Error('marine ' + r.status); return r.json(); });
+  });
+}
+// Which way the beach faces: sea-level points on rings 500 m and 1.5 km out. Inland (lakes, rivers) gives none.
+function seaFacing(lat, lng){
+  var pts = [];
+  [500, 1500].forEach(function(R){ for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); pts.push([lat + R * Math.cos(a) / 111320, lng + R * Math.sin(a) / (111320 * Math.cos(rad(lat)))]); } });
+  return elevations(pts).then(function(el){
+    var x = 0, y = 0, n = 0;
+    el.forEach(function(e, i){ if (e <= 0.5) { var a = rad((i % 16) * 22.5); x += Math.sin(a); y += Math.cos(a); n++; } });
+    if (n < 2 || Math.sqrt(x * x + y * y) < 0.5) return null;
+    return Math.round(((deg(Math.atan2(x, y)) + 360) % 360) / 22.5) * 22.5 % 360;
+  }).catch(function(){ return null; });
+}
+function angDiff(a, b){ var d = Math.abs((((a - b) % 360) + 540) % 360 - 180); return d; }
+function ft(m){ return Math.round(m * 3.28); }
+var DIR16 = ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+function dir16(d){ return DIR16[Math.round((((d % 360) + 360) % 360) / 22.5) % 16]; }
+var RATE = [['Flat','r0'], ['Poor','r1'], ['Fair','r2'], ['Good','r3'], ['Firing','r4']];
+// One hour of surf: swell size and period at sea, how square it hits the beach, and the local wind against the beach.
+function surfHour(M, mi, H, fi, face){
+  var hs = M.swell_wave_height[mi], hw = M.wave_height[mi];
+  if (hs == null && hw == null) return null;
+  var h0 = hs != null && hs > 0.05 ? hs : hw, t0 = (hs != null && hs > 0.05 ? M.swell_wave_period[mi] : M.wave_period[mi]) || 0, d0 = (hs != null && hs > 0.05 ? M.swell_wave_direction[mi] : M.wave_direction[mi]) || 0;
+  var exp = face == null ? 1 : Math.pow(Math.max(0.05, (1 + Math.cos(rad(angDiff(d0, face)))) / 2), 0.8);
+  var fh = h0 * exp * (t0 >= 12 ? 1.3 : t0 >= 9 ? 1.15 : 1);   // rough breaking-face height
+  var ws = H.wind_speed_10m[fi] || 0, wd = H.wind_direction_10m[fi] || 0, a = face == null ? 90 : angDiff(wd, face + 180);
+  var wq = ws < 8 ? 'glassy' : a <= 50 ? 'offshore' : a <= 110 ? 'cross-shore' : 'onshore';
+  var sz = fh < 0.3 ? 0 : fh < 0.6 ? 1 : fh < 1.2 ? 2 : fh < 2.4 ? 3 : fh < 3.6 ? 2 : 1;
+  var q = t0 >= 11 ? 1 : t0 >= 8 ? 0.5 : 0, wa = wq === 'glassy' || wq === 'offshore' ? 1 : wq === 'cross-shore' ? 0 : ws > 20 ? -2 : -1;
+  var r = sz === 0 ? 0 : Math.max(1, Math.min(4, Math.round(sz + q + wa - 0.5)));
+  var pr = (hw || 0) < 0.5 && ws < 12 ? 2 : (hw || 0) < 1 && ws < 20 ? 1 : 0;   // paddling: calm / OK / rough
+  return { h:h0, t:t0, d:d0, fh:fh, ws:ws, wd:wd, wq:wq, r:r, pr:pr, big:fh >= 2.4, hw:hw };
+}
+function tides(M, today){   // local highs and lows from the model sea level
+  var L = M.sea_level_height_msl, T = M.time, out = {};
+  if (!L) return out;
+  for (var i = 1; i < L.length - 1; i++) {
+    if (L[i] == null || L[i - 1] == null || L[i + 1] == null) continue;
+    var hi = L[i] > L[i - 1] && L[i] >= L[i + 1], lo = L[i] < L[i - 1] && L[i] <= L[i + 1];
+    if (!hi && !lo) continue;
+    var ds = T[i].slice(0, 10); if (ds < today) continue;
+    (out[ds] = out[ds] || []).push((hi ? 'High ' : 'Low ') + hShort(+T[i].slice(11, 13)) + ' (' + (L[i] > 0 ? '+' : '') + r1(L[i]) + ' m)');
+  }
+  return out;
+}
+function suit(t){ return t == null ? '' : t < 10 ? '5/4 with hood, boots and gloves' : t < 14 ? '4/3 and boots' : t < 18 ? '3/2' : t < 22 ? 'Spring suit' : 'Boardshorts'; }
+function waterHtml(){
+  var S = SPOT, W = S.water;
+  if (!W) return '<div class="empty"><span class="spin"></span> Checking the water…</div>';
+  var fc = S.fc, H = fc.hourly, today = localToday(fc), suns = sunTimes(fc), mode = S.cfg.wmode || (S.s.cat === 'surf' ? 'surf' : 'paddle');
+  var face = S.cfg.beach != null ? S.cfg.beach : W.face;
+  var M = W.m && W.m.hourly, ocean = !!(M && M.wave_height && M.wave_height.some(function(x){ return x != null; }));
+  var fIdx = {}; H.time.forEach(function(t, i){ fIdx[t] = i; });
+  var h = latestReportHtml('water');
+  h += '<div class="tabs" style="margin-top:4px">' + [['surf','🏄 Surf'],['paddle','🛶 Paddle']].map(function(m){ return '<button class="chip' + (mode === m[0] ? ' on' : '') + '" data-wm="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+  var ni = nowIdx(fc), nowT = H.time[ni];
+  if (!ocean) {
+    // lakes and rivers: wind is what matters
+    var ws = H.wind_speed_10m[ni], g = H.wind_gusts_10m[ni], c = ws < 10 ? 'v-good' : ws < 20 ? 'v-mid' : 'v-bad';
+    h += '<div class="hero ' + c + '"><div class="big">' + (ws < 10 ? 'Glassy — go paddle' : ws < 20 ? 'A bit of chop' : 'Windy — whitecaps likely') + '</div><div class="sub">Wind ' + Math.round(ws) + ' km/h from the ' + DIRS_LONG[sector(H.wind_direction_10m[ni])] + (g > ws + 10 ? ', gusts ' + Math.round(g) : '') + '. No ocean swell here' + (mode === 'surf' ? ', so no surf forecast' : '') + ' — this is wind on open water.</div></div>';
+    h += '<div class="sec">Next 7 days · calm hours in daylight</div>';
+    var byD = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (byD[ds] = byD[ds] || []).push(i); });
+    Object.keys(byD).sort().slice(0, 7).forEach(function(ds){
+      var st = suns[ds] || [7, 18], idx = byD[ds].filter(function(i){ var hh = +H.time[i].slice(11, 13); return hh >= Math.floor(st[0]) && hh < Math.ceil(st[1]); });
+      var calm = idx.filter(function(i){ return H.wind_speed_10m[i] < 10 && (H.precipitation[i] || 0) < 0.5; });
+      var wmax = 0; idx.forEach(function(i){ wmax = Math.max(wmax, H.wind_gusts_10m[i] || 0); });
+      h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + (calm.length >= 4 ? 'v-good' : calm.length ? 'v-mid' : 'v-bad') + '">' + (calm.length ? calm.length + ' calm hours' : 'Windy all day') + '</span> <span class="hint">gusts to ' + Math.round(wmax) + '</span></span>' + (calm.length >= 4 ? planA(ds) : '') + '</div>'
+        + '<div class="strip">' + idx.map(function(i){ var w = H.wind_speed_10m[i]; return '<span class="' + (w < 10 ? 's-dry' : w < 20 ? 's-damp' : 's-wet') + '" title="' + esc(hourTxt(+H.time[i].slice(11, 13)) + ': ' + Math.round(w) + ' km/h') + '"></span>'; }).join('') + '</div></div>';
+    });
+    h += '<div class="legend"><span><i class="s-dry"></i>Under 10 km/h</span><span><i class="s-damp"></i>10–20</span><span><i class="s-wet"></i>20+</span></div>';
+    h += '<div class="hint" style="margin-top:8px">Wear a PFD, dress for a swim in cold water, and stay near shore when it’s gusty — wind picks up fast in the afternoon on big lakes.</div>';
+    return h;
+  }
+  var mIdx = {}; W.m.hourly.time.forEach(function(t, i){ mIdx[t] = i; });
+  function at(t){ var mi = mIdx[t], fi = fIdx[t]; return mi == null || fi == null ? null : surfHour(M, mi, H, fi, face); }
+  var cur = at(nowT) || at(W.m.hourly.time[0]);
+  var sst = M.sea_surface_temperature ? M.sea_surface_temperature[mIdx[nowT]] : null;
+  if (cur) {
+    var big, cls;
+    if (mode === 'surf') { big = RATE[cur.r][0] + (cur.r ? ' — ' + r1(cur.fh * 0.8) + '–' + r1(cur.fh * 1.1) + ' m (' + ft(cur.fh * 0.8) + '–' + ft(cur.fh * 1.1) + ' ft)' : ''); cls = ['', 'v-bad', 'v-mid', 'v-good', 'v-good'][cur.r]; if (cur.big) big += ', big'; }
+    else { big = ['Rough — stay in', 'OK with care', 'Calm — go paddle'][cur.pr]; cls = ['v-bad', 'v-mid', 'v-good'][cur.pr]; }
+    h += '<div class="hero ' + cls + '"><div class="big">' + esc(big) + '</div><div class="sub">'
+      + esc('Swell ' + r1(cur.h) + ' m (' + ft(cur.h) + ' ft) at ' + Math.round(cur.t) + ' s from the ' + dir16(cur.d) + '. Wind ' + Math.round(cur.ws) + ' km/h from the ' + dir16(cur.wd) + (face != null ? ', ' + cur.wq : '') + '.')
+      + (cur.big ? ' ' + esc('Big and powerful — for experienced surfers only.') : '') + (sst != null ? ' ' + esc('Water ' + r1(sst) + '° — ' + suit(sst) + '.') : '') + '</div></div>';
+  }
+  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (face == null ? 'Beach direction not set' : 'Faces ' + dir16(face)) + '</b>' + (S.cfg.beach == null && face != null ? ' <span class="hint">(from the coastline)</span>' : '')
+    + '<div class="hint" style="margin-top:2px">Sets which swells reach it and what counts as offshore wind.</div></div><button class="btn ghost small" id="setbeach">Change</button></div>';
+  var tide = tides(W.m.hourly, today);
+  h += '<div class="sec">Next 7 days · daylight</div>';
+  var byDay = {}; W.m.hourly.time.forEach(function(t){ var ds = t.slice(0, 10); if (ds >= today) (byDay[ds] = byDay[ds] || []).push(t); });
+  Object.keys(byDay).sort().slice(0, 7).forEach(function(ds){
+    var st = suns[ds] || [7, 18], ts = byDay[ds].filter(function(t){ var hh = +t.slice(11, 13); return hh >= Math.floor(st[0]) && hh < Math.ceil(st[1]); });
+    var hrs = ts.map(function(t){ return { t:t, x:at(t) }; }).filter(function(o){ return o.x; });
+    if (!hrs.length) return;
+    var best = hrs.slice().sort(function(a, b){ return mode === 'surf' ? (b.x.r - a.x.r) || (b.x.fh - a.x.fh) : (b.x.pr - a.x.pr) || (a.x.ws - b.x.ws); })[0], bx = best.x;
+    var good = mode === 'surf' ? bx.r >= 3 : hrs.filter(function(o){ return o.x.pr === 2; }).length >= 3;
+    var v = mode === 'surf' ? RATE[bx.r][0] + (bx.r ? ' ' + r1(bx.fh * 0.8) + '–' + r1(bx.fh * 1.1) + ' m · ' + Math.round(bx.t) + ' s · ' + bx.wq + ' ~' + hShort(+best.t.slice(11, 13)) + (bx.big ? ' · big, experts' : '') : '')
+      : ['Rough', 'OK', 'Calm'][bx.pr] + (bx.pr ? ' ~' + hShort(+best.t.slice(11, 13)) + ' · waves ' + r1(bx.hw || 0) + ' m · wind ' + Math.round(bx.ws) : '');
+    var vc = mode === 'surf' ? ['', 'v-bad', 'v-mid', 'v-good', 'v-good'][bx.r] : ['v-bad', 'v-mid', 'v-good'][bx.pr];
+    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + vc + '">' + esc(v) + '</span></span>' + (good ? planA(ds) : '') + '</div>'
+      + '<div class="strip">' + hrs.map(function(o){ var c = mode === 'surf' ? RATE[o.x.r][1] : ['s-wet', 's-damp', 's-dry'][o.x.pr]; return '<span class="' + c + '" title="' + esc(hourTxt(+o.t.slice(11, 13)) + ': ' + (mode === 'surf' ? RATE[o.x.r][0] + ' ' + r1(o.x.fh) + ' m' : ['Rough', 'OK', 'Calm'][o.x.pr])) + '"></span>'; }).join('') + '</div>'
+      + '<div class="hrs"><span>' + hShort(+hrs[0].t.slice(11, 13)) + '</span><span>' + hShort(+hrs[hrs.length - 1].t.slice(11, 13) + 1) + '</span></div>'
+      + (tide[ds] ? '<div class="dx">🌊 ' + esc(tide[ds].join(' · ')) + '</div>' : '') + '</div>';
+  });
+  h += mode === 'surf' ? '<div class="legend">' + RATE.map(function(r){ return '<span><i class="' + r[1] + '"></i>' + r[0] + '</span>'; }).join('') + '</div>'
+    : '<div class="legend"><span><i class="s-dry"></i>Calm</span><span><i class="s-damp"></i>OK</span><span><i class="s-wet"></i>Rough</span></div>';
+  h += '<div class="hint" style="margin-top:8px">Model swell a few km offshore — sandbars, reefs, points and islands shape what actually breaks. Tides are modelled too and not for navigation. Know the rips, wear a leash or PFD, and never paddle out alone in big surf.</div>';
+  return h;
+}
+function beachSheet(){
+  var S = SPOT, g = S.water && S.water.face, sel = S.cfg.beach != null ? S.cfg.beach : g;
+  function draw(){
+    var order = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+    var sh = openSheet('<button class="x" id="x">×</button><h3>Which way does the beach face?</h3><div class="hint">Stand on the sand looking out to sea. ' + (g != null ? 'The coastline suggests <b>' + dir16(g) + '</b> (dashed).' : '') + '</div>'
+      + '<div class="compass">' + order.map(function(k){ return k < 0 ? '<div class="mid">' + (sel == null ? 'not set' : 'faces<br>' + dir16(sel)) + '</div>' : '<button data-f="' + (k * 45) + '" class="' + (sel === k * 45 ? 'on' : '') + (g != null && Math.round(g / 45) % 8 === k ? ' guess' : '') + '">' + DIRS[k] + '</button>'; }).join('') + '</div>'
+      + '<button class="btn wide" id="ok" style="margin-top:14px">Save</button><button class="btn ghost wide" id="rs" style="margin-top:8px">Use the coastline’s guess</button>');
+    sh.querySelector('#x').onclick = closeSheet;
+    sh.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ sel = +b.dataset.f; draw(); }; });
+    sh.querySelector('#ok').onclick = function(){ S.cfg.beach = sel; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+    sh.querySelector('#rs').onclick = function(){ delete S.cfg.beach; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  }
+  draw();
+}
+
+// ---- river tab: Water Survey of Canada (ECCC) and USGS real-time gauges ----
+function gaugesNear(lat, lng){
+  return cached('gn_' + lat.toFixed(2) + '_' + lng.toFixed(2), 86400000, function(){
+    var dLa = 0.3, dLo = 0.3 / Math.max(0.3, Math.cos(rad(lat)));
+    var bb = [lng - dLo, lat - dLa, lng + dLo, lat + dLa].map(function(x){ return x.toFixed(4); });
+    var ec = fetch('https://api.weather.gc.ca/collections/hydrometric-stations/items?f=json&limit=200&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+      return (j.features || []).filter(function(f){ var p = f.properties || {}; return p.REAL_TIME === 1 && p.STATUS_EN === 'Active' && f.geometry; }).map(function(f){
+        var p = f.properties, c = f.geometry.coordinates; return { src:'eccc', id:p.STATION_NUMBER, name:p.STATION_NAME, lat:c[1], lng:c[0] };
+      });
+    }).catch(function(){ return []; });
+    var us = fetch('https://waterservices.usgs.gov/nwis/iv/?format=json&siteStatus=active&parameterCd=00060,00065&period=PT3H&bBox=' + bb.map(function(x){ return (+x).toFixed(5); }).join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+      var o = {};
+      ((j.value && j.value.timeSeries) || []).forEach(function(t){ var si = t.sourceInfo, id = si.siteCode[0].value, g = si.geoLocation.geogLocation; o[id] = { src:'usgs', id:id, name:si.siteName, lat:g.latitude, lng:g.longitude }; });
+      return Object.keys(o).map(function(k){ return o[k]; });
+    }).catch(function(){ return []; });
+    return Promise.all([ec, us]).then(function(r){
+      return r[0].concat(r[1]).map(function(g){ g.d = dist(lat, lng, g.lat, g.lng); return g; }).sort(function(a, b){ return a.d - b.d; }).slice(0, 6);
+    });
+  });
+}
+function titleCase(s){ return String(s || '').toLowerCase().replace(/\b([a-z])/g, function(m){ return m.toUpperCase(); }).replace(/, ([A-Z][a-z])$/, function(m, st){ return ', ' + st.toUpperCase(); }).replace(/\b(Nr|Ab|Bl|Blw|Abv)\b/g, function(m){ return { Nr:'near', Ab:'above', Bl:'below', Blw:'below', Abv:'above' }[m]; }); }
+function gaugeSeries(g){
+  return cached('gs_' + g.src + '_' + g.id, 20 * 60 * 1000, function(){
+    if (g.src === 'eccc') {
+      var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 19) + 'Z';
+      return fetch('https://api.weather.gc.ca/collections/hydrometric-realtime/items?f=json&skipGeometry=true&limit=4000&properties=DATETIME,LEVEL,DISCHARGE&STATION_NUMBER=' + encodeURIComponent(g.id) + '&datetime=' + since + '/..')
+        .then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+          return hourly((j.features || []).map(function(f){ var p = f.properties; return [Date.parse(p.DATETIME), p.DISCHARGE, p.LEVEL]; }));
+        });
+    }
+    return fetch('https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060,00065&period=P7D&sites=' + encodeURIComponent(g.id)).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+      var rows = {};
+      ((j.value && j.value.timeSeries) || []).forEach(function(t){
+        var code = t.variable.variableCode[0].value, nd = t.variable.noDataValue;
+        (t.values[0] ? t.values[0].value : []).forEach(function(v){ var x = parseFloat(v.value); if (!isFinite(x) || x === nd) return; var ms = Date.parse(v.dateTime), r = rows[ms] || (rows[ms] = [ms, null, null]); if (code === '00060') r[1] = x * 0.0283168; else r[2] = x * 0.3048; });
+      });
+      return hourly(Object.keys(rows).map(function(k){ return rows[k]; }));
+    });
+  });
+}
+function hourly(rows){   // [ms, discharge m³/s, level m] → one point per hour, oldest first
+  var o = {};
+  rows.forEach(function(r){ if (!isFinite(r[0])) return; var k = Math.floor(r[0] / 3600000); o[k] = r; });
+  return Object.keys(o).sort(function(a, b){ return a - b; }).map(function(k){ return o[k]; });
+}
+// "Normal for this month": the average of this month's mean flow over every year on record (ECCC only).
+function gaugeNormal(g){
+  if (g.src !== 'eccc') return Promise.resolve(null);
+  return cached('gm_' + g.id, 30 * 86400000, function(){
+    return fetch('https://api.weather.gc.ca/collections/hydrometric-monthly-mean/items?f=json&skipGeometry=true&limit=3000&properties=DATE,MONTHLY_MEAN_DISCHARGE,MONTHLY_MEAN_LEVEL&STATION_NUMBER=' + encodeURIComponent(g.id))
+      .then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+        var m = {}; (j.features || []).forEach(function(f){ var p = f.properties, k = +String(p.DATE).slice(5, 7); if (!m[k]) m[k] = { q:0, n:0 }; if (p.MONTHLY_MEAN_DISCHARGE != null) { m[k].q += p.MONTHLY_MEAN_DISCHARGE; m[k].n++; } });
+        var out = {}; Object.keys(m).forEach(function(k){ if (m[k].n) out[k] = { q:m[k].q / m[k].n, n:m[k].n }; }); return out;
+      });
+  }).catch(function(){ return null; });
+}
+function loadRiver(){
+  var S = SPOT, s = S.s;
+  S.river = { loading:true };
+  gaugesNear(s.lat, s.lng).then(function(list){
+    if (SPOT !== S) return;
+    S.river = { list:list };
+    var g = list.filter(function(x){ return x.src + ':' + x.id === S.cfg.gauge; })[0] || list[0];
+    if (!g) { drawSpot(); return; }
+    S.river.g = g; drawSpot();
+    Promise.all([gaugeSeries(g).catch(function(){ return null; }), gaugeNormal(g)]).then(function(r){ if (SPOT !== S || S.river.g !== g) return; S.river.ser = r[0] || []; S.river.norm = r[1]; S.river.done = true; drawSpot(); });
+  }, function(){ if (SPOT === S) { S.river = { list:[] }; drawSpot(); } });
+}
+function sparkSvg(ser, which, normal, range){
+  var pts = ser.filter(function(r){ return r[which] != null; }); if (pts.length < 2) return '';
+  var W = 320, Hh = 90, t0 = pts[0][0], t1 = pts[pts.length - 1][0], vs = pts.map(function(r){ return r[which]; });
+  var lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
+  if (normal != null) { lo = Math.min(lo, normal); hi = Math.max(hi, normal); }
+  if (range) { if (range.min != null) lo = Math.min(lo, range.min); if (range.max != null) hi = Math.max(hi, range.max); }
+  var pad = (hi - lo) * 0.12 || 1; lo -= pad; hi += pad;
+  function X(t){ return ((t - t0) / Math.max(1, t1 - t0) * (W - 8) + 4).toFixed(1); }
+  function Y(v){ return (Hh - 4 - (v - lo) / (hi - lo) * (Hh - 8)).toFixed(1); }
+  var s = '<svg viewBox="0 0 ' + W + ' ' + Hh + '" width="100%" height="' + Hh + '" preserveAspectRatio="none" style="display:block">';
+  if (range && range.min != null && range.max != null) s += '<rect x="0" width="' + W + '" y="' + Y(range.max) + '" height="' + Math.max(1, Y(range.min) - Y(range.max)) + '" fill="var(--good-bg)"/>';
+  if (normal != null) s += '<line x1="0" x2="' + W + '" y1="' + Y(normal) + '" y2="' + Y(normal) + '" stroke="var(--soft)" stroke-dasharray="4 4" stroke-width="1"/>';
+  s += '<polyline fill="none" stroke="var(--rain)" stroke-width="2" vector-effect="non-scaling-stroke" points="' + pts.map(function(r){ return X(r[0]) + ',' + Y(r[which]); }).join(' ') + '"/>';
+  return s + '</svg>';
+}
+function riverHtml(){
+  var S = SPOT, R = S.river, fc = S.fc;
+  if (!R || R.loading) return '<div class="empty"><span class="spin"></span> Finding river gauges…</div>';
+  if (!R.list.length) return '<div class="empty">No real-time river gauges within about 30 km. Gauges come from the Water Survey of Canada and the USGS.</div>';
+  var g = R.g, h = '';
+  h += '<div class="sec" style="margin-top:12px">Nearest gauges</div><div class="opt">' + R.list.map(function(x){ return '<button class="chip' + (x === g ? ' on' : '') + '" data-g="' + esc(x.src + ':' + x.id) + '">' + esc(titleCase(x.name).slice(0, 38)) + ' · ' + km(x.d) + '</button>'; }).join('') + '</div>';
+  if (!R.done) return h + '<div class="empty"><span class="spin"></span></div>';
+  var ser = R.ser, last = ser[ser.length - 1];
+  if (!last) return h + '<div class="empty">This gauge hasn’t sent readings in the last week.</div>';
+  var useQ = last[1] != null, which = useQ ? 1 : 2, unit = useQ ? 'm³/s' : 'm', v = last[which];
+  function back(hrs){ var t = last[0] - hrs * 3600000, b = null; for (var i = ser.length - 1; i >= 0; i--) if (ser[i][0] <= t && ser[i][which] != null) { b = ser[i][which]; break; } return b; }
+  var v6 = back(6), v24 = back(24), mo = new Date().getMonth() + 1, norm = useQ && R.norm && R.norm[mo] ? R.norm[mo].q : null;
+  var ch6 = v6 ? (v - v6) / Math.abs(v6 || 1) : 0, trend = useQ ? (ch6 > 0.15 ? 'rising fast' : ch6 > 0.03 ? 'rising' : ch6 < -0.1 ? 'dropping' : ch6 < -0.02 ? 'easing' : 'steady') : (v6 != null ? (v - v6 > 0.15 ? 'rising fast' : v - v6 > 0.03 ? 'rising' : v - v6 < -0.05 ? 'dropping' : 'steady') : 'steady');
+  var rng = S.cfg.range && S.cfg.range.unit === unit ? S.cfg.range : null, big, cls;
+  var fmt = function(x){ return useQ ? (x >= 100 ? Math.round(x) : r1(x)) + ' m³/s' : (Math.round(x * 100) / 100) + ' m'; };
+  if (rng) { big = v < rng.min ? 'Too low for your run' : v > rng.max ? 'Too high for your run' : 'In your range'; cls = v < rng.min ? 'v-mid' : v > rng.max ? 'v-bad' : 'v-good'; }
+  else if (norm) { var pc = v / norm; big = pc < 0.6 ? 'Low for ' + MONTHS[mo - 1] : pc <= 1.4 ? 'About normal for ' + MONTHS[mo - 1] : pc <= 2.5 ? 'High for ' + MONTHS[mo - 1] : 'Very high — flood flow'; cls = pc <= 1.4 ? 'v-good' : pc <= 2.5 ? 'v-mid' : 'v-bad'; }
+  else { big = ''; cls = ''; }
+  var rainNext = sum(fc.hourly.precipitation, nowIdx(fc) + 1, nowIdx(fc) + 48), flMax = 0;
+  for (var i = nowIdx(fc); i < Math.min(fc.hourly.time.length, nowIdx(fc) + 48); i++) flMax = Math.max(flMax, fc.hourly.freezing_level_height[i] || 0);
+  h += '<div class="hero ' + cls + '"><div class="big">' + esc(fmt(v) + ', ' + trend) + '</div><div class="sub">' + esc((big ? big + '. ' : '') + titleCase(g.name) + ', ' + ago(new Date(last[0]).toISOString()) + '.')
+    + (v24 != null ? ' ' + esc('24 h ago: ' + fmt(v24) + '.') : '') + (norm ? ' ' + esc('Normal for ' + MONTHS[mo - 1] + ' ≈ ' + fmt(norm) + ' (' + R.norm[mo].n + ' years).') : '')
+    + (g.src === 'usgs' && useQ ? ' ' + esc('(' + Math.round(v / 0.0283168) + ' cfs)') : '') + '</div></div>';
+  if (rainNext >= 10 || (flMax > 2000 && rainNext >= 3)) h += '<div class="reported v-mid">🌧 ' + esc(r1(rainNext) + ' mm of rain in the next 2 days' + (flMax > 2000 ? ' with the freezing level up near ' + Math.round(flMax / 100) * 100 + ' m — rain on snow' : '') + '. Expect the river to come up.') + '</div>';
+  h += '<div class="sec">Last 7 days · ' + (useQ ? 'flow' : 'level') + '</div><div class="box" style="padding:8px">' + sparkSvg(ser, which, norm, rng) + '<div class="hrs"><span>7 days ago</span><span>now</span></div></div>';
+  h += '<div class="legend"><span><i style="background:var(--rain)"></i>' + (useQ ? 'Flow' : 'Level') + '</span>' + (norm ? '<span><i style="background:none;border-top:2px dashed var(--soft);height:0;border-radius:0"></i>Normal for the month</span>' : '') + (rng ? '<span><i style="background:var(--good-bg)"></i>Your range</span>' : '') + '</div>';
+  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (rng ? 'Your range: ' + fmt(rng.min) + ' – ' + fmt(rng.max) : 'Know the good flows for your run?') + '</b><div class="hint" style="margin-top:2px">Set the low and high you like on this gauge and it’ll tell you when it’s in.</div></div><button class="btn ghost small" id="setrange">' + (rng ? 'Change' : 'Set') + '</button></div>';
+  h += '<div class="hint" style="margin-top:8px">Real-time readings are provisional. A gauge can be far from your run or on a different creek — make sure it’s the right one. Rivers rise fast with rain and snowmelt; scout, wear a PFD and helmet, and paddle with people who can rescue you.</div>';
+  return h;
+}
+var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function rangeSheet(){
+  var S = SPOT, R = S.river, last = R.ser[R.ser.length - 1], useQ = last[1] != null, unit = useQ ? 'm³/s' : 'm', rng = S.cfg.range && S.cfg.range.unit === unit ? S.cfg.range : {};
+  var sh = openSheet('<button class="x" id="x">×</button><h3>Good range for your run</h3><div class="hint">On ' + esc(titleCase(R.g.name)) + ', in ' + unit + '. Saved on this phone for this spot.</div>'
+    + '<div style="display:flex;gap:10px;margin-top:12px"><div style="flex:1"><div class="hint">Low (' + unit + ')</div><input type="number" step="any" id="r-min" value="' + (rng.min != null ? rng.min : '') + '"/></div><div style="flex:1"><div class="hint">High (' + unit + ')</div><input type="number" step="any" id="r-max" value="' + (rng.max != null ? rng.max : '') + '"/></div></div>'
+    + '<div class="err" id="r-err"></div><button class="btn wide" id="ok">Save</button>' + (S.cfg.range ? '<button class="btn ghost wide" id="rm" style="margin-top:8px">Clear the range</button>' : ''));
+  sh.querySelector('#x').onclick = closeSheet;
+  var rm = sh.querySelector('#rm'); if (rm) rm.onclick = function(){ delete S.cfg.range; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  sh.querySelector('#ok').onclick = function(){
+    var a = parseFloat(sh.querySelector('#r-min').value), b = parseFloat(sh.querySelector('#r-max').value);
+    if (!isFinite(a) || !isFinite(b) || b <= a || a < 0) { sh.querySelector('#r-err').textContent = 'High has to be bigger than low.'; return; }
+    S.cfg.range = { min:a, max:b, unit:unit, gauge:R.g.src + ':' + R.g.id }; S.cfg.gauge = R.g.src + ':' + R.g.id; setCfg(S.s, S.cfg); closeSheet(); drawSpot();
+  };
 }
 
 // ---- snow tab ----
@@ -749,7 +1102,7 @@ function logsHtml(){
   }).join('') + (L.length > 6 ? '<div class="hint">' + (L.length - 6) + ' older on the map.</div>' : '');
 }
 // A fresh report beats the model: show it above the estimate.
-var WETWORDS = /^(wet|seeping|icy|snow covered|muddy|wet roots|landings wet|dripping)$/i, DRYWORDS = /^(dry|dry \/ dusty|tacky \/ hero dirt|landings clear)$/i;
+var WETWORDS = /^(wet|seeping|icy|snow covered|muddy|wet roots|landings wet|dripping|paved - wet|snow \/ ice|choppy|windy|strong current)$/i, DRYWORDS = /^(dry|dry \/ dusty|tacky \/ hero dirt|loamy|packed|landings clear|freshly swept|glassy|paved - dry)$/i;
 function latestReportHtml(kind){
   var L = SPOT.logs; if (!L || !L.length) return '';
   var l = L[0], hrs = (Date.now() - new Date(l.created_at).getTime()) / 3600000;
@@ -757,14 +1110,15 @@ function latestReportHtml(kind){
   var cs = arr(l.conditions), wet = cs.some(function(c){ return WETWORDS.test(c); }), dry = cs.some(function(c){ return DRYWORDS.test(c); });
   var txt = cs.length ? cs.slice(0, 3).join(', ') : (l.conditions_note || '').slice(0, 80);
   if (!txt) return '';
-  return '<div class="reported ' + (kind === 'rock' ? (wet ? 'v-bad' : dry ? 'v-good' : 'v-mid') : 'v-mid') + '">🌦 <b>Reported ' + esc(ago(l.created_at)) + ':</b> ' + esc(txt) + ' <span style="opacity:.8">— ' + esc(l.mine ? 'you' : (l.who || 'someone')) + '</span></div>';
+  return '<div class="reported ' + (kind !== 'snow' ? (wet ? 'v-bad' : dry ? 'v-good' : 'v-mid') : 'v-mid') + '">🌦 <b>Reported ' + esc(ago(l.created_at)) + ':</b> ' + esc(txt) + ' <span style="opacity:.8">— ' + esc(l.mine ? 'you' : (l.who || 'someone')) + '</span></div>';
 }
 
 // ---------------- footer: credits the data licences ask for ----------------
 function footHtml(){
   return '<div class="foot">Estimates, not promises — conditions change fast and you make the call.<br>'
     + '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), from national weather services’ models; elevations from Copernicus DEM. '
-    + 'Alerts — Data Source: Environment and Climate Change Canada, under the <a href="https://eccc-msc.github.io/open-data/licence/readme_en/" target="_blank" rel="noopener">ECCC Data Server End-use Licence</a>. '
+    + 'Wave data generated using E.U. Copernicus Marine Service Information. River gauges: Water Survey of Canada (provisional real-time data) and the U.S. Geological Survey. '
+    + 'Alerts and gauges — Data Source: Environment and Climate Change Canada, under the <a href="https://eccc-msc.github.io/open-data/licence/readme_en/" target="_blank" rel="noopener">ECCC Data Server End-use Licence</a>. '
     + 'Spots from the ActionSync map (OpenStreetMap contributors and government open data). Reports are from people using ActionSync.<br>'
     + 'Free, no ads, no algorithm. Your spots and settings stay on this phone.</div>';
 }
