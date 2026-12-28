@@ -151,6 +151,7 @@ if (location.hostname === 'map.actionsync.com') location.replace('https://calend
 <script src="/actionsync-auth.js"></script>
 <script src="/actionsync-header.js"></script>
 <script src="/actionsync-place-search.js"></script>
+<script src="/actionsync-units.js"></script>
 <script src="/gear/gear-data.js"></script>
 <script>
 var G = window.GEAR, ME = null, VIEW = 'browse', FEED = [], FEED_AT = 0, MINE_TAB = 'selling';
@@ -189,6 +190,10 @@ function savePrefs(){
   try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {}
   var c = sb(); if (c && ME) c.from('gear_prefs').upsert({ user_id:ME.id, sizes:PREFS.sizes, town:PREFS.town || null, lat:PREFS.lat, lng:PREFS.lng, updated_at:new Date().toISOString() }).then(function(){});
 }
+function imperial(){ return !!(window.ASUnits && ASUnits.imperial()); }
+function distTxt(km){ return window.ASUnits ? ASUnits.dist(km * 1000) : (km < 10 ? (Math.round(km * 10) / 10) : Math.round(km)) + ' km'; }
+function radTxt(km){ return imperial() ? Math.round(km / 1.609344) + ' mi' : km + ' km'; }
+function radChoices(){ return imperial() ? [15, 30, 60, 150, 300].map(function(m){ return Math.round(m * 1.609344); }) : [25, 50, 100, 250, 500]; }
 function kmBetween(a, b, c, d){ if (a == null || c == null) return null; return 111.32 * Math.sqrt(Math.pow(a - c, 2) + Math.pow((b - d) * Math.cos(a * Math.PI / 180), 2)); }
 
 // ---------------- town search (OpenStreetMap / Photon) ----------------
@@ -281,7 +286,7 @@ function pickerHtml(st, pfx){
 function renderBrowse(){
   var m = document.getElementById('main');
   m.innerHTML = '<div class="bar"><input type="search" id="q" placeholder="Search brand, model…" value="' + esc(F.q) + '"/></div>'
-    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + F.km + ' km' : 'anywhere') : 'Set your town to see gear nearby') + ' ▾</button>'
+    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + radTxt(F.km) : 'anywhere') : 'Set your town to see gear nearby') + ' ▾</button>'
     + '<div id="pick">' + pickerHtml(F, 'f') + '</div>'
     + '<div class="hscroll" style="margin-top:2px">'
     + '<button class="chip' + (F.fits ? ' on' : '') + '" id="f-fits">' + (hasSizes() ? '👟 Fits me' : '👟 Set my sizes') + '</button>'
@@ -342,7 +347,7 @@ function cardHtml(l){
   return '<div class="card" data-l="' + l.id + '"><div class="ph" style="' + (img ? 'background-image:url(\'' + esc(img) + '\')' : '') + '">' + (img ? '' : '<div class="noph">' + itemIcon(l) + '</div>') + '</div>'
     + '<div class="bd"><div class="price">' + money(l.price) + '</div><div class="ttl">' + esc(l.title) + '</div>'
     + '<div class="meta">' + esc(l.size_label || '') + (l.size_label ? ' · ' : '') + esc(condName(l.condition)) + '</div>'
-    + '<div class="meta">' + esc((l.town || '').split(',')[0]) + (l.km != null ? ' · ' + Math.round(l.km) + ' km' : '') + '</div>'
+    + '<div class="meta">' + esc((l.town || '').split(',')[0]) + (l.km != null ? ' · ' + distTxt(l.km) : '') + '</div>'
     + (fit === true ? '<span class="badge b-fit">Fits you</span>' : fit === false ? '<span class="badge b-nofit">Not your size</span>' : '')
     + (l.delivery !== 'no' ? '<span class="badge b-del">' + (l.delivery === 'yes' ? 'Delivers' : 'Delivery?') + '</span>' : '') + '</div></div>';
 }
@@ -351,7 +356,7 @@ function openWhere(){
     + '<div class="field typeahead"><label>' + (HOME ? 'Search around' : 'Your town') + '</label><input type="text" id="w-town" value="' + esc(PREFS.town || '') + '" placeholder="Start typing a town…" autocomplete="off"/><div class="tbox" id="w-box"></div>'
     + (HOME ? '<div class="hint">Your town, ' + esc(HOME.label) + ', comes from <a href="/profile/?tab=settings&from=gear">your profile</a>. Another town here is just for this visit.' + (PREFS.town !== HOME.label ? ' <a href="#" id="w-home">Back to ' + esc(HOME.label.split(',')[0]) + '</a>' : '') + '</div>'
       : ME ? '<div class="hint">Set your town once in <a href="/profile/?tab=settings&from=gear">your profile</a> and every ActionSync app uses it.</div>' : '') + '</div>'
-    + '<label style="font-size:13px;color:var(--soft)">How far will you go for gear?</label><div class="chips" id="w-km">' + [25, 50, 100, 250, 500, 0].map(function(k){ return '<button class="chip' + (F.km === k ? ' on' : '') + '" data-k="' + k + '">' + (k ? k + ' km' : 'Anywhere') + '</button>'; }).join('') + '</div>'
+    + '<label style="font-size:13px;color:var(--soft)">How far will you go for gear?</label><div class="chips" id="w-km">' + radChoices().concat([0]).map(function(k){ return '<button class="chip' + (F.km === k ? ' on' : '') + '" data-k="' + k + '">' + (k ? radTxt(k) : 'Anywhere') + '</button>'; }).join('') + '</div>'
     + '<button class="btn wide" id="w-ok" style="margin-top:8px">Done</button>');
   var picked = null;
   bindTown('w-town', 'w-box', function(x){ picked = x; });
@@ -444,7 +449,7 @@ function openListing(id){
       + measRowsHtml(l)
       + '<b>Condition</b><span>' + esc(condName(l.condition)) + '</span>'
       + (l.years_used != null || l.usage ? '<b>Used</b><span>' + (l.years_used != null ? (l.years_used === 0 ? 'Never' : l.years_used + (l.years_used >= 10 ? '+' : '') + (l.years_used === 1 ? ' season' : ' seasons')) : '') + (l.usage ? ', ' + esc((G.USAGE.filter(function(u){ return u[0] === l.usage; })[0] || [0, ''])[1].toLowerCase()) + ' use' : '') + '</span>' : '')
-      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + Math.round(l.km) + ' km away' : '') + '</span>'
+      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + distTxt(l.km) + ' away' : '') + '</span>'
       + '<b>Delivery</b><span>' + (l.delivery === 'no' ? 'Pickup only' : (l.delivery === 'yes' ? 'Yes' : 'Maybe — ask') + (l.delivery_price != null ? ' · ' + (Number(l.delivery_price) ? money(l.delivery_price) : 'free') : '')) + '</span>'
       + '<b>Seller</b><span>' + esc(l.seller.name || 'Someone') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + (l.seller.sold ? ' · ' + l.seller.sold + ' sold' : '') + '</span>'
       + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
@@ -764,7 +769,7 @@ function renderMakers(){
   var m = document.getElementById('main');
   m.innerHTML = '<div class="mk-hero"><b>Handmade by people near you.</b> Chalk bags, leashes, toques, prints, wax and more, straight from whoever made it. No fees, no middlemen. No food or drinks.</div>'
     + '<div class="bar"><input type="search" id="mk-q" placeholder="Search handmade stuff…" value="' + esc(MF.q) + '"/></div>'
-    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + F.km + ' km' : 'anywhere') : 'Set your town to see makers nearby') + ' ▾</button>'
+    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + radTxt(F.km) : 'anywhere') : 'Set your town to see makers nearby') + ' ▾</button>'
     + '<div class="hscroll" id="mk-cats"><button class="chip' + (!MF.sport ? ' on' : '') + '" data-c="">All</button>' + G.MAKER.sports.map(function(s){ return '<button class="chip' + (MF.sport === s.id ? ' on' : '') + '" data-c="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div>'
     + '<div id="mk-feed"><div class="empty">Loading…</div></div>'
     + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn ghost" id="mk-sell">Sell something you made</button>' + (ME ? '<button class="btn ghost" id="mk-shop">Your shop page</button>' : '') + '</div>';
@@ -798,7 +803,7 @@ function mkCardHtml(l){
   return '<div class="card" data-l="' + l.id + '"><div class="ph" style="' + (img ? 'background-image:url(\'' + esc(img) + '\')' : '') + '">' + (img ? '' : '<div class="noph">🧵</div>') + '</div>'
     + '<div class="bd"><div class="price">' + money(l.price) + '</div><div class="ttl">' + esc(l.title) + '</div>'
     + '<div class="meta">' + esc(l.shop || '') + '</div>'
-    + '<div class="meta">' + esc(mkStock(l)) + (l.town ? ' · ' + esc(l.town.split(',')[0]) : '') + (l.km != null ? ' · ' + Math.round(l.km) + ' km' : '') + '</div>'
+    + '<div class="meta">' + esc(mkStock(l)) + (l.town ? ' · ' + esc(l.town.split(',')[0]) : '') + (l.km != null ? ' · ' + distTxt(l.km) : '') + '</div>'
     + (l.delivery !== 'no' ? '<span class="badge b-del">' + (l.delivery === 'yes' ? 'Delivers' : 'Delivery?') + '</span>' : '') + '</div></div>';
 }
 function openMakerListing(l){
@@ -812,7 +817,7 @@ function openMakerListing(l){
       + '<div class="kv">'
       + '<b>What</b><span>' + esc(sp ? sp.name : '') + (it.name ? ' · ' + esc(it.name) : '') + '</span>'
       + '<b>Stock</b><span>' + esc(mkStock(l)) + '</span>'
-      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + Math.round(l.km) + ' km away' : '') + '</span>'
+      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + distTxt(l.km) + ' away' : '') + '</span>'
       + '<b>Delivery</b><span>' + (l.delivery === 'no' ? 'Pickup only' : (l.delivery === 'yes' ? 'Yes' : 'Maybe — ask') + (l.delivery_price != null ? ' · ' + (Number(l.delivery_price) ? money(l.delivery_price) : 'free') : '')) + '</span>'
       + '<b>Maker</b><span><a href="#" id="l-shop">' + esc(shop || (l.seller.name || 'Someone') + '’s shop') + '</a>' + (shop && l.seller.name ? ' · ' + esc(l.seller.name) : '') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + '</span>'
       + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
@@ -1340,6 +1345,8 @@ function openSignIn(after){
     });
   };
 }
+// km or mi from the header's shared units switch: redraw the near-you lists when it flips.
+if (window.ASUnits) ASUnits.onChange(function(){ if (VIEW === 'browse' || VIEW === 'makers') go(VIEW); });
 // Shared ActionSync header: logo + app switcher, your photo → profile (sign out lives there). Gear's own shortcuts sit under the app grid.
 if (window.ASHeader) ASHeader.mount('#as-header', { app:'gear', theme:'auto', onSignIn:function(){ openSignIn(function(){ go(VIEW); }); },
   menu:[{ icon:'🧾', label:'My listings, offers and chats', onClick:function(){ if (!ME) return openSignIn(function(){ MINE_TAB = 'selling'; go('mine'); }); MINE_TAB = 'selling'; go('mine'); } },
