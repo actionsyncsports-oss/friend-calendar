@@ -23,15 +23,16 @@
 </head>
 <body>
 <script>
-// Bridge mode (?bridge=1): opened invisibly by the Messenger at messenger.actionsync.com, on this same phone, to hand
-// over the chat key this app already has. It answers that one address only, and the key never goes to the server.
+// Bridge mode (?bridge=1): opened invisibly by the Messenger at chat.actionsync.com (or its old name,
+// messenger.actionsync.com), on this same phone, to hand over the chat key this app already has. It answers those
+// two addresses only, and the key never goes to the server.
 (function(){
   if (new URLSearchParams(location.search).get('bridge') !== '1') return;
-  var PARENT = 'https://messenger.actionsync.com';
+  var OK = ['https://chat.actionsync.com', 'https://messenger.actionsync.com'];
   if (window.parent === window) return;
   window.addEventListener('message', function(e){
-    if (e.origin !== PARENT || e.source !== window.parent || !e.data || e.data.type !== 'as-key-ask') return;
-    var uid = String(e.data.uid || '');
+    if (OK.indexOf(e.origin) < 0 || e.source !== window.parent || !e.data || e.data.type !== 'as-key-ask') return;
+    var PARENT = e.origin, uid = String(e.data.uid || '');
     if (!/^[0-9a-f-]{36}$/i.test(uid) || !window.indexedDB) return window.parent.postMessage({ type:'as-key', rec:null }, PARENT);
     var rq = indexedDB.open('fc_e2e', 1);
     rq.onupgradeneeded = function(){ rq.result.createObjectStore('keys'); };
@@ -44,7 +45,8 @@
       } catch (er) { window.parent.postMessage({ type:'as-key', rec:null }, PARENT); }
     };
   });
-  window.parent.postMessage({ type:'as-bridge-ready' }, PARENT);
+  // (a message aimed at an address the parent page isn't on is simply dropped by the browser)
+  OK.forEach(function(o){ window.parent.postMessage({ type:'as-bridge-ready' }, o); });
   window.AS_BRIDGE = true;
 })();
 </script>
@@ -60,7 +62,7 @@
   if (window.AS_BRIDGE) return;
   document.getElementById('page').style.display = '';
   var body = document.getElementById('body');
-  var MSG = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://messenger.actionsync.com/' : '/messenger/';
+  var MSG = '/messenger/';   // the routing sends this to the Messenger's own address (chat.actionsync.com)
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
   AS.auth.ready().then(function(r){
     var u = r && r.user;
