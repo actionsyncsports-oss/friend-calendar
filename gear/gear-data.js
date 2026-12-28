@@ -59,7 +59,8 @@ G.SHOTS = {
   tent:   ['Set up', 'Poles', 'Floor', 'Any tears or repairs'],
   pack:   ['Front', 'Back panel and straps', 'Inside', 'Any wear'],
   wear:   ['Front', 'Back', 'Size label', 'Any wear or repairs'],
-  any:    ['The whole thing', 'Brand / model label', 'Any wear or damage']
+  any:    ['The whole thing', 'Brand / model label', 'Any wear or damage'],
+  made:   ['The whole thing', 'Close up of the work', 'Next to something for size', 'Colours or options, if there are a few']
 };
 
 // ---- Safety notes buyers see (and sellers are asked to cover in the description).
@@ -187,8 +188,32 @@ G.mondoLabel = function(m){
   return 'Mondo ' + r(m) + ' · US M ' + r(m - 18) + ' / W ' + r(m - 16.5) + ' · EU ' + r(m + 15);
 };
 
-G.sport = function(id){ for (var i = 0; i < G.GROUPS.length; i++) for (var j = 0; j < G.GROUPS[i].sports.length; j++) if (G.GROUPS[i].sports[j].id === id) return G.GROUPS[i].sports[j]; return null; };
-G.group = function(id){ return G.GROUPS.filter(function(g){ return g.id === id; })[0] || null; };
+// ---- Makers: handmade goods (never food or drinks). Its own group, kept out of the used-gear picker.
+// Category ids start with mk_ (the database checks that); items are added to G.ITEMS below.
+G.MAKER = { id:'maker', name:'Makers', icon:'🧵', sports:[
+  { id:'mk_gear', name:'Outdoor gear & bags', items:['mk_chalkbag', 'mk_pouch', 'mk_bag', 'mk_bikebag', 'mk_quilt', 'mk_gear_other'] },
+  { id:'mk_dog', name:'Dog stuff', items:['mk_leash', 'mk_collar', 'mk_dogbed', 'mk_dog_other'] },
+  { id:'mk_wear', name:'Knits & clothing', items:['mk_beanie', 'mk_gaiter', 'mk_mitts', 'mk_patch', 'mk_wear_other'] },
+  { id:'mk_art', name:'Art, prints & stickers', items:['mk_print', 'mk_sticker', 'mk_card', 'mk_photo', 'mk_art_other'] },
+  { id:'mk_home', name:'Home & camp', items:['mk_mug', 'mk_wood', 'mk_candle', 'mk_home_other'] },
+  { id:'mk_jewel', name:'Jewellery', items:['mk_necklace', 'mk_earring', 'mk_ring', 'mk_jewel_other'] },
+  { id:'mk_care', name:'Wax, soap & balms', items:['mk_wax', 'mk_balm', 'mk_soap', 'mk_care_other'] },
+  { id:'mk_custom', name:'Repairs & custom work', items:['mk_repair', 'mk_custom', 'mk_custom_other'] }
+] };
+(function(){ var n = {
+  mk_chalkbag:'Chalk bag', mk_pouch:'Pouch / stuff sack', mk_bag:'Bag / pack', mk_bikebag:'Bike bag', mk_quilt:'Quilt / hammock', mk_gear_other:'Other gear',
+  mk_leash:'Leash', mk_collar:'Collar / harness', mk_dogbed:'Bed / blanket', mk_dog_other:'Other dog stuff',
+  mk_beanie:'Beanie / toque', mk_gaiter:'Neck gaiter / scarf', mk_mitts:'Mitts / socks', mk_patch:'Patch / pin', mk_wear_other:'Other clothing',
+  mk_print:'Print / poster', mk_sticker:'Stickers', mk_card:'Cards', mk_photo:'Photo print', mk_art_other:'Other art',
+  mk_mug:'Mug / ceramics', mk_wood:'Woodwork', mk_candle:'Candle', mk_home_other:'Other home & camp',
+  mk_necklace:'Necklace / pendant', mk_earring:'Earrings', mk_ring:'Ring / bracelet', mk_jewel_other:'Other jewellery',
+  mk_wax:'Board / ski wax', mk_balm:'Balm / leather care', mk_soap:'Soap', mk_care_other:'Other care stuff',
+  mk_repair:'Gear repair', mk_custom:'Custom build', mk_custom_other:'Other custom work' };
+  Object.keys(n).forEach(function(k){ G.ITEMS[k] = [n[k], 'none', 'made']; }); })();
+G.isMaker = function(grp){ return grp === 'maker'; };
+
+G.sport = function(id){ var all = G.GROUPS.concat([G.MAKER]); for (var i = 0; i < all.length; i++) for (var j = 0; j < all[i].sports.length; j++) if (all[i].sports[j].id === id) return all[i].sports[j]; return null; };
+G.group = function(id){ return id === 'maker' ? G.MAKER : G.GROUPS.filter(function(g){ return g.id === id; })[0] || null; };
 G.item = function(id){ var x = G.ITEMS[id]; return x ? { id:id, name:x[0], size:x[1], shots:G.SHOTS[x[2]] || G.SHOTS.any, safety:x[3] ? G.SAFETY[x[3]] : null } : null; };
 G.isBike = function(item){ return ['mtb','road_bike','gravel_bike','ebike','bmx','kids_bike'].indexOf(item) !== -1; };
 })();

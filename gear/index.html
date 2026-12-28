@@ -64,6 +64,10 @@
   .lock{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px}
   .bk{border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}.bk ul{margin:4px 0 0;padding-left:18px;font-size:13px}
   .bk-ok{background:var(--good-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}.bk-bad{background:var(--bad-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}
+  .mk-hero{background:var(--accent-bg);border-radius:12px;padding:12px 14px;margin:12px 0 8px;font-size:14px}
+  .b-mk{background:var(--accent-bg);color:var(--ink)}
+  .fair{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px}.fair>div{flex:1;min-width:0}.fair a{font-size:13px;white-space:nowrap}
+  .madeok{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:12px 0 4px}
   .pu{border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px;background:var(--card)}.pu-set{margin:6px 0 2px}.pu-acts{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:6px}
   .pu-map{position:relative;z-index:0;height:220px;border-radius:10px;overflow:hidden;margin:6px 0 2px;background:var(--rule)}
   .pg{background:var(--good-bg);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}
@@ -141,7 +145,7 @@
     <a id="prof-link" href="/profile/?from=gear" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🧑 Profile</a>
     <button class="me" id="me">Sign in</button>
   </div>
-  <nav class="tabs"><button data-view="browse" class="on">Browse</button><button data-view="sell">Sell</button><button data-view="mine">Mine</button></nav>
+  <nav class="tabs"><button data-view="browse" class="on">Browse</button><button data-view="makers">Makers</button><button data-view="sell">Sell</button><button data-view="mine">Mine</button></nav>
 </header>
 <div class="wrap" id="main"></div>
 <div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
@@ -249,7 +253,7 @@ document.querySelectorAll('nav.tabs button').forEach(function(b){ b.addEventList
 function go(v){
   VIEW = v; document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.view === v); });
   window.scrollTo(0, 0);
-  if (v === 'browse') renderBrowse(); else if (v === 'sell') { if (!S) S = newSell(); renderSell(); } else renderMine();
+  if (v === 'browse') renderBrowse(); else if (v === 'makers') renderMakers(); else if (v === 'sell') { if (!S) S = newSell(); renderSell(); } else renderMine();
 }
 
 // ---- Browse
@@ -338,7 +342,7 @@ function openWhere(){
   bindTown('w-town', 'w-box', function(x){ picked = x; });
   s.querySelector('#x').onclick = closeSheet;
   s.querySelector('#w-km').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; F.km = Number(b.dataset.k); this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); });
-  s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; savePrefs(); } closeSheet(); renderBrowse(); };
+  s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; savePrefs(); } closeSheet(); go(VIEW === 'makers' ? 'makers' : 'browse'); };
 }
 
 // ---- One listing
@@ -410,6 +414,7 @@ function openListing(id){
   openSheet('<div class="empty">Loading…</div>');
   fetchListing(id).then(function(l){
     if (!l) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This listing isn’t available any more.</div>'); return; }
+    if (l.kind === 'maker') return openMakerListing(l);
     var it = G.item(l.item) || {}, sp = G.sport(l.sport), fit = fitsMe(l), mine = ME && l.seller_id === ME.id;
     var h = '<button class="x" id="x">×</button>'
       + ((l.photos || []).length ? '<div class="gal">' + l.photos.map(function(p){ return '<img src="' + esc(photoUrl(p.p)) + '" alt="" loading="lazy"/>'; }).join('') + '</div>' : '')
@@ -453,12 +458,12 @@ function offerStatusText(o, l){
   if (o.status === 'declined') return 'Not accepted this time.';
   return 'Withdrawn.';
 }
-function drawOfferArea(l){
-  var box = document.getElementById('offer-area'); if (!box) return;
+function drawOfferArea(l, boxEl, makerMode){
+  var box = boxEl || document.getElementById('offer-area'); if (!box) return;
   if (ME && l.seller_id === ME.id) { box.innerHTML = '<div class="offerbox">This is your listing. <button class="btn small" id="oa-man">See offers</button></div>'; box.querySelector('#oa-man').onclick = function(){ openOffers(l.id); }; return; }
   if (!ME) { box.innerHTML = '<div class="offerbox"><b>Interested?</b> Sign in and make an offer — no “is this available?” needed.<br/><button class="btn" id="oa-si" style="margin-top:8px">Sign in</button></div>'; box.querySelector('#oa-si').onclick = function(){ openSignIn(function(){ openListing(l.id); }); }; return; }
   sb().from('gear_offers').select('*').eq('listing_id', l.id).eq('buyer_id', ME.id).order('created_at', { ascending:true }).then(function(r){
-    var mineO = r.data || [], live = mineO.filter(function(o){ return ['waiting', 'sent', 'accepted'].indexOf(o.status) !== -1; })[0];
+    var mineO = (r.data || []).filter(function(o){ return !makerMode || (!o.took && o.status !== 'accepted'); }), live = mineO.filter(function(o){ return ['waiting', 'sent', 'accepted'].indexOf(o.status) !== -1; })[0];
     var used = mineO.filter(function(o){ return o.status !== 'withdrawn'; }).length;
     var h = '<div class="offerbox">';
     if (mineO.length) h += mineO.map(function(o){ return '<div class="ofrow"><span class="amt">' + money(o.amount) + '</span><span style="flex:1;font-size:13px">' + offerStatusText(o, l) + '</span>'
@@ -475,7 +480,7 @@ function drawOfferArea(l){
     h += '</div>';
     box.innerHTML = h;
     box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
-    box.querySelectorAll('[data-wd]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Withdraw this offer?')) return; sb().rpc('gear_withdraw', { p_offer:b.dataset.wd }).then(function(){ toast('Withdrawn'); drawOfferArea(l); }); }; });
+    box.querySelectorAll('[data-wd]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Withdraw this offer?')) return; sb().rpc('gear_withdraw', { p_offer:b.dataset.wd }).then(function(){ toast('Withdrawn'); drawOfferArea(l, boxEl, makerMode); }); }; });
     var go_ = box.querySelector('#of-go'); if (!go_) return;
     go_.onclick = function(){
       var amt = Number(box.querySelector('#of-amt').value), err = box.querySelector('#of-err');
@@ -486,7 +491,7 @@ function drawOfferArea(l){
         if (r.error || !r.data || !r.data.ok) { err.textContent = (r.data && r.data.error) || (r.error && r.error.message) || 'Couldn’t send — try again.'; return; }
         var d = r.data;
         toast(d.status === 'below' ? 'Not accepted — under what they’ll take' + (d.left > 0 ? '. One more try.' : '.') : d.status === 'waiting' ? 'Sent! They get offers together at ' + hourLabel(d.hour) : 'Sent! The seller’s been notified');
-        drawOfferArea(l);
+        drawOfferArea(l, boxEl, makerMode);
       });
     };
   });
@@ -555,11 +560,12 @@ function cleanAttrs(k){
   return out;
 }
 function renderSell(){
+  if (S && S.kind === 'maker') return renderSellMaker();
   var m = document.getElementById('main');
   if (!ME) { m.innerHTML = '<div class="empty"><h3 style="font:400 22px var(--serif);color:var(--ink)">Sell your gear</h3>Pick what it is with a few taps, set your price and a private lowest price, and buyers send offers — no “is this available?”.<br/><br/><button class="btn" id="s-si">Sign in to sell</button></div>'; m.querySelector('#s-si').onclick = function(){ openSignIn(renderSell); }; return; }
   var it = G.item(S.item), ready1 = !!it, k = it && G.SIZE_KINDS[it.size], yrs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   if (!S.titleTouched) S.title = autoTitle();
-  var h = '<h3 style="font:400 24px var(--serif);margin:14px 0 2px">' + (S.id ? 'Edit listing' : 'Sell something') + '</h3>'
+  var h = '<h3 style="font:400 24px var(--serif);margin:14px 0 2px">' + (S.id ? 'Edit listing' : 'Sell something') + '</h3>' + kindToggleHtml()
     + '<div class="step"><h4>1. What is it?</h4>' + pickerHtml(S, 's') + (it ? '<div class="hint">' + esc(G.group(S.grp).name) + ' › ' + esc(G.sport(S.sport).name) + ' › <b>' + esc(it.name) + '</b></div>' : '<div class="hint">Tap the sport type, then the sport, then the piece of gear.</div>') + '</div>'
     + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>2. Make, model and size</h4>'
     + '<div class="row2"><div class="field"><label>Brand</label><input type="text" id="s-brand" list="brands" maxlength="60" value="' + esc(S.brand) + '"/><datalist id="brands">' + ((S.grp && G.BRANDS[S.grp]) || []).map(function(b){ return '<option value="' + esc(b) + '">'; }).join('') + '</datalist></div>'
@@ -598,6 +604,7 @@ function renderSell(){
     + '<div class="err" id="s-err"></div><button class="btn wide" id="s-post"' + (ready1 ? '' : ' disabled') + '>' + (S.id ? 'Save changes' : 'Post it') + '</button>'
     + (S.id ? '<button class="btn ghost wide" id="s-cancel" style="margin-top:8px">Cancel editing</button>' : (S.grp ? '<button class="btn ghost wide" id="s-reset" style="margin-top:8px">Start over</button>' : ''));
   m.innerHTML = h;
+  bindKindToggle(m);
   if (ready1) fillGuide(m.querySelector('#s-pg'), S.item, S.brand, S.model, S.condition, S.id, null);
   bindSell(m);
 }
@@ -706,6 +713,14 @@ function postListing(){
   });
 }
 function editListing(l){
+  if (l.kind === 'maker') {
+    S = newMakerSell();
+    Object.assign(S, { id:l.id, sport:l.sport, item:l.item, photos:(l.photos || []).map(function(p){ return { p:p.p, t:p.t }; }), price:l.price, qty:l.qty == null ? '1' : String(l.qty), made_to_order:!!l.made_to_order,
+      make_days:l.make_days == null ? '' : l.make_days, offers_ok:!!l.offers_ok, delivery:l.delivery, delivery_price:l.delivery_price == null ? '' : l.delivery_price, town:l.town || '', lat:l.lat, lng:l.lng,
+      title:l.title, titleTouched:true, description:l.description || '', made_ok:true });
+    sb().from('gear_listing_private').select('floor').eq('listing_id', l.id).maybeSingle().then(function(r){ if (r.data) S.floor = r.data.floor; closeSheet(); go('sell'); });
+    return;
+  }
   var it = G.item(l.item) || {};
   S = newSell();
   Object.assign(S, { id:l.id, grp:l.grp, sport:l.sport, item:l.item, brand:l.brand || '', model:l.model || '', year:l.year_made || '', size_label:l.size_label || '', size_num:l.size_num == null ? '' : l.size_num,
@@ -718,18 +733,305 @@ function editListing(l){
   });
 }
 
+// ---- Makers (SQL section 115): handmade goods, no food or drinks. Same listings, photos, offers, chat and pickup
+// as Gear, plus a set price with stock or made to order ("I'll take it"), optional offers, and a free shop page
+// with "Find me at" markets and fairs posted by verified local businesses.
+var MF = { sport:null, q:'' }, MK_FEED = [], MK_AT = 0, MY_SHOP;   // MY_SHOP: undefined = not loaded, null = none yet
+function mkStock(l){ return l.made_to_order ? 'Made to order' + (l.make_days ? ' · ready in about ' + l.make_days + (l.make_days === 1 ? ' day' : ' days') : '') : l.status === 'pending' || !l.qty ? 'Sold out for now' : l.qty + ' left'; }
+function mkSetupMsg(e){ return /maker_|kind|schema cache/.test((e && e.message) || '') ? 'Makers needs its one-time database setup (section 115).' : 'Couldn’t load: ' + esc((e && e.message) || 'try again'); }
+function loadMyShop(force){
+  if (!ME) { MY_SHOP = undefined; return Promise.resolve(null); }
+  if (MY_SHOP !== undefined && !force) return Promise.resolve(MY_SHOP);
+  return sb().from('maker_shops').select('*').eq('user_id', ME.id).maybeSingle().then(function(r){ MY_SHOP = r.error ? undefined : (r.data || null); return MY_SHOP; });
+}
+function renderMakers(){
+  var m = document.getElementById('main');
+  m.innerHTML = '<div class="mk-hero"><b>Handmade by people near you.</b> Chalk bags, leashes, toques, prints, wax and more, straight from whoever made it. No fees, no middlemen. No food or drinks.</div>'
+    + '<div class="bar"><input type="search" id="mk-q" placeholder="Search handmade stuff…" value="' + esc(MF.q) + '"/></div>'
+    + '<button class="where" id="where">📍 ' + (PREFS.town ? esc(PREFS.town) + ' · ' + (F.km ? 'within ' + F.km + ' km' : 'anywhere') : 'Set your town to see makers nearby') + ' ▾</button>'
+    + '<div class="hscroll" id="mk-cats"><button class="chip' + (!MF.sport ? ' on' : '') + '" data-c="">All</button>' + G.MAKER.sports.map(function(s){ return '<button class="chip' + (MF.sport === s.id ? ' on' : '') + '" data-c="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') + '</div>'
+    + '<div id="mk-feed"><div class="empty">Loading…</div></div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn ghost" id="mk-sell">Sell something you made</button>' + (ME ? '<button class="btn ghost" id="mk-shop">Your shop page</button>' : '') + '</div>';
+  var q = m.querySelector('#mk-q'); q.addEventListener('input', function(){ MF.q = q.value; drawMakers(); });
+  m.querySelector('#mk-cats').addEventListener('click', function(e){ var b = e.target.closest('[data-c]'); if (!b) return; MF.sport = b.dataset.c || null;
+    this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); loadMakers(); });
+  m.querySelector('#where').addEventListener('click', openWhere);
+  m.querySelector('#mk-sell').onclick = function(){ S = newMakerSell(); go('sell'); };
+  var sh = m.querySelector('#mk-shop'); if (sh) sh.onclick = function(){ openShop(ME.id); };
+  loadMakers();
+}
+function loadMakers(){
+  var c = sb(), el = document.getElementById('mk-feed'); if (!c || !el) return;
+  var at = ++MK_AT;
+  c.rpc('maker_feed', { p_lat:PREFS.lat, p_lng:PREFS.lng, p_km:PREFS.lat != null && F.km ? F.km : null, p_sport:MF.sport, p_seller:null, p_limit:300 }).then(function(r){
+    if (at !== MK_AT) return;
+    if (r.error) { el.innerHTML = '<div class="empty">' + mkSetupMsg(r.error) + '</div>'; return; }
+    MK_FEED = r.data || []; drawMakers();
+  });
+}
+function drawMakers(){
+  var el = document.getElementById('mk-feed'); if (!el) return;
+  var q = MF.q.trim().toLowerCase();
+  var list = MK_FEED.filter(function(l){ return !q || (l.title + ' ' + (l.shop || '')).toLowerCase().indexOf(q) !== -1; });
+  if (!list.length) { el.innerHTML = '<div class="empty">' + (MK_FEED.length ? 'Nothing matches that.' : 'No handmade stuff listed around here yet. Make things? Be the first.') + '</div>'; return; }
+  el.innerHTML = '<div class="grid">' + list.map(mkCardHtml).join('') + '</div>';
+  el.querySelectorAll('[data-l]').forEach(function(c){ c.addEventListener('click', function(){ openListing(c.dataset.l); }); });
+}
+function mkCardHtml(l){
+  var img = cover(l, true);
+  return '<div class="card" data-l="' + l.id + '"><div class="ph" style="' + (img ? 'background-image:url(\'' + esc(img) + '\')' : '') + '">' + (img ? '' : '<div class="noph">🧵</div>') + '</div>'
+    + '<div class="bd"><div class="price">' + money(l.price) + '</div><div class="ttl">' + esc(l.title) + '</div>'
+    + '<div class="meta">' + esc(l.shop || '') + '</div>'
+    + '<div class="meta">' + esc(mkStock(l)) + (l.town ? ' · ' + esc(l.town.split(',')[0]) : '') + (l.km != null ? ' · ' + Math.round(l.km) + ' km' : '') + '</div>'
+    + (l.delivery !== 'no' ? '<span class="badge b-del">' + (l.delivery === 'yes' ? 'Delivers' : 'Delivery?') + '</span>' : '') + '</div></div>';
+}
+function openMakerListing(l){
+  var it = G.item(l.item) || {}, sp = G.sport(l.sport), mine = ME && l.seller_id === ME.id;
+  sb().from('maker_shops').select('name').eq('user_id', l.seller_id).maybeSingle().then(function(sr){
+    var shop = sr.data && sr.data.name;
+    var h = '<button class="x" id="x">×</button>'
+      + ((l.photos || []).length ? '<div class="gal">' + l.photos.map(function(p){ return '<img src="' + esc(photoUrl(p.p)) + '" alt="" loading="lazy"/>'; }).join('') + '</div>' : '')
+      + '<div class="price" style="font-size:24px">' + money(l.price) + '</div><h3>' + esc(l.title) + '</h3>'
+      + '<span class="badge b-mk">🧵 Handmade</span>' + (l.status === 'pending' ? '<span class="badge b-st">Sold out for now</span>' : l.status !== 'active' ? '<span class="badge b-st">' + esc({ sold:'Sold', expired:'Expired', removed:'Removed' }[l.status] || l.status) + '</span>' : '')
+      + '<div class="kv">'
+      + '<b>What</b><span>' + esc(sp ? sp.name : '') + (it.name ? ' · ' + esc(it.name) : '') + '</span>'
+      + '<b>Stock</b><span>' + esc(mkStock(l)) + '</span>'
+      + '<b>Pickup</b><span>' + esc(l.town || '—') + (l.km != null ? ' · ' + Math.round(l.km) + ' km away' : '') + '</span>'
+      + '<b>Delivery</b><span>' + (l.delivery === 'no' ? 'Pickup only' : (l.delivery === 'yes' ? 'Yes' : 'Maybe — ask') + (l.delivery_price != null ? ' · ' + (Number(l.delivery_price) ? money(l.delivery_price) : 'free') : '')) + '</span>'
+      + '<b>Maker</b><span><a href="#" id="l-shop">' + esc(shop || (l.seller.name || 'Someone') + '’s shop') + '</a>' + (shop && l.seller.name ? ' · ' + esc(l.seller.name) : '') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + '</span>'
+      + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
+      + (l.description ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(l.description) + '</div>' : '')
+      + '<div id="offer-area"></div>'
+      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && ME ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
+    var s = openSheet(h);
+    s.querySelector('#x').onclick = closeSheet;
+    s.querySelector('#l-shop').onclick = function(e){ e.preventDefault(); openShop(l.seller_id); };
+    s.querySelector('#l-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?l=' + l.id;
+      if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
+    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (not handmade, food, scam, stolen…)'); if (!why || !why.trim()) return;
+      sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
+    drawMakerBuy(l, s.querySelector('#offer-area'));
+  });
+}
+function drawMakerBuy(l, box){
+  if (!box) return;
+  if (ME && l.seller_id === ME.id) {
+    box.innerHTML = '<div class="offerbox">This is yours. ' + (l.offers_ok ? '<button class="btn small" id="oa-man">See offers</button> ' : '') + '<button class="btn small ghost" id="oa-edit">Edit</button></div>';
+    var om = box.querySelector('#oa-man'); if (om) om.onclick = function(){ openOffers(l.id); };
+    box.querySelector('#oa-edit').onclick = function(){ editListing(l); };
+    return;
+  }
+  if (!ME) { box.innerHTML = '<div class="offerbox"><b>Want it?</b> Sign in, tap “I’ll take it”, and you can message the maker to set up pickup.<br/><button class="btn" id="oa-si" style="margin-top:8px">Sign in</button></div>'; box.querySelector('#oa-si').onclick = function(){ openSignIn(function(){ openListing(l.id); }); }; return; }
+  sb().from('gear_offers').select('*').eq('listing_id', l.id).eq('buyer_id', ME.id).eq('status', 'accepted').order('created_at', { ascending:true }).then(function(r){
+    var orders = r.data || [], max = l.made_to_order ? 10 : Math.min(l.qty || 0, 20);
+    var h = '<div class="offerbox">' + orders.map(function(o){ return '<div class="ofrow"><span class="amt">' + money(o.amount) + '</span><span style="flex:1;font-size:13px"><b style="color:var(--good)">You’re getting ' + (o.qty > 1 ? o.qty : 'this') + '</b>' + (o.took ? '' : ' (offer accepted)') + '</span><button class="btn small good" data-chat="' + o.id + '">Message</button></div>'; }).join('');
+    if (l.status !== 'active' || max < 1) h += '<div class="hint">' + (l.status === 'pending' ? 'Sold out for now. Check the maker’s shop for more, or message them if you have an order in.' : 'This one isn’t available right now.') + '</div>';
+    else {
+      h += '<b>' + (orders.length ? 'Want more?' : 'Want it?') + '</b><div class="hint" style="margin-bottom:8px">' + (l.made_to_order ? 'Made to order' + (l.make_days ? ', ready in about ' + l.make_days + ' days' : '') + '. ' : '') + 'Tap “I’ll take it” and you can message the maker to sort out pickup. Pay when you meet, after you’ve seen it.</div>'
+        + '<div class="row2">' + (max > 1 ? '<div class="field" style="max-width:110px"><label>How many</label><select id="mk-n">' + Array.apply(null, Array(max)).map(function(_, i){ return '<option value="' + (i + 1) + '">' + (i + 1) + '</option>'; }).join('') + '</select></div>' : '')
+        + (l.delivery !== 'no' ? '<div class="field" style="display:flex;align-items:flex-end"><label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="mk-del"/> I’d like delivery' + (l.delivery_price != null ? ' (' + (Number(l.delivery_price) ? '+' + money(l.delivery_price) : 'free') + ')' : '') + '</label></div>' : '') + '</div>'
+        + '<div class="field"><label>Note (optional)</label><input type="text" id="mk-note" maxlength="300" placeholder="e.g. The blue one if you still have it"/></div>'
+        + '<div class="err" id="mk-err"></div><button class="btn wide good" id="mk-take">I’ll take it · ' + money(l.price) + '</button>'
+        + (l.offers_ok ? '<details id="mk-of" style="margin-top:10px"><summary style="cursor:pointer;font-size:14px">Or make an offer</summary><div id="mk-of-box"></div></details>' : '');
+    }
+    box.innerHTML = h + '</div>';
+    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    var n = box.querySelector('#mk-n'), tk = box.querySelector('#mk-take');
+    if (n) n.onchange = function(){ tk.textContent = 'I’ll take ' + (Number(n.value) > 1 ? n.value : 'it') + ' · ' + money(l.price * Number(n.value)); };
+    if (tk) tk.onclick = function(){
+      var q = n ? Number(n.value) : 1; tk.disabled = true;
+      sb().rpc('maker_take', { p_listing:l.id, p_qty:q, p_note:box.querySelector('#mk-note').value, p_delivery:!!(box.querySelector('#mk-del') && box.querySelector('#mk-del').checked) }).then(function(x){
+        if (x.data && x.data.ok) { toast('It’s yours — say hi to the maker'); openDeal(x.data.id); }
+        else { tk.disabled = false; box.querySelector('#mk-err').textContent = (x.data && x.data.error) || (x.error && mkSetupMsg(x.error)) || 'Couldn’t do that — try again.'; }
+      });
+    };
+    var of = box.querySelector('#mk-of'); if (of) of.addEventListener('toggle', function(){ if (of.open && !of.dataset.done) { of.dataset.done = 1; drawOfferArea(l, box.querySelector('#mk-of-box'), true); } });
+  });
+}
+
+// Shop page: /gear/?shop=<user id>. Anyone can open it, even signed out.
+function openShop(uid){
+  var c = sb(); if (!c) return;
+  openSheet('<div class="empty">Loading…</div>');
+  Promise.all([c.rpc('maker_shop', { p_user:uid }), c.rpc('maker_feed', { p_seller:uid, p_limit:200 })]).then(function(rs){
+    var sh = rs[0].data, items = rs[1].data || [], mine = ME && ME.id === uid;
+    if (rs[0].error) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">' + mkSetupMsg(rs[0].error) + '</div>'); return; }
+    if (!sh && mine) return editShop(true);
+    var fairs = (sh && sh.fairs) || [];
+    var h = '<button class="x" id="x">×</button>'
+      + (sh ? '<h3>' + esc(sh.name) + '</h3><div class="meta">by ' + esc(sh.first) + (sh.town ? ' · ' + esc(sh.town) : '') + ' · on ActionSync since ' + esc(sh.since) + (sh.sold ? ' · ' + sh.sold + ' sold' : '') + '</div>'
+          + (sh.blurb ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(sh.blurb) + '</div>' : '') + (sh.link ? '<a href="' + esc(sh.link) + '" target="_blank" rel="noopener nofollow">' + esc(sh.link.replace(/^https:\/\//, '').slice(0, 60)) + '</a>' : '')
+        : '<h3>Handmade by this maker</h3><div class="hint">They haven’t set up a shop page yet.</div>')
+      + (mine ? '<div style="display:flex;gap:6px;margin:10px 0"><button class="btn small ghost" id="sh-edit">Edit shop</button><button class="btn small ghost" id="sh-fair">Add a market or fair</button><button class="btn small ghost" id="sh-sell">Sell something</button></div>' : '')
+      + (fairs.length || mine ? '<div class="sec">📍 Find me at</div>' + (fairs.length ? fairs.map(function(f){ return '<div class="fair"><div><b>' + esc(f.title) + '</b><div class="meta">' + puWhen(f.date, f.all_day || f.start_hour == null ? 0 : f.start_hour, f.all_day || f.end_hour == null ? 24 : f.end_hour).replace(/ · 12am–12am$/, ' · all day') + (f.area ? ' · ' + esc(f.area) : '') + ' · ' + esc(f.business || '') + '</div></div>'
+          + '<a href="/?e=' + encodeURIComponent(f.id) + '">Details</a>' + (mine ? '<a href="#" data-unfair="' + esc(f.id) + '" style="color:var(--soft)">Remove</a>' : '') + '</div>'; }).join('') : '<div class="hint">Selling at a market or craft fair? Add it so people can find your stall.</div>') : '')
+      + '<div class="sec">' + (items.length ? 'Items' : 'No items up right now') + '</div>' + (items.length ? '<div class="grid">' + items.map(mkCardHtml).join('') + '</div>' : '')
+      + '<div style="margin-top:14px;font-size:13px"><a href="#" id="sh-share">Share this shop</a></div>';
+    var s = openSheet(h);
+    s.querySelector('#x').onclick = closeSheet;
+    s.querySelectorAll('[data-l]').forEach(function(el){ el.onclick = function(){ openListing(el.dataset.l); }; });
+    s.querySelector('#sh-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?shop=' + uid, t = sh ? sh.name : 'Handmade on ActionSync';
+      if (navigator.share) navigator.share({ title:t, url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
+    if (!mine) return;
+    s.querySelector('#sh-edit').onclick = function(){ editShop(false); };
+    s.querySelector('#sh-fair').onclick = addFair;
+    s.querySelector('#sh-sell').onclick = function(){ closeSheet(); S = newMakerSell(); go('sell'); };
+    s.querySelectorAll('[data-unfair]').forEach(function(a){ a.onclick = function(e){ e.preventDefault(); c.from('maker_fairs').delete().eq('maker_id', ME.id).eq('event_id', a.dataset.unfair).then(function(){ openShop(uid); }); }; });
+  });
+}
+function editShop(first){
+  loadMyShop(true).then(function(sh){
+    sh = sh || {};
+    var t = { label:sh.town || PREFS.town || '' };
+    var s = openSheet('<button class="x" id="x">×</button><h3>' + (first ? 'Set up your shop page' : 'Your shop page') + '</h3>'
+      + '<div class="hint">' + (first ? 'Free, no fees, ever. It shows your handmade stuff and where people can find you.' : 'Anyone can see this, even without an account.') + '</div>'
+      + '<div class="field" style="margin-top:10px"><label>Shop name</label><input type="text" id="sh-n" maxlength="60" value="' + esc(sh.name || '') + '" placeholder="e.g. Sea to Sky Chalk Co."/></div>'
+      + '<div class="field"><label>A line about you (optional)</label><textarea id="sh-b" rows="3" maxlength="400" placeholder="What you make, how, and why">' + esc(sh.blurb || '') + '</textarea></div>'
+      + '<div class="field typeahead"><label>Town</label><input type="text" id="sh-t" autocomplete="off" value="' + esc(t.label) + '" placeholder="Start typing a town…"/><div class="tbox" id="sh-tbox"></div></div>'
+      + '<div class="field"><label>Your website or Instagram (optional)</label><input type="text" id="sh-l" maxlength="200" value="' + esc(sh.link || '') + '" placeholder="https://"/></div>'
+      + '<div class="err" id="sh-err"></div><button class="btn wide" id="sh-save">Save</button>');
+    s.querySelector('#x').onclick = closeSheet;
+    bindTown('sh-t', 'sh-tbox', function(x){ t.label = x.label; });
+    s.querySelector('#sh-save').onclick = function(){
+      var n = s.querySelector('#sh-n').value.trim(), l = s.querySelector('#sh-l').value.trim(), err = s.querySelector('#sh-err');
+      if (n.length < 2) return err.textContent = 'Give your shop a name.';
+      if (l && !/^https:\/\/\S+\.\S+/.test(l)) { if (/^[\w.-]+\.\w{2,}/.test(l)) l = 'https://' + l; else if (/^@\w/.test(l)) l = 'https://instagram.com/' + l.slice(1); else return err.textContent = 'The link should start with https://'; }
+      sb().from('maker_shops').upsert({ user_id:ME.id, name:n, blurb:s.querySelector('#sh-b').value.trim() || null, town:s.querySelector('#sh-t').value.trim() ? t.label : null, link:l || null, updated_at:new Date().toISOString() }, { onConflict:'user_id' }).then(function(r){
+        if (r.error) return err.textContent = mkSetupMsg(r.error).replace(/^Couldn’t load: /, 'Couldn’t save: ');
+        MY_SHOP = undefined; toast('Shop saved'); openShop(ME.id);
+      });
+    };
+  });
+}
+function addFair(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Add a market or fair</h3>'
+    + '<div class="hint">These are public events posted by verified local businesses on ActionSync. Selling somewhere that isn’t here yet? Ask the organizer to post it.</div>'
+    + '<div class="bar" style="margin-top:8px"><input type="search" id="fa-q" placeholder="Search by name or town…"/></div><div id="fa-res"><div class="hint">Loading upcoming events…</div></div>');
+  s.querySelector('#x').onclick = function(){ openShop(ME.id); };
+  var q = s.querySelector('#fa-q'), res = s.querySelector('#fa-res'), t;
+  function find(){ sb().rpc('maker_fair_search', { p_q:q.value.trim() || null }).then(function(r){
+    if (r.error) { res.innerHTML = '<div class="hint">' + mkSetupMsg(r.error) + '</div>'; return; }
+    var list = r.data || [];
+    res.innerHTML = list.length ? list.map(function(f){ return '<div class="fair"><div><b>' + esc(f.title) + '</b><div class="meta">' + puWhen(f.date, f.all_day || f.start_hour == null ? 0 : f.start_hour, f.all_day || f.end_hour == null ? 24 : f.end_hour).replace(/ · 12am–12am$/, ' · all day') + (f.area ? ' · ' + esc(f.area) : '') + ' · ' + esc(f.business || '') + '</div></div><button class="btn small" data-f="' + esc(f.id) + '">I’ll be there</button></div>'; }).join('')
+      : '<div class="hint">Nothing coming up' + (q.value.trim() ? ' for “' + esc(q.value.trim()) + '”' : '') + '.</div>';
+    res.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ b.disabled = true; sb().from('maker_fairs').insert({ maker_id:ME.id, event_id:b.dataset.f }).then(function(x){
+      if (x.error && x.error.code !== '23505') { b.disabled = false; toast(/row-level/.test(x.error.message) ? 'Set up your shop page first' : 'Couldn’t add it'); return; }
+      toast('Added to your shop'); openShop(ME.id); }); }; });
+  }); }
+  q.addEventListener('input', function(){ clearTimeout(t); t = setTimeout(find, 300); });
+  find();
+}
+
+// Sell something you made.
+function newMakerSell(){ return { kind:'maker', id:null, grp:'maker', sport:null, item:null, photos:[], price:'', qty:'1', made_to_order:false, make_days:'', offers_ok:false, floor:'', notify:'live', notify_hour:19,
+  delivery:'no', delivery_price:'', town:PREFS.town || '', lat:PREFS.lat, lng:PREFS.lng, title:'', titleTouched:false, description:'', made_ok:false, shop_name:'', shop_blurb:'', status:'active' }; }
+function kindToggleHtml(){ return S.id ? '' : '<div class="chips" id="s-kind" style="margin:4px 0 6px"><button class="chip' + (S.kind !== 'maker' ? ' on' : '') + '" data-k="gear">🎒 Used gear</button><button class="chip' + (S.kind === 'maker' ? ' on' : '') + '" data-k="maker">🧵 Something I made</button></div>'; }
+function bindKindToggle(m){ var k = m.querySelector('#s-kind'); if (k) k.onclick = function(e){ var b = e.target.closest('[data-k]'); if (!b || (b.dataset.k === 'maker') === (S.kind === 'maker')) return; S = b.dataset.k === 'maker' ? newMakerSell() : newSell(); renderSell(); }; }
+function renderSellMaker(){
+  var m = document.getElementById('main');
+  if (!ME) { m.innerHTML = '<div class="empty"><h3 style="font:400 22px var(--serif);color:var(--ink)">Sell what you make</h3>Chalk bags, leashes, toques, prints, wax — set your price, say how many you have (or make to order), and get your own free shop page.<br/><br/><button class="btn" id="s-si">Sign in to sell</button></div>'; m.querySelector('#s-si').onclick = function(){ openSignIn(renderSell); }; return; }
+  if (MY_SHOP === undefined) { m.innerHTML = '<div class="empty">Loading…</div>'; loadMyShop().then(function(){ if (VIEW === 'sell') renderSell(); }); return; }
+  var sp = S.sport && G.sport(S.sport), it = G.item(S.item), ready = !!it;
+  if (!S.titleTouched) S.title = it && !/_other$/.test(S.item) ? it.name : (S.title || '');
+  var h = '<h3 style="font:400 24px var(--serif);margin:14px 0 2px">' + (S.id ? 'Edit your listing' : 'Sell something you made') + '</h3>' + kindToggleHtml()
+    + '<div class="hint">Handmade only, and no food or drinks. Free to list, no fees.</div>'
+    + '<div class="step"><h4>1. What did you make?</h4><div class="hscroll" id="s-mcat">' + G.MAKER.sports.map(function(c){ return '<button class="chip' + (S.sport === c.id ? ' on' : '') + '" data-ms="' + c.id + '">' + esc(c.name) + '</button>'; }).join('') + '</div>'
+    + (sp ? '<div class="hscroll" id="s-mit">' + sp.items.map(function(i){ return '<button class="chip' + (S.item === i ? ' on' : '') + '" data-mi="' + i + '">' + esc(G.ITEMS[i][0]) + '</button>'; }).join('') + '</div>' : '') + '</div>'
+    + '<div class="step' + (ready ? '' : ' dim') + '"><h4>2. Photos</h4>'
+    + '<div class="hint">Good light, plain background. Buyers love:</div><ul class="checklist">' + G.SHOTS.made.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+    + '<div class="thumbs" id="s-ph">' + S.photos.map(function(p, i){ return '<div class="t" style="background-image:url(\'' + esc(photoUrl(p.t || p.p)) + '\')">' + (i === 0 ? '<span class="cov">Cover</span>' : '') + '<button data-rm="' + i + '" aria-label="Remove">×</button></div>'; }).join('')
+    + (S.photos.length < 10 ? '<label class="addph">＋<input type="file" id="s-file" accept="image/*" multiple style="display:none"/></label>' : '') + '</div><div class="hint" id="s-phst">' + (S.photos.length ? S.photos.length + ' of 10' : 'Up to 10 photos. The first one is the cover.') + '</div></div>'
+    + '<div class="step' + (ready ? '' : ' dim') + '"><h4>3. Price and how many</h4>'
+    + '<div class="field" style="max-width:200px"><label>Price (each)</label><input type="number" id="s-price" inputmode="decimal" min="1" value="' + esc(S.price) + '"/></div>'
+    + '<div class="chips" id="s-mto"><button class="chip' + (!S.made_to_order ? ' on' : '') + '" data-mto="0">I have some ready</button><button class="chip' + (S.made_to_order ? ' on' : '') + '" data-mto="1">Made to order</button></div>'
+    + (S.made_to_order ? '<div class="field" style="max-width:240px"><label>Ready in about (days, optional)</label><input type="number" id="s-days" inputmode="numeric" min="0" max="180" value="' + esc(S.make_days) + '"/></div>'
+      : '<div class="field" style="max-width:200px"><label>How many you have</label><input type="number" id="s-qty" inputmode="numeric" min="1" max="999" value="' + esc(S.qty) + '"/></div><div class="hint">It counts down as people buy, and shows “sold out” at zero until you add more.</div>')
+    + '<label style="font-size:13px;color:var(--soft);display:block;margin-top:8px">Offers?</label><div class="chips" id="s-oo"><button class="chip' + (!S.offers_ok ? ' on' : '') + '" data-oo="0">Set price only</button><button class="chip' + (S.offers_ok ? ' on' : '') + '" data-oo="1">Take offers too</button></div>'
+    + (S.offers_ok ? '<div class="field" style="max-width:220px"><label>🔒 Lowest you’ll take</label><input type="number" id="s-floor" inputmode="decimal" min="1" value="' + esc(S.floor) + '" placeholder="' + (S.price ? Math.round(S.price * 0.85) : '') + '"/></div>'
+      + '<div class="lock">🔒 <b>Only you see your lowest price.</b> Offers under it are turned down automatically. Anyone can still tap “I’ll take it” at your price.</div>' : '')
+    + '</div>'
+    + '<div class="step' + (ready ? '' : ' dim') + '"><h4>4. Pickup and delivery</h4>'
+    + '<div class="field typeahead"><label>Pickup town</label><input type="text" id="s-town" autocomplete="off" value="' + esc(S.town) + '" placeholder="Start typing a town…"/><div class="tbox" id="s-tbox"></div><div class="hint">Buyers see the town and distance, never your address.</div></div>'
+    + '<label style="font-size:13px;color:var(--soft);display:block">Will you deliver or ship?</label><div class="chips" id="s-del">' + [['no', 'No, pickup only'], ['yes', 'Yes'], ['negotiable', 'Negotiable']].map(function(x){ return '<button class="chip' + (S.delivery === x[0] ? ' on' : '') + '" data-d="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>'
+    + (S.delivery !== 'no' ? '<div class="field" style="max-width:220px"><label>Delivery price ($, 0 = free)</label><input type="number" id="s-dp" inputmode="decimal" min="0" value="' + esc(S.delivery_price) + '"/></div>' : '') + '</div>'
+    + '<div class="step' + (ready ? '' : ' dim') + '"><h4>5. Title and details</h4>'
+    + '<div class="field"><label>Title</label><input type="text" id="s-title" maxlength="120" value="' + esc(S.title) + '" placeholder="e.g. Waxed canvas chalk bag, forest green"/></div>'
+    + '<div class="field"><label>Tell people about it</label><textarea id="s-desc" rows="4" maxlength="2000" placeholder="What it’s made from, sizes or colours, how long it takes to make, care tips…">' + esc(S.description) + '</textarea></div></div>'
+    + '<div class="step' + (ready ? '' : ' dim') + '"><h4>6. Your shop</h4>'
+    + (MY_SHOP ? '<div>Selling as <b>' + esc(MY_SHOP.name) + '</b> · <a href="#" id="s-shop-see">See your shop page</a></div>'
+      : '<div class="hint" style="margin-bottom:6px">Your items get a free shop page. Name it once, change it any time.</div><div class="field"><label>Shop name</label><input type="text" id="s-shop-name" maxlength="60" value="' + esc(S.shop_name) + '" placeholder="e.g. Sea to Sky Chalk Co."/></div>'
+        + '<div class="field"><label>A line about you (optional)</label><input type="text" id="s-shop-blurb" maxlength="400" value="' + esc(S.shop_blurb) + '" placeholder="What you make and why"/></div>')
+    + '</div>'
+    + '<label class="madeok"><input type="checkbox" id="s-made"' + (S.made_ok || S.id ? ' checked' : '') + '/> I made this myself, and it isn’t food or drink.</label>'
+    + '<div class="err" id="s-err"></div><button class="btn wide" id="s-post"' + (ready ? '' : ' disabled') + '>' + (S.id ? 'Save changes' : 'Post it') + '</button>'
+    + (S.id ? '<button class="btn ghost wide" id="s-cancel" style="margin-top:8px">Cancel editing</button>' : (S.sport ? '<button class="btn ghost wide" id="s-reset" style="margin-top:8px">Start over</button>' : ''));
+  m.innerHTML = h;
+  bindKindToggle(m);
+  m.querySelector('#s-mcat').onclick = function(e){ var b = e.target.closest('[data-ms]'); if (!b) return; S.sport = b.dataset.ms; S.item = null; renderSellKeepScroll(); };
+  var mi = m.querySelector('#s-mit'); if (mi) mi.onclick = function(e){ var b = e.target.closest('[data-mi]'); if (!b) return; S.item = b.dataset.mi; renderSellKeepScroll(); };
+  var txt = { 's-price':'price', 's-qty':'qty', 's-days':'make_days', 's-floor':'floor', 's-dp':'delivery_price', 's-desc':'description', 's-shop-name':'shop_name', 's-shop-blurb':'shop_blurb' };
+  Object.keys(txt).forEach(function(id){ var el = m.querySelector('#' + id); if (el) el.addEventListener('input', function(){ S[txt[id]] = el.value; }); });
+  var ti = m.querySelector('#s-title'); ti.addEventListener('input', function(){ S.title = ti.value; S.titleTouched = !!ti.value.trim(); });
+  var clickers = { 's-mto':function(b){ S.made_to_order = b.dataset.mto === '1'; }, 's-oo':function(b){ S.offers_ok = b.dataset.oo === '1'; }, 's-del':function(b){ S.delivery = b.dataset.d; } };
+  Object.keys(clickers).forEach(function(id){ var el = m.querySelector('#' + id); if (el) el.addEventListener('click', function(e){ var b = e.target.closest('button'); if (!b) return; clickers[id](b); renderSellKeepScroll(); }); });
+  m.querySelector('#s-made').onchange = function(){ S.made_ok = this.checked; };
+  bindTown('s-town', 's-tbox', function(x){ S.town = x.label; S.lat = x.lat; S.lng = x.lng; });
+  m.querySelector('#s-town').addEventListener('input', function(){ S.town = this.value; S.lat = null; S.lng = null; });
+  m.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click', function(e){ e.preventDefault(); var p = S.photos.splice(Number(b.dataset.rm), 1)[0];
+    if (p && p.fresh) sb().storage.from('gear-photos').remove([p.p, p.t].filter(Boolean)).then(function(){});
+    renderSellKeepScroll(); }); });
+  var fi = m.querySelector('#s-file'); if (fi) fi.addEventListener('change', function(){ addPhotos(Array.prototype.slice.call(fi.files)); });
+  var ss = m.querySelector('#s-shop-see'); if (ss) ss.onclick = function(e){ e.preventDefault(); openShop(ME.id); };
+  m.querySelector('#s-post').addEventListener('click', postMakerListing);
+  var rs = m.querySelector('#s-reset'); if (rs) rs.onclick = function(){ if (window.confirm('Clear this form?')) { S = newMakerSell(); renderSell(); } };
+  var cn = m.querySelector('#s-cancel'); if (cn) cn.onclick = function(){ S = newMakerSell(); go('mine'); };
+}
+function postMakerListing(){
+  var err = document.getElementById('s-err'), btn = document.getElementById('s-post'), it = G.item(S.item);
+  var price = Number(S.price), qty = Number(S.qty), days = S.make_days === '' ? null : Number(S.make_days), floor = S.floor === '' ? price : Number(S.floor);
+  var fail = function(t){ err.textContent = t; };
+  if (!it || !S.sport) return fail('Pick what you made (step 1).');
+  if (!S.photos.length) return fail('Add at least one photo (step 2).');
+  if (!(price > 0)) return fail('Set a price (step 3).');
+  if (!S.made_to_order && !(qty >= 1 && qty <= 999 && qty === Math.round(qty))) return fail('How many do you have? (step 3)');
+  if (S.made_to_order && days != null && !(days >= 0 && days <= 180)) return fail('Ready-in days should be 0 to 180.');
+  if (S.offers_ok && !(floor > 0 && floor <= price)) return fail('Your lowest price needs to be between $1 and your price.');
+  if (!S.town.trim() || S.lat == null) return fail('Pick your pickup town from the list as you type (step 4).');
+  if (!S.title.trim() || S.title.trim().length < 3) return fail('Add a title (step 5).');
+  if (!MY_SHOP && S.shop_name.trim().length < 2) return fail('Name your shop (step 6).');
+  if (!document.getElementById('s-made').checked) return fail('Tick the box to confirm you made it and it isn’t food or drink.');
+  err.textContent = ''; btn.disabled = true; btn.textContent = S.id ? 'Saving…' : 'Posting…';
+  var c = sb();
+  var shopP = MY_SHOP ? Promise.resolve({}) : c.from('maker_shops').upsert({ user_id:ME.id, name:S.shop_name.trim(), blurb:S.shop_blurb.trim() || null, town:S.town.trim() }, { onConflict:'user_id' });
+  shopP.then(function(r0){
+    if (r0.error) throw r0.error;
+    var row = { seller_id:ME.id, grp:'maker', sport:S.sport, item:S.item, title:S.title.trim(), condition:'new', description:S.description.trim() || null, price:price,
+      delivery:S.delivery, delivery_price:S.delivery === 'no' || S.delivery_price === '' ? null : Number(S.delivery_price), town:S.town.trim(), lat:S.lat, lng:S.lng,
+      photos:S.photos.map(function(p){ return { p:p.p, t:p.t || null }; }), attrs:{}, qty:S.made_to_order ? null : qty, made_to_order:!!S.made_to_order, make_days:S.made_to_order ? days : null, offers_ok:!!S.offers_ok };
+    return S.id ? c.from('gear_listings').update(row).eq('id', S.id).select('id').single() : c.from('gear_listings').insert(row).select('id').single();
+  }).then(function(r){
+    if (r.error) throw r.error;
+    var done = function(){ var was = !!S.id; MY_SHOP = undefined; S = newMakerSell(); toast(was ? 'Saved' : 'Posted! It’s on your shop page and in Makers.'); MINE_TAB = 'selling'; go('mine'); };
+    if (!S.offers_ok) return done();
+    return c.from('gear_listing_private').upsert({ listing_id:r.data.id, floor:floor, notify:'live', notify_hour:19, tz:Intl.DateTimeFormat().resolvedOptions().timeZone || null }, { onConflict:'listing_id' }).then(function(r2){
+      if (r2.error) toast('Posted, but your lowest price didn’t save — edit it to set it.'); done(); });
+  }).catch(function(e){ btn.disabled = false; btn.textContent = S.id ? 'Save changes' : 'Post it'; fail(mkSetupMsg(e).replace(/^Couldn’t load: /, 'Couldn’t post: ')); });
+}
+
 // ---- Mine
 function renderMine(){
   var m = document.getElementById('main');
   if (!ME) { m.innerHTML = '<div class="empty">Sign in to see what you’re selling, your offers and chats.<br/><br/><button class="btn" id="m-si">Sign in</button></div>'; m.querySelector('#m-si').onclick = function(){ openSignIn(renderMine); }; return; }
   var tabs = [['selling', 'Selling'], ['buying', 'My offers'], ['deals', 'Chats'], ['sizes', 'My sizes']];
   m.innerHTML = '<div class="subtabs">' + tabs.map(function(t){ return '<button class="chip' + (MINE_TAB === t[0] ? ' on' : '') + '" data-mt="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div><div id="mine-body"><div class="empty">Loading…</div></div>'
-    + '<div class="hint" style="margin-top:20px">Offers and messages come to your phone if phone notifications are on in <a href="/">Friend Calendar</a> (Settings → Phone notifications).</div>';
+    + '<div style="margin-top:16px"><button class="btn small ghost" id="m-shop">🧵 Your Makers shop page</button></div><div class="hint" style="margin-top:14px">Offers and messages come to your phone if phone notifications are on in <a href="/">Friend Calendar</a> (Settings → Phone notifications).</div>';
   m.querySelectorAll('[data-mt]').forEach(function(b){ b.onclick = function(){ MINE_TAB = b.dataset.mt; renderMine(); }; });
+  m.querySelector('#m-shop').onclick = function(){ openShop(ME.id); };
   ({ selling:mineSelling, buying:mineBuying, deals:mineDeals, sizes:mineSizes })[MINE_TAB]();
 }
 function statusBadge(l){
   var left = Math.ceil((new Date(l.expires_at).getTime() - Date.now()) / 86400000);
+  if (l.kind === 'maker' && l.status === 'pending') return '<span class="badge b-st">Sold out</span>';
   if (l.status === 'active') return left <= 5 ? '<span class="badge b-st">Expires in ' + Math.max(0, left) + (left === 1 ? ' day' : ' days') + '</span>' : '<span class="badge b-fit">Live</span>';
   return '<span class="badge b-st">' + ({ pending:'Deal in progress', sold:'Sold', expired:'Expired', removed:'Removed' }[l.status] || l.status) + '</span>';
 }
@@ -740,15 +1042,15 @@ function mineSelling(){
     var list = r.data || [];
     if (!list.length) { body.innerHTML = '<div class="empty">You’re not selling anything yet.<br/><br/><button class="btn" id="ms-sell">Sell something</button></div>'; body.querySelector('#ms-sell').onclick = function(){ go('sell'); }; return; }
     body.innerHTML = list.map(function(l){
-      return '<div class="lrow" data-id="' + l.id + '"><div class="im" style="' + (cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title) + '</b><div class="meta">' + money(l.price) + ' · ' + ago(l.created_at) + '</div>' + statusBadge(l)
+      return '<div class="lrow" data-id="' + l.id + '"><div class="im" style="' + (cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + (l.kind === 'maker' ? '🧵 ' : '') + esc(l.title) + '</b><div class="meta">' + money(l.price) + (l.kind === 'maker' ? ' · ' + esc(mkStock(l)) : '') + ' · ' + ago(l.created_at) + '</div>' + statusBadge(l)
         + '<span class="badge b-del" data-oc="' + l.id + '" style="display:none"></span>'
-        + '<div class="acts">' + (l.status === 'active' || l.status === 'pending' ? '<button class="btn small" data-act="offers">Offers</button>' : '')
+        + '<div class="acts">' + ((l.status === 'active' || l.status === 'pending') && (l.kind !== 'maker' || l.offers_ok) ? '<button class="btn small" data-act="offers">Offers</button>' : '')
         + (l.status === 'expired' || (l.status === 'active' && new Date(l.expires_at).getTime() - Date.now() < 5 * 86400000) ? '<button class="btn small good" data-act="renew">Renew 30 days</button>' : '')
-        + (l.status === 'pending' ? '<button class="btn small ghost" data-act="relist">Fell through — relist</button>' : '')
-        + (l.status !== 'sold' ? '<button class="btn small ghost" data-act="sold">Mark sold</button><button class="btn small ghost" data-act="edit">Edit</button>' : '')
+        + (l.status === 'pending' && l.kind !== 'maker' ? '<button class="btn small ghost" data-act="relist">Fell through — relist</button>' : '')
+        + (l.status !== 'sold' ? (l.kind !== 'maker' ? '<button class="btn small ghost" data-act="sold">Mark sold</button>' : '') + '<button class="btn small ghost" data-act="edit">' + (l.kind === 'maker' && l.status === 'pending' ? 'Add more' : 'Edit') + '</button>' : '')
         + '<button class="btn small ghost" data-act="view">View</button><button class="btn small danger" data-act="remove">Remove</button></div></div></div>';
     }).join('');
-    list.forEach(function(l){ if (l.status !== 'active' && l.status !== 'pending') return; c.rpc('gear_seller_offers', { p_listing:l.id }).then(function(x){
+    list.forEach(function(l){ if ((l.status !== 'active' && l.status !== 'pending') || (l.kind === 'maker' && !l.offers_ok)) return; c.rpc('gear_seller_offers', { p_listing:l.id }).then(function(x){
       var d = x.data, el = body.querySelector('[data-oc="' + l.id + '"]'); if (!d || !el) return;
       var open = d.offers.filter(function(o){ return o.status === 'sent'; }).length;
       var t = (open ? open + ' to answer' : '') + (d.waiting ? (open ? ' · ' : '') + d.waiting + ' arriving later' : '');
@@ -804,9 +1106,9 @@ function mineBuying(){
   sb().from('gear_offers').select('*, gear_listings(id, title, price, photos, status)').eq('buyer_id', ME.id).order('created_at', { ascending:false }).limit(100).then(function(r){
     if (r.error) { body.innerHTML = '<div class="empty">' + esc(r.error.message) + '</div>'; return; }
     var list = r.data || [];
-    if (!list.length) { body.innerHTML = '<div class="empty">No offers yet. Find something in Browse and make an offer.</div>'; return; }
+    if (!list.length) { body.innerHTML = '<div class="empty">No offers or orders yet. Find something in Browse or Makers.</div>'; return; }
     body.innerHTML = list.map(function(o){ var l = o.gear_listings || {};
-      return '<div class="lrow"><div class="im" style="' + (l.photos && cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title || 'No longer listed') + '</b><div class="meta">Your offer ' + money(o.amount) + (l.price ? ' · asking ' + money(l.price) : '') + ' · ' + ago(o.created_at) + '</div>'
+      return '<div class="lrow"><div class="im" style="' + (l.photos && cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title || 'No longer listed') + '</b><div class="meta">' + (o.took ? 'You’re getting ' + (o.qty > 1 ? o.qty : 'it') + ' · ' : 'Your offer ') + money(o.amount) + (l.price ? ' · asking ' + money(l.price) : '') + ' · ' + ago(o.created_at) + '</div>'
         + '<div style="font-size:13px">' + offerStatusText(o, l) + '</div><div class="acts">' + (o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button>' : '') + (l.id ? '<button class="btn small ghost" data-view="' + l.id + '">View</button>' : '') + '</div></div></div>'; }).join('');
     body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
     body.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ openListing(b.dataset.view); }; });
@@ -817,7 +1119,7 @@ function mineDeals(){
   sb().rpc('gear_my_deals').then(function(r){
     var list = r.data || [];
     if (!list.length) { body.innerHTML = '<div class="empty">Chats open here once an offer is accepted.</div>'; return; }
-    body.innerHTML = list.map(function(d){ return '<div class="lrow" data-chat="' + d.offer_id + '" style="cursor:pointer"><div class="im" style="' + (d.photo ? 'background-image:url(\'' + esc(photoUrl(d.photo.t || d.photo.p)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(d.title) + '</b><div class="meta">' + (d.i_am === 'seller' ? 'Selling to ' : 'Buying from ') + esc(d.other) + ' · ' + money(d.amount) + '</div><div class="meta">' + (d.last ? 'Last message ' + ago(d.last) : 'No messages yet') + (d.listing_status === 'sold' ? ' · Sold' : '') + '</div></div></div>'; }).join('');
+    body.innerHTML = list.map(function(d){ return '<div class="lrow" data-chat="' + d.offer_id + '" style="cursor:pointer"><div class="im" style="' + (d.photo ? 'background-image:url(\'' + esc(photoUrl(d.photo.t || d.photo.p)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(d.title) + '</b><div class="meta">' + (d.i_am === 'seller' ? 'Selling to ' : 'Buying from ') + esc(d.other) + ' · ' + (d.qty > 1 ? d.qty + ' × · ' : '') + money(d.amount) + '</div><div class="meta">' + (d.last ? 'Last message ' + ago(d.last) : 'No messages yet') + (d.listing_status === 'sold' ? ' · Sold' : '') + '</div></div></div>'; }).join('');
     body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
   });
 }
@@ -929,12 +1231,13 @@ function openDeal(offerId){
   c.rpc('gear_my_deals').then(function(r){
     var d = (r.data || []).filter(function(x){ return x.offer_id === offerId; })[0];
     if (!d) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This chat isn’t available.</div>'); return; }
-    var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + money(d.amount) + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
+    var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + (d.qty > 1 ? d.qty + ' × · ' : '') + money(d.amount) + (d.kind === 'maker' && d.made_to_order ? ' · made to order' + (d.make_days ? ' (~' + d.make_days + ' days)' : '') : '') + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
       + '<div id="ch-pu"></div>'
       + '<div class="chat" id="chat"><div class="hint">Loading…</div></div>'
       + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Say hi, ask about the gear…"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
       + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div><div id="ch-bk"></div>'
-      + (d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
+      + (d.kind === 'maker' ? '<div class="acts" style="margin-top:10px"><button class="btn small ghost" id="ch-mkcancel">Call off this order</button></div>' : '')
+      + (d.kind !== 'maker' && d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
       + '<a href="#" id="ch-view" style="display:inline-block;margin-top:10px;font-size:13px">View listing</a>');
     s.querySelector('#x').onclick = closeSheet;
     s.querySelector('#ch-view').onclick = function(e){ e.preventDefault(); openListing(d.listing_id); };
@@ -949,13 +1252,15 @@ function openDeal(offerId){
       var el = document.getElementById('chat'); if (!el) return clearInterval(openDeal._poll);
       drawPickup(pu, offerId, home, false);
       var ms = x.data || []; if (ms.length === seen && seen) return; seen = ms.length;
-      el.innerHTML = ms.length ? ms.map(function(m){ return '<div class="msg' + (m.from_id === ME.id ? ' mine' : '') + '">' + esc(m.text) + '<i>' + ago(m.created_at) + '</i></div>'; }).join('') : '<div class="hint">' + (d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>';
+      el.innerHTML = ms.length ? ms.map(function(m){ return '<div class="msg' + (m.from_id === ME.id ? ' mine' : '') + '">' + esc(m.text) + '<i>' + ago(m.created_at) + '</i></div>'; }).join('') : '<div class="hint">' + (d.took ? (d.i_am === 'seller' ? esc(d.other) + ' wants ' + (d.qty > 1 ? d.qty : 'one') + '! Say hi and sort out pickup.' : 'It’s yours. Say hi to ' + esc(d.other) + ' and sort out pickup.') : d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>';
       el.scrollTop = el.scrollHeight;
     }); }
     load(); clearInterval(openDeal._poll); openDeal._poll = setInterval(load, 8000);
     s.querySelector('#ch-s').onclick = function(){ var t = s.querySelector('#ch-t'), v = t.value.trim(); if (!v) return; t.value = '';
       c.from('gear_messages').insert({ offer_id:offerId, from_id:ME.id, text:v.slice(0, 1000) }).then(function(x){ if (x.error) { toast('Couldn’t send'); t.value = v; } else { seen = -1; load(); } }); };
     var so = s.querySelector('#ch-sold'); if (so) so.onclick = function(){ c.from('gear_listings').update({ status:'sold', sold_price:d.amount }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Marked sold 🎉'); openDeal(offerId); }); };
+    var mc = s.querySelector('#ch-mkcancel'); if (mc) mc.onclick = function(){ if (!window.confirm('Call off this order? ' + (d.i_am === 'seller' ? 'The buyer gets a notification' : 'The maker gets a notification') + ', the stock goes back, and any pickup comes off both calendars.')) return;
+      c.rpc('maker_cancel', { p_offer:offerId }).then(function(x){ toast(x.data && x.data.ok ? 'Order called off' : (x.data && x.data.error) || 'Couldn’t do that'); closeSheet(); if (VIEW === 'mine') renderMine(); }); };
     var rl = s.querySelector('#ch-relist'); if (rl) rl.onclick = function(){ if (!window.confirm('Put it back on the market? Other buyers can make offers again. Any pickup you set comes off both calendars.')) return; c.rpc('gear_pickup_cancel', { p_offer:offerId }).then(function(){}, function(){}).then(function(){ return c.from('gear_listings').update({ status:'active' }).eq('id', d.listing_id); }).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Back on the market'); }); };
   });
 }
@@ -1043,10 +1348,12 @@ function start(){
   var qs = new URLSearchParams(location.search);
   if (qs.get('mine')) { MINE_TAB = qs.get('mine') === 'offers' ? 'buying' : 'selling'; go('mine'); }
   else if (qs.get('sell')) go('sell');
+  else if (qs.get('makers') != null) go('makers');
   else go('browse');
   if (qs.get('l')) openListing(qs.get('l'));
   if (qs.get('offers') && ME) openOffers(qs.get('offers'));
   if (qs.get('deal')) { if (ME) openDeal(qs.get('deal')); else openSignIn(function(){ openDeal(qs.get('deal')); }); }
+  if (qs.get('shop')) openShop(qs.get('shop'));
   if (qs.get('sizes')) openSizes();   // "My sizes" on the ActionSync profile page
 }
 if (window.AS && AS.auth) {
