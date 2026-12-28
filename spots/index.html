@@ -131,12 +131,7 @@
 </head>
 <body>
 <header id="hdr">
-  <div class="hrow">
-    <a class="brand" href="/spots/" aria-label="ActionSync Spots"><span class="bmark" role="img" aria-label="ActionSync"></span>Spots</a>
-    <a class="hlink" id="map-link" href="/outdoors/">🗺 Map</a>
-    <a class="hlink" id="prof-link" href="/profile/?from=spots">👤</a>
-    <button class="me" id="me">Sign in</button>
-  </div>
+  <div id="as-header"></div>
   <nav class="tabs" id="tabs">
     <button data-tab="mine" class="on">Mine</button>
     <button data-tab="shared">Friends &amp; crews</button>
@@ -156,6 +151,8 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
 <script>
 // ============================================================
 // ActionSync Spots  (S01)
@@ -164,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S03';
+var STAMP = 'S04';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -175,8 +172,25 @@ var MAP_BASE = ON_AS ? 'https://map.actionsync.com/outdoors/' : '/outdoors/';
 var CAL_BASE = ON_AS ? 'https://calendar.actionsync.com/' : '/';
 var PROFILE_URL = ON_AS ? 'https://profile.actionsync.com/' : '/profile/';
 var SPOTS_BASE = ON_AS ? 'https://spots.actionsync.com/spots/' : location.origin + '/spots/';   // shared links use the Spots address
-document.getElementById('map-link').href = MAP_BASE;
-document.getElementById('prof-link').href = PROFILE_URL + '?from=spots';
+// The shared ActionSync header (logo + app switcher + your photo). If it ever fails to load, a plain brand stands in.
+function accountSheet(){
+  if (!ME) return openSignIn(function(){ if (VIEW === 'list') renderList(); });
+  var p = AS.auth.profile && AS.auth.profile();
+  var s = openSheet('<button class="x" id="x">×</button><div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>' + esc((p && (p.display_name || p.name)) || 'Signed in') + '</h3>'
+    + '<a class="btn wide" href="' + PROFILE_URL + '?from=spots" style="margin-top:8px">My profile</a><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>'
+    + '<div class="hint" style="margin-top:12px">Spots ' + STAMP + '. Your spots are never sold or farmed for anything.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); go('list'); }); };
+}
+if (window.ASHeader) {
+  ASHeader.mount('#as-header', { app:'spots', theme:'auto',
+    onSignIn:function(){ openSignIn(function(){ if (VIEW === 'list') renderList(); }); },
+    menu:[{ icon:'📍', label:'My spots', onClick:function(){ TAB = 'mine'; go('list'); } }, { icon:'🔑', label:'Sign in / out', onClick:accountSheet }] });
+} else {
+  document.getElementById('as-header').innerHTML = '<div class="hrow"><a class="brand" href="/spots/" aria-label="ActionSync Spots"><span class="bmark" role="img" aria-label="ActionSync"></span>Spots</a>'
+    + '<a class="hlink" href="' + MAP_BASE + '">🗺 Map</a><button class="me" id="me">Account</button></div>';
+  document.getElementById('me').onclick = accountSheet;
+}
 
 // ---------- what you can draw ----------
 var KINDS = {
@@ -655,11 +669,12 @@ function openEditor(id){
 function renderEditor(fit){
   var sp = ED.spot, p = PRIV[sp.privacy];
   document.getElementById('mtop').innerHTML = '<button class="pill" id="ed-back">‹</button><div class="mtitle" id="ed-title">' + esc(sp.name) + ' <span style="color:var(--soft);font-weight:500">· ' + p[0] + ' ' + p[1] + '</span></div>'
-    + '<button class="pill" id="ed-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button><button class="pill dark" id="ed-donebtn">Done</button>';
+    + (window.ASPlaceSearch ? '<button class="pill" id="ed-find" aria-label="Find a place">🔎</button>' : '') + '<button class="pill" id="ed-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button><button class="pill dark" id="ed-donebtn">Done</button>';
   document.getElementById('ed-back').onclick = function(){ go('list'); };
   document.getElementById('ed-donebtn').onclick = function(){ go('view', sp.id); };
   document.getElementById('ed-title').onclick = function(){ spotSheet(sp, function(s2){ ED.spot = s2; renderEditor(); }); };
   document.getElementById('ed-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderEditor(); };
+  var ef = document.getElementById('ed-find'); if (ef) ef.onclick = function(){ findPlace(ED.items, function(){ renderEditor(); }); };
   LAYER.clearLayers();
   ED.items.forEach(function(it){ drawItem(it, function(x){ if (!DRAW) itemSheet(x); }); });
   renderEditorBottom();
@@ -895,6 +910,27 @@ function inatNearby(it, p, box, redraw){
   }, function(){ box.innerHTML = '<div class="hint">Couldn’t reach iNaturalist right now.</div>'; });
 }
 
+// ---------- find a place (shared search: suggestions as you type, OSM via Photon; things in this spot first) ----------
+function findPlace(items, restore){
+  var top = document.getElementById('mtop');
+  top.innerHTML = '<input type="search" id="fp-q" class="mtitle" style="cursor:text" placeholder="Town, lake, trailhead, peak…" autocomplete="off"/><button class="pill" id="fp-x">✕</button>';
+  var inp = document.getElementById('fp-q');
+  document.getElementById('fp-x').onclick = restore;
+  ASPlaceSearch.attach(inp, {
+    light: document.documentElement.getAttribute('data-theme') !== 'dark' && !(matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.getAttribute('data-theme') !== 'light'),
+    near: function(){ var c = map.getCenter(); return { lat:c.lat, lng:c.lng }; },
+    local: function(q){ q = q.toLowerCase(); return (items || []).filter(function(i){ return i.name && i.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 4)
+      .map(function(i){ var c = centre(i.pts); return { name:i.name, sub:KINDS[i.kind].label + ' in this spot', lat:c[0], lng:c[1], id:i.id, icon:itemIcon(i) }; }); },
+    onPick: function(pl){
+      // Photon extent = [west, north, east, south]
+      if (pl.extent && pl.extent.length === 4) map.fitBounds([[pl.extent[3], pl.extent[0]], [pl.extent[1], pl.extent[2]]], { maxZoom:15 });
+      else map.setView([pl.lat, pl.lng], Math.max(map.getZoom(), 14));
+      restore();
+    }
+  });
+  setTimeout(function(){ inp.focus(); }, 30);
+}
+
 // ============================================================
 // SPOT PAGE (read-only, for you and whoever you shared it with)
 // ============================================================
@@ -919,9 +955,10 @@ function openView(id){
 function renderView(fit){
   var sp = VW.spot, items = VW.items, p = PRIV[sp.privacy];
   document.getElementById('mtop').innerHTML = '<button class="pill" id="vw-back">‹</button><div class="mtitle">' + esc(sp.name) + '</div>'
-    + '<button class="pill" id="vw-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button>' + (sp.mine ? '<button class="pill dark" id="vw-edit">✏️ Edit</button>' : '');
+    + (window.ASPlaceSearch ? '<button class="pill" id="vw-find" aria-label="Find a place">🔎</button>' : '') + '<button class="pill" id="vw-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button>' + (sp.mine ? '<button class="pill dark" id="vw-edit">✏️ Edit</button>' : '');
   document.getElementById('vw-back').onclick = function(){ go('list'); };
   document.getElementById('vw-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderView(); };
+  var vf = document.getElementById('vw-find'); if (vf) vf.onclick = function(){ findPlace(VW.items, function(){ renderView(); }); };
   var eb = document.getElementById('vw-edit'); if (eb) eb.onclick = function(){ go('edit', sp.id); };
   LAYER.clearLayers();
   var ord = items.slice().sort(function(a, b){ return KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind); });
@@ -1143,19 +1180,8 @@ function openSignIn(after){
     });
   };
 }
-document.getElementById('me').addEventListener('click', function(){
-  if (!ME) return openSignIn(function(){ go('list'); });
-  var p = AS.auth.profile && AS.auth.profile();
-  var s = openSheet('<button class="x" id="x">×</button><h3>' + esc((p && (p.display_name || p.name)) || 'Signed in') + '</h3>'
-    + '<a class="btn wide" href="' + PROFILE_URL + '?from=spots" style="margin-top:8px">My profile</a><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>'
-    + '<div class="sheetlogo" role="img" aria-label="ActionSync" style="margin-top:16px;height:22px"></div><div class="hint">Spots ' + STAMP + '. Your spots are never sold or farmed for anything.</div>');
-  s.querySelector('#x').onclick = closeSheet;
-  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); go('list'); }); };
-});
 function setMe(u){
   ME = u || null; CREWS = null; FRIENDS = null;
-  var p = AS.auth.profile && AS.auth.profile();
-  document.getElementById('me').textContent = ME ? ((p && (p.first_name || (p.display_name || p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
 }
 
 // ---------- start ----------
