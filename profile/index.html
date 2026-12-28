@@ -269,14 +269,27 @@ function meHtml(){
       + rowHtml('👥', 'Friends', 'Your crew', null, 'data-go="friends"')
       + rowHtml('⚙️', 'Settings', 'Town, time zone, kids, privacy, account', null, 'data-go="settings"')
     + '</div>'
+    + sharingHtml()
     + '<div class="note">This is your one ActionSync profile. Everything here shows the same in every app, and signing in here signs you in everywhere.</div>';
+}
+// What friends can see right now, with a preview and a one-tap way to share the rest with friends.
+function sharingHtml(){
+  var on = [], off = [];
+  Object.keys(PVIS).forEach(function(k){ var v = PROF[PVIS[k][0]] || 'private'; (v === 'private' ? off : on).push(PVIS[k][1]); });
+  return '<div class="sec">What friends see</div><div class="card" style="padding:12px 14px"><div class="note" style="margin:0">Your name, photo, town, likes and allergies'
+    + (on.length ? ', plus <b>' + esc(on.join(', ')) + '</b>' : '') + '.'
+    + (off.length ? ' Only you see: ' + esc(off.join(', ')) + '.' : '') + '</div>'
+    + '<div class="acts"><a class="btn small" href="?u=' + encodeURIComponent(ME.id) + '&as=friend">👀 See what friends see</a>'
+    + (off.length ? '<button class="btn small ghost" id="share-all">Share the rest with friends</button>' : '') + '<a class="btn small ghost" href="#" data-go-sub="privacy">Choose</a></div></div>';
 }
 
 // ---- Likes ----
 function likesHtml(){
   var t = FCP.taste || {}, q = LQ.trim().toLowerCase(), counts = {};
-  CATALOG.forEach(function(c){ if (t[c[0]]) counts[c[2]] = (counts[c[2]] || 0) + 1; });
-  var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : c[2] === LCAT; }).map(function(c){
+  CATALOG.forEach(function(c){ if (t[c[0]]) counts[c[2]] = (counts[c[2]] || 0) + 1; if (t[c[0]] === 2) counts.loved = (counts.loved || 0) + 1; if (t[c[0]] < 0) counts.dislike = (counts.dislike || 0) + 1; });
+  // Besides the categories: everything you love, and everything you've said Nah / No way to, across all of them.
+  var pick = function(c){ return LCAT === 'loved' ? t[c[0]] === 2 : LCAT === 'dislike' ? t[c[0]] < 0 : c[2] === LCAT; };
+  var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : pick(c); }).map(function(c){
     var cur = t[c[0]] || 0;
     return '<div class="trow"><span class="tn">' + esc(c[1]) + (c[0].indexOf('c:') === 0 ? ' <i style="color:var(--soft);font-style:normal;font-size:11px">(added)</i>' : '') + '</span><span class="lv">'
       + LEVELS.map(function(l){ return '<button class="lvbtn' + (cur === l[0] ? ' on ' + (l[0] < 0 ? 'n' : 'p') + Math.abs(l[0]) : '') + '" title="' + l[2] + '" data-rate="' + c[0] + '" data-lvl="' + l[0] + '">' + l[1] + '</button>'; }).join('')
@@ -284,7 +297,11 @@ function likesHtml(){
   }).join('');
   return '<div class="sec">Your likes</div><div class="note" style="margin-top:0">Rate what you like. Tap a rating again to clear it. Friend Calendar builds plan ideas around what you and your friends both like.</div>'
     + '<div class="field" style="margin-top:10px"><input type="text" id="lk-q" placeholder="Search all ' + CATALOG.length + ' items" value="' + esc(LQ) + '"/></div>'
-    + (q ? '' : '<div class="chips">' + CATS.map(function(c){ return '<button class="chip' + (c[0] === LCAT ? ' on' : '') + '" data-lcat="' + c[0] + '">' + esc(c[1]) + (counts[c[0]] ? ' (' + counts[c[0]] + ')' : '') + '</button>'; }).join('') + '</div>')
+    + (q ? '' : '<div class="chips">' + CATS.map(function(c){ return '<button class="chip' + (c[0] === LCAT ? ' on' : '') + '" data-lcat="' + c[0] + '">' + esc(c[1]) + (counts[c[0]] ? ' (' + counts[c[0]] + ')' : '') + '</button>'; }).join('')
+      + '<button class="chip' + (LCAT === 'loved' ? ' on' : '') + '" data-lcat="loved">❤️ Loves' + (counts.loved ? ' (' + counts.loved + ')' : '') + '</button>'
+      + '<button class="chip' + (LCAT === 'dislike' ? ' on' : '') + '" data-lcat="dislike">👎 Dislikes' + (counts.dislike ? ' (' + counts.dislike + ')' : '') + '</button>'
+      + '<button class="chip" data-go="avoid">⚠️ Allergies & diet ›</button></div>'
+      + ((LCAT === 'loved' || LCAT === 'dislike') && !rows ? '<div class="empty">' + (LCAT === 'loved' ? 'Nothing rated Love yet.' : 'Nothing rated Nah or No way yet.') + '</div>' : ''))
     + (rows || '<div class="empty">Nothing matches. Add it below.</div>')
     + '<div class="sec">Add something</div><div class="row2"><div class="field"><input type="text" id="cu-name" maxlength="60" placeholder="e.g. Pickleball, Pho"/></div>'
     + '<div class="field"><select id="cu-cat">' + CATS.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === LCAT ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select></div></div>'
@@ -490,6 +507,7 @@ function bind(){
     var t = e.target.closest('button,a,[data-walk]'); if (!t) return;
     var d = t.dataset;
     if (d.go) { e.preventDefault(); go(d.go); return; }
+    if (d.goSub) { e.preventDefault(); SET_SUB = d.goSub; go('settings'); return; }
     if (d.lcat) { LCAT = d.lcat; draw(); return; }
     if (d.rate) { rate(d.rate, +d.lvl); return; }
     if (d.av) { setAvoid(d.av, d.label, d.sev); return; }
@@ -507,6 +525,8 @@ function bind(){
     switch (t.id) {
       case 'ph-pick': document.getElementById('ph-file').click(); return;
       case 'pf-save': saveName(); return;
+      case 'share-all': var sp = {}; Object.keys(PVIS).forEach(function(k){ if ((PROF[PVIS[k][0]] || 'private') === 'private') sp[PVIS[k][0]] = 'crew'; });
+        if (Object.keys(sp).length) saveProf(sp, 'Friends can now see all of it. Change any part in Settings.'); return;
       case 'cu-add': addCustom(document.getElementById('cu-name').value, document.getElementById('cu-cat').value); return;
       case 'av-add': var al = document.getElementById('av-name').value.trim(); if (!al) return;
         var pre = AVOID_PRESETS.filter(function(a){ return slug(a[1]) === slug(al); })[0], a2 = Object.assign({}, FCP.avoids || {});
@@ -741,18 +761,92 @@ function loadCrew(){
 
 // ---- A friend's profile (/profile/?u=<id>) ----------------------------------------------------------------
 // Read-only, and only what THEY allow you to see (fc_friend_profile, SQL section 105): a section they keep to
-// themselves is left out by the database, not just hidden here.
-var FR = null, FR_LMODE = null, FR_OPEN = {};
+// themselves is left out by the database, not just hidden here. Gear sizes, weights, calendar details and anything
+// set to "Only me" never come back. ?u=<your own id>&as=friend previews your profile the way a friend sees it.
+var FR = null, FR_LTAB = null, FR_OPEN = {}, FR_PREVIEW = false;
 function loadFriend(id){
-  return sb().rpc('fc_friend_profile', { p_user:id }).then(function(r){
+  FR_PREVIEW = id === ME.id && QS.get('as') === 'friend';
+  var c = sb();
+  return Promise.all([
+    c.rpc('fc_friend_profile', { p_user:id }),
+    c.from('gear_listings').select('id,title,price,photos,town,created_at').eq('seller_id', id).eq('status', 'active').order('created_at', { ascending:false }).limit(12).then(function(r){ return r; }, function(){ return {}; }),
+    FR_PREVIEW ? c.from('map_media').select('id,privacy').eq('user_id', ME.id).then(function(r){ return r; }, function(){ return {}; }) : Promise.resolve({})
+  ]).then(function(rs){
+    var r = rs[0];
     if (r.error) { FR = { found:false, reason:/fc_friend_profile|schema cache|does not exist/i.test(r.error.message) ? 'sql' : 'error', msg:r.error.message }; drawFriend(); return; }
-    FR = r.data || { found:false }; drawFriend();
+    FR = r.data || { found:false };
+    if (FR.found) {
+      FR.listings = Array.isArray(rs[1].data) ? rs[1].data : [];
+      if (FR_PREVIEW) asFriendSees(FR, Array.isArray(rs[2].data) ? rs[2].data : []);
+    }
+    drawFriend();
     var ph = (FR.photos || []).map(function(m){ return m.thumb_path || m.path; }).filter(Boolean);
-    if (ph.length) sb().storage.from('map-media').createSignedUrls(ph, 3600).then(function(x){
+    if (ph.length) c.storage.from('map-media').createSignedUrls(ph, 3600).then(function(x){
       var u = {}; (x.data || []).forEach(function(y){ if (y && y.signedUrl && !y.error) u[y.path] = y.signedUrl; });
       (FR.photos || []).forEach(function(m){ m.url = u[m.thumb_path || m.path] || ''; }); drawFriend();
     }, function(){});
   }, function(){ FR = { found:false, reason:'error' }; drawFriend(); });
+}
+// Your own profile comes back whole; strip it to what a friend would get, using your own settings.
+function asFriendSees(f, media){
+  var see = function(col){ var v = PROF[col] || 'private'; return v === 'crew' || v === 'public'; };
+  f.rel = 'crew';
+  if (!see('stats_vis')) delete f.stats;
+  if (!see('activity_vis')) delete f.activity;
+  if (!see('pets_vis')) delete f.pets;
+  if (!see('certs_vis')) delete f.certs;
+  if (!see('gear_vis')) delete f.gear;
+  if (!see('crew_vis')) { delete f.mutual; delete f.friend_count; } else f.mutual = [];
+  if (!see('photos_vis')) delete f.photos;
+  else { var priv = {}; media.forEach(function(m){ if (m.privacy === 'private') priv[m.id] = 1; }); f.photos = (f.photos || []).filter(function(m){ return !priv[m.id]; }); }
+}
+function avoidLabel(k, e){ if (e && e.label) return e.label; var pr = AVOID_PRESETS.filter(function(x){ return x[0] === k; })[0]; return pr ? pr[1] : (k.indexOf('x:') === 0 ? k.slice(2) : k); }
+function chipList(items, keyName, mark){
+  var open = FR_OPEN[keyName], shown = open ? items : items.slice(0, 8);
+  return '<div class="chips">' + shown.map(mark).join('')
+    + (items.length > 8 ? '<button class="chip" data-fmore="' + keyName + '" style="color:var(--soft)">' + (open ? 'Show less' : '+' + (items.length - 8) + ' more') + '</button>' : '') + '</div>';
+}
+function friendLikesHtml(f){
+  (Array.isArray(f.custom_items) ? f.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
+  var mine = (FCP && FCP.taste) || {}, likes = [], dislikes = [];
+  CATALOG.forEach(function(c){ var v = f.taste[c[0]]; if (!v) return; var it = { k:c[0], l:c[1], cat:c[2], v:v, both:v > 0 && mine[c[0]] > 0, clash:v > 0 && mine[c[0]] < 0 };
+    if (v > 0) likes.push(it); else dislikes.push(it); });
+  var av = f.avoids || {}, avoids = Object.keys(av).filter(function(k){ return av[k] && av[k].sev; }).map(function(k){ return { k:k, l:avoidLabel(k, av[k]), sev:av[k].sev }; })
+    .sort(function(a, b){ var o = { allergy:0, avoid:1, prefer:2 }; return (o[a.sev] - o[b.sev]) || a.l.localeCompare(b.l); });
+  var both = likes.filter(function(x){ return x.both; });
+  // One row of category tabs: in common, then each category, then allergies and dislikes. Only tabs with something in them.
+  var tabs = [['both', '🤝 In common', both.length], ['all', '❤️ All likes', likes.length]];
+  CATS.forEach(function(c){ var n = likes.filter(function(x){ return x.cat === c[0]; }).length; if (n) tabs.push([c[0], c[1], n]); });
+  tabs.push(['allergy', '⚠️ Allergies & diet', avoids.length], ['dislike', '👎 Dislikes', dislikes.length]);
+  tabs = tabs.filter(function(t){ return t[2] > 0; });
+  var h = '<div class="sec">Likes</div>';
+  if (!tabs.length) return h + '<div class="empty">Nothing rated yet.</div>';
+  if (!FR_LTAB || !tabs.some(function(t){ return t[0] === FR_LTAB; })) FR_LTAB = tabs[0][0];
+  h += '<div class="chips" style="margin-bottom:8px">' + tabs.map(function(t){ return '<button class="chip' + (t[0] === FR_LTAB ? ' on' : '') + '" data-flt="' + t[0] + '">' + esc(t[1]) + ' (' + t[2] + ')</button>'; }).join('') + '</div>';
+  var likeChip = function(showBoth){ return function(it){ var g = showBoth && it.both;
+    return '<span class="chip" style="cursor:default' + (g ? ';border-color:var(--good);background:var(--good-bg)' : '') + '"' + (g ? ' title="You like this too"' : '') + '>' + (it.v === 2 ? '❤️ ' : '') + esc(it.l) + '</span>'; }; };
+  var sortLikes = function(a, b){ return (b.both - a.both) || (b.v - a.v) || a.l.localeCompare(b.l); };
+  var grouped = function(list, showBoth){ var out = '';
+    CATS.forEach(function(c){ var inCat = list.filter(function(x){ return x.cat === c[0]; }).sort(sortLikes); if (!inCat.length) return;
+      out += '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">' + esc(c[1]) + ' <span style="color:var(--soft);font-weight:400">' + inCat.length + '</span></div>' + chipList(inCat, FR_LTAB + ':' + c[0], likeChip(showBoth)); });
+    return out; };
+  if (FR_LTAB === 'both') h += grouped(both, false) + '<div class="note" style="margin-top:6px">Things you’ve both rated Like or Love. Plan ideas start here. ❤️ = they love it</div>';
+  else if (FR_LTAB === 'all') h += grouped(likes, true) + '<div class="note" style="margin-top:6px">❤️ = loves · green = you like it too</div>';
+  else if (FR_LTAB === 'allergy') {
+    var g = function(sev, title, red){ var l = avoids.filter(function(x){ return x.sev === sev; }); if (!l.length) return '';
+      return '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">' + title + '</div>' + chipList(l, 'av:' + sev, function(x){ return '<span class="chip" style="cursor:default' + (red ? ';border-color:var(--bad);color:var(--bad)' : '') + '">' + esc(x.l) + '</span>'; }); };
+    h += g('allergy', '⚠️ Allergies — keep away', true) + g('avoid', 'Avoids', false) + g('prefer', 'Would rather not', false)
+      + '<div class="note" style="margin-top:6px">Plan suggestions already steer around these.</div>';
+  } else if (FR_LTAB === 'dislike') {
+    var no = dislikes.filter(function(x){ return x.v <= -2; }).sort(sortLikes), nah = dislikes.filter(function(x){ return x.v === -1; }).sort(sortLikes);
+    var dc = function(it){ return '<span class="chip" style="cursor:default">' + esc(it.l) + '</span>'; };
+    h += (no.length ? '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">No way</div>' + chipList(no, 'dis:no', dc) : '')
+      + (nah.length ? '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">Nah</div>' + chipList(nah, 'dis:nah', dc) : '');
+  } else {
+    var inCat = likes.filter(function(x){ return x.cat === FR_LTAB; }).sort(sortLikes);
+    h += chipList(inCat, 'cat:' + FR_LTAB, likeChip(true)) + '<div class="note" style="margin-top:6px">❤️ = loves · green = you like it too</div>';
+  }
+  return h;
 }
 function drawFriend(){
   document.getElementById('tabs').style.display = 'none';
@@ -764,57 +858,41 @@ function drawFriend(){
       + '</div><div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div></div>';
     return;
   }
-  var st = f.stats, h = '<div class="card"><div class="who">' + avatar(f, 'av') + '<div style="min-width:0"><div class="nm">' + esc(f.name || 'ActionSync member') + '</div>'
+  var first = esc((f.name || 'They').split(' ')[0]), st = f.stats, h = '';
+  if (FR_PREVIEW) h += '<div class="card" style="background:var(--accent-bg);border-color:var(--accent)"><b>👀 This is what your friends see.</b><div class="note" style="margin:4px 0 0">Change it any time in <a href="?tab=settings&sub=privacy">Settings → Who can see what</a>.</div></div>';
+  h += '<div class="card"><div class="who">' + avatar(f, 'av') + '<div style="min-width:0"><div class="nm">' + esc(f.name || 'ActionSync member') + '</div>'
     + '<div class="sub">' + [f.username ? '@' + f.username : '', f.location || ''].filter(Boolean).map(esc).join(' · ') + '</div>'
-    + '<div class="sub">' + (f.rel === 'crew' ? '👥 Friends' : f.rel === 'self' ? 'This is you' : '') + '</div></div></div>'
+    + '<div class="sub">' + (f.rel === 'crew' ? '👥 Friends' : '') + '</div></div></div>'
     + (st ? '<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>' + (+st.trace || 0).toLocaleString() + '</b><span>Trace</span></div><div><b>' + (st.trips || 0) + '</b><span>Trips</span></div><div><b>' + (st.km || 0) + '</b><span>km</span></div></div>' : '')
-    + (f.rel === 'crew' ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a></div>' : '')
+    + (f.rel === 'crew' && !FR_PREVIEW ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a></div>' : '')
     + '</div>';
-  // Likes: theirs, and the ones you have in common (that's what plan ideas are built from).
-  if (f.taste) {
-    (Array.isArray(f.custom_items) ? f.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
-    // Grouped by category (Food, Drinks, Outdoors…), each showing a few with "+N more", so a long list stays readable.
-    // Two views: what you have in common (default, when there is any) and everything they like. ❤️ = loves.
-    var mine = (FCP && FCP.taste) || {}, all = [], both = [];
-    CATALOG.forEach(function(c){ var v = f.taste[c[0]]; if (!(v > 0)) return; var it = { k:c[0], l:c[1], cat:c[2], love:v === 2, both:mine[c[0]] > 0 }; all.push(it); if (it.both) both.push(it); });
-    if (FR_LMODE === null) FR_LMODE = both.length ? 'both' : 'all';
-    var list = FR_LMODE === 'both' ? both : all;
-    h += '<div class="sec">Likes</div>';
-    if (!all.length) h += '<div class="empty">No likes rated yet.</div>';
-    else {
-      h += '<div class="chips" style="margin-bottom:6px"><button class="chip' + (FR_LMODE === 'both' ? ' on' : '') + '" data-flm="both">🤝 You both like (' + both.length + ')</button>'
-        + '<button class="chip' + (FR_LMODE === 'all' ? ' on' : '') + '" data-flm="all">Everything they like (' + all.length + ')</button></div>';
-      if (!list.length) h += '<div class="empty">Nothing in common yet. Rate more things in your Likes tab and it shows up here.</div>';
-      CATS.forEach(function(c){
-        var inCat = list.filter(function(it){ return it.cat === c[0]; }).sort(function(a, b){ return (FR_LMODE === 'all' ? (b.both - a.both) : 0) || (b.love - a.love) || a.l.localeCompare(b.l); });
-        if (!inCat.length) return;
-        var open = FR_OPEN[c[0]], shown = open ? inCat : inCat.slice(0, 6);
-        h += '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">' + esc(c[1]) + ' <span style="color:var(--soft);font-weight:400">' + inCat.length + '</span></div><div class="chips">'
-          + shown.map(function(it){ return '<span class="chip" style="cursor:default' + (FR_LMODE === 'all' && it.both ? ';border-color:var(--good);background:var(--good-bg)' : '') + '"' + (FR_LMODE === 'all' && it.both ? ' title="You like this too"' : '') + '>' + (it.love ? '❤️ ' : '') + esc(it.l) + '</span>'; }).join('')
-          + (inCat.length > 6 ? '<button class="chip" data-fmore="' + c[0] + '" style="color:var(--soft)">' + (open ? 'Show less' : '+' + (inCat.length - 6) + ' more') + '</button>' : '') + '</div>';
-      });
-      h += '<div class="note" style="margin-top:6px">❤️ = loves' + (FR_LMODE === 'all' ? ' · green = you like it too' : '') + '</div>';
-    }
-    var av = f.avoids || {}, al = Object.keys(av).filter(function(k){ return av[k] && av[k].label; });
-    if (al.length) h += '<div class="sec">Allergies & avoids</div>' + '<div class="chips">' + al.map(function(k){ var e = av[k];
-      return '<span class="chip" style="cursor:default' + (e.sev === 'allergy' ? ';border-color:var(--bad);color:var(--bad)' : '') + '">' + (e.sev === 'allergy' ? '⚠️ ' : '') + esc(e.label) + (e.sev === 'allergy' ? ' (allergy)' : e.sev === 'prefer' ? ' (prefers not)' : '') + '</span>'; }).join('') + '</div>';
-  }
-  if (f.activity) h += '<div class="sec">Activity</div>' + (f.activity.length ? f.activity.slice(0, 25).map(function(s){
-      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
-      return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + '</div></div></div>';
-    }).join('') : '<div class="empty">Nothing yet.</div>');
-  if (f.photos) h += '<div class="sec">Photos</div>' + (f.photos.length ? '<div class="grid">' + f.photos.map(function(m){
+  if (f.taste) h += friendLikesHtml(f);
+  if (f.photos && f.photos.length) h += '<div class="sec">Photos <span style="text-transform:none;font-weight:400">' + f.photos.length + '</span></div><div class="grid">' + f.photos.slice(0, FR_OPEN.photos ? 60 : 9).map(function(m){
       var u = safeImg(m.url); return '<a href="' + URLS.map + '?at=' + m.lat + ',' + m.lng + ',16" title="' + esc(m.caption || m.place_name || '') + '" style="' + (u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (m.kind === 'gif' ? '<b>GIF</b>' : '') + '</a>';
-    }).join('') + '</div>' : '<div class="empty">No photos yet.</div>');
-  if (f.pets && f.pets.length) h += '<div class="sec">Pets</div>' + f.pets.map(function(pt){ return '<div class="item"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div class="f"><b>' + esc(pt.name || '') + '</b>' + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>'; }).join('');
+    }).join('') + '</div>' + (f.photos.length > 9 ? '<div class="acts"><button class="btn small ghost" data-fmore="photos">' + (FR_OPEN.photos ? 'Show fewer' : 'Show all ' + f.photos.length) + '</button></div>' : '');
+  if (f.activity && f.activity.length) h += '<div class="sec">Activity</div>' + f.activity.slice(0, FR_OPEN.activity ? 40 : 6).map(function(s){
+      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
+      return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (s.source === 'checkin' ? ' · check-in' : '') + '</div></div></div>';
+    }).join('') + (f.activity.length > 6 ? '<div class="acts"><button class="btn small ghost" data-fmore="activity">' + (FR_OPEN.activity ? 'Show less' : 'Show all ' + f.activity.length) + '</button></div>' : '');
+  var gear = Array.isArray(f.gear) ? f.gear : [], sale = Array.isArray(f.listings) ? f.listings : [];
+  if (gear.length || sale.length) {
+    h += '<div class="sec">Gear</div>';
+    if (gear.length) { var cats = {}; gear.forEach(function(g){ var c = g.cat || 'Other'; (cats[c] = cats[c] || []).push(g); });
+      h += Object.keys(cats).sort().map(function(c){ return '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">' + esc(c) + '</div>'
+        + cats[c].map(function(g){ return '<div class="item"><div class="f">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.note ? '<div class="s">' + esc(g.note) + '</div>' : '') + '</div></div>'; }).join(''); }).join(''); }
+    if (sale.length) h += '<div style="margin:10px 0 2px;font-size:13px;font-weight:700">🏷️ For sale on Gear</div>' + sale.map(function(l){
+        var p = (l.photos || [])[0], u = p ? safeImg(sb().storage.from('gear-photos').getPublicUrl(p.t || p.p).data.publicUrl) : '';
+        return '<a class="item" style="align-items:center;text-decoration:none" href="' + URLS.gear + '?l=' + encodeURIComponent(l.id) + '"><span class="mini" style="border-radius:8px' + (u ? ';background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (u ? '' : '🏷️') + '</span><div class="f"><b>' + esc(l.title) + '</b><div class="s">$' + Math.round(+l.price || 0).toLocaleString() + (l.town ? ' · ' + esc(l.town) : '') + '</div></div><span class="s">View ›</span></a>';
+      }).join('');
+  }
   if (f.certs && f.certs.length) h += '<div class="sec">Certs</div>' + f.certs.map(function(c){ return '<div class="item"><div class="f"><b>' + esc(c.name || '') + '</b>' + (c.body ? '<div class="s">' + esc(c.body) + '</div>' : '') + '</div></div>'; }).join('');
-  if (f.gear && f.gear.length) h += '<div class="sec">Gear</div>' + f.gear.map(function(g){ return '<div class="item"><div class="f">' + (g.brand ? '<span class="s">' + esc(g.brand) + '</span> ' : '') + '<b>' + esc(g.name || '') + '</b>' + (g.cat ? '<div class="s">' + esc(g.cat) + '</div>' : '') + '</div></div>'; }).join('');
+  if (f.pets && f.pets.length) h += '<div class="sec">Pets</div>' + f.pets.map(function(pt){ return '<div class="item"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div class="f"><b>' + esc(pt.name || '') + '</b>' + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>'; }).join('');
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
-  h += '<div class="note">You see what ' + esc((f.name || 'they').split(' ')[0]) + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P05</div>';
+  h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P06</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
-  main.querySelectorAll('[data-flm]').forEach(function(b){ b.addEventListener('click', function(){ FR_LMODE = b.dataset.flm; drawFriend(); }); });
+  main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
   main.querySelectorAll('[data-fmore]').forEach(function(b){ b.addEventListener('click', function(){ FR_OPEN[b.dataset.fmore] = !FR_OPEN[b.dataset.fmore]; drawFriend(); }); });
 }
 
@@ -857,7 +935,7 @@ function load(){
     ]).then(function(rs){
       PROF = rs[0].data || {}; FCP = rs[1].data || {};
       var U = QS.get('u');
-      if (U && U !== ME.id) { document.getElementById('main').innerHTML = loading(); loadFriend(U); return; }
+      if (U && (U !== ME.id || QS.get('as') === 'friend')) { document.getElementById('main').innerHTML = loading(); loadFriend(U); return; }
       (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
       draw();
       c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
