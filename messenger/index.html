@@ -129,7 +129,7 @@ var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
 var CAL = ON_AS ? 'https://calendar.actionsync.com' : '';
 var MAP = ON_AS ? 'https://map.actionsync.com/outdoors/' : '/outdoors/';
 var PROFILE = ON_AS ? 'https://profile.actionsync.com/' : '/profile/';
-var GEAR = CAL + '/gear/';
+var GEAR = ON_AS ? 'https://gear.actionsync.com/gear/' : '/gear/';
 var SELF = '/messenger/';
 var FROM = { cal:['Calendar', CAL + '/'], map:['Map', MAP], gear:['Gear', GEAR], profile:['Profile', PROFILE] };
 
