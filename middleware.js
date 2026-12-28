@@ -5,14 +5,15 @@
 // WHO shared the link is to rewrite them here, before the response
 // leaves Vercel's edge. No ?from= (the bare app URL, or ?add= with no
 // name attached): index.html is served untouched.
-export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/profile/', '/gear', '/gear/', '/conditions', '/conditions/'] };
+export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/profile/', '/gear', '/gear/', '/conditions', '/conditions/', '/spots', '/spots/'] };
 
 // The apps' own addresses: the calendar at calendar.actionsync.com, the map at map.actionsync.com, the one
-// ActionSync profile at profile.actionsync.com, Gear at gear.actionsync.com, Conditions at conditions.actionsync.com.
+// ActionSync profile at profile.actionsync.com, Gear at gear.actionsync.com, Conditions at conditions.actionsync.com, Spots at spots.actionsync.com.
 // All serve this same project; the vercel.app address keeps working as before. Each app's page, opened on another
 // actionsync.com address, moves to its own. (messenger.actionsync.com isn't routed yet: it still shows the calendar.)
-const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/', 'gear.actionsync.com':'/gear/', 'conditions.actionsync.com':'/conditions/' };
+const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/', 'gear.actionsync.com':'/gear/', 'conditions.actionsync.com':'/conditions/', 'spots.actionsync.com':'/spots/' };
 const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com' };
+// spots: not in PAGE_HOST until spots.actionsync.com is live in Vercel, so /spots/ on other addresses isn't sent to a dead host.
 // An app whose folder may not be deployed yet: until /conditions/ exists, its address opens the map instead of a 404.
 const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/' };
 
