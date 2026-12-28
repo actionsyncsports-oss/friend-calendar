@@ -155,12 +155,9 @@ var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https:/
 function appUrl(sub, path){ return ON_AS ? 'https://' + sub + '.actionsync.com/' : path; }
 var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:appUrl('gear', '/gear/'), admin:CAL + '/admin/',
   conditions:appUrl('conditions', '/conditions/'), spots:appUrl('spots', '/spots/'),
-  // Messenger: chat.actionsync.com/messenger/ (same address the shared bar uses); the tile shows once /messenger/ answers.
+  // Messenger (live since 0bbe856): chat.actionsync.com/messenger/, the same address the shared bar uses.
   messenger:window.ASHeader ? ASHeader.url('messenger') : ON_AS ? 'https://chat.actionsync.com/messenger/' : '/messenger/' };
-var LIVE = {};   // apps whose folder might not be deployed yet: { messenger:true } once it answers
-['messenger'].forEach(function(k){
-  try { fetch('/' + k + '/', { method:'HEAD', cache:'no-store' }).then(function(r){ if (r.ok) { LIVE[k] = true; if (FR && FR.found) drawFriend(); else if (typeof redraw === 'function' && ME && TAB === 'me') redraw(); else if (!ME && document.querySelector('.apps')) renderSignIn(); } }, function(){}); } catch (e) {}
-});
+var LIVE = { messenger:true };   // apps that are live; a new app's tile or button can wait on its flag until it ships
 var FROM = { cal:['‹ Calendar', URLS.cal], calendar:['‹ Calendar', URLS.cal], map:['‹ Map', URLS.map], gear:['‹ Gear', URLS.gear],
   conditions:['‹ Conditions', URLS.conditions], spots:['‹ Spots', URLS.spots], messenger:['‹ Messages', URLS.messenger] };
 var TABS = [['me', 'Me'], ['photos', 'Photos'], ['activity', 'Activity'], ['trace', 'Trace'], ['likes', 'Likes'], ['avoid', 'Allergies'],
