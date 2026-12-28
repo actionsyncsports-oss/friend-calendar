@@ -17,15 +17,15 @@
   :root{
     --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
     --good:#4f7a5b; --good-bg:#d9e8dc; --warn-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4;
-    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+    --serif:'Young Serif',Georgia,serif; --wordmark:url(/actionsync-logo-light.png); --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
   }
   :root[data-theme="dark"]{
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
-    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark;
+    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; --wordmark:url(/actionsync-logo-dark.png);
   }
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
-    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; } }
+    --good:#6fb283; --good-bg:#1f3527; --warn-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; color-scheme:dark; --wordmark:url(/actionsync-logo-dark.png); } }
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.45 var(--sans);-webkit-tap-highlight-color:transparent}
   a{color:inherit}
@@ -33,6 +33,7 @@
   .hrow{max-width:640px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px}
   .wrap{max-width:640px;margin:0 auto;padding:0 16px 60px}
   .brand{font:400 22px var(--serif);display:flex;align-items:baseline;gap:8px;flex:1}
+  .brand .bword{height:24px;aspect-ratio:800 / 175;background:var(--wordmark) left center / contain no-repeat;align-self:center}
   .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
   .back{font:700 13px var(--sans);color:var(--accent);text-decoration:none;white-space:nowrap}
   .tabs{max-width:640px;margin:0 auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;padding:0 10px}
@@ -130,7 +131,7 @@
 </head>
 <body>
 <header>
-  <div class="hrow"><div class="brand">ActionSync <small>Profile</small></div><a class="back" id="back" style="display:none"></a></div>
+  <div class="hrow"><div class="brand"><span class="bword" role="img" aria-label="ActionSync"></span><small>Profile</small></div><a class="back" id="back" style="display:none"></a></div>
   <nav class="tabs" id="tabs" style="display:none"></nav>
 </header>
 <div class="wrap" id="main"><div class="note">Loading…</div></div>
@@ -151,11 +152,19 @@
 //   sessions + trace_points   activity and Trace; map_media + profile_photos  photos; pets + fc_pet_* RPCs
 var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
 var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https://map.actionsync.com' : '';
-var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:CAL + '/gear/', admin:CAL + '/admin/',
-  conditions:ON_AS ? 'https://conditions.actionsync.com/' : '/conditions/', spots:'/spots/' };   // Spots: working name, own subdomain once it's named
+// Every app on its own actionsync.com address; anywhere else (vercel.app, localhost) the folder on this host.
+function appUrl(sub, path){ return ON_AS ? 'https://' + sub + '.actionsync.com/' : path; }
+var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:appUrl('gear', '/gear/'), admin:CAL + '/admin/',
+  conditions:appUrl('conditions', '/conditions/'), spots:appUrl('spots', '/spots/'),
+  // messenger.actionsync.com isn't routed yet, so ask for the folder there; the tile shows once /messenger/ is deployed.
+  messenger:ON_AS ? 'https://messenger.actionsync.com/messenger/' : '/messenger/' };
+var LIVE = {};   // apps whose folder might not be deployed yet: { messenger:true } once it answers
+['messenger'].forEach(function(k){
+  try { fetch('/' + k + '/', { method:'HEAD', cache:'no-store' }).then(function(r){ if (r.ok) { LIVE[k] = true; if (typeof redraw === 'function' && ME && TAB === 'me') redraw(); else if (!ME && document.querySelector('.apps')) renderSignIn(); } }, function(){}); } catch (e) {}
+});
 var FROM = { cal:['‹ Friend Calendar', URLS.cal], map:['‹ Outdoors map', URLS.map], gear:['‹ Gear', URLS.gear] };
-var TABS = [['me', 'Me'], ['likes', 'Likes'], ['avoid', 'Allergies'], ['activity', 'Activity'], ['trace', 'Trace'], ['photos', 'Photos'],
-  ['pets', 'Pets'], ['certs', 'Certs'], ['gear', 'Gear'], ['friends', 'Friends'], ['settings', 'Settings']];
+var TABS = [['me', 'Me'], ['photos', 'Photos'], ['activity', 'Activity'], ['trace', 'Trace'], ['likes', 'Likes'], ['avoid', 'Allergies'],
+  ['pets', 'Pets & kids'], ['certs', 'Certs'], ['gear', 'Gear'], ['friends', 'Friends'], ['settings', 'Settings']];
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], friends:['crew_vis', 'Friends'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
 var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
@@ -231,9 +240,9 @@ function draw(){
   tabs.style.display = '';
   tabs.innerHTML = TABS.map(function(t){ return '<button class="' + (t[0] === TAB ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
-  var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:petsHtml,
+  var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P13</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P14</div>';
   bind();
 }
 function go(tab){
@@ -254,6 +263,8 @@ function appsHtml(){
   var a = [['📅', 'Friend Calendar', 'See when friends are free, make plans', URLS.cal], ['🗺️', 'Outdoors map', 'Trails, spots, conditions, photos', URLS.map],
     ['🎒', 'Gear', 'Buy and sell outdoor gear', URLS.gear], ['🌦️', 'Conditions', 'Is it good out there? Crags, snow, trails, skate, surf, rivers', URLS.conditions],
     ['📍', 'Spots', 'Set up your spot: areas, lines, bail-outs, picking and fishing', URLS.spots]];
+  // Makers joins here when it lands (Gear & Makers chat).
+  if (LIVE.messenger) a.push(['💬', 'Messenger', 'Chats with friends, groups and plans', URLS.messenger]);
   if (IS_ADMIN) a.push(['🛡', 'Admin', 'Moderation, tips, settings', URLS.admin]);
   return '<div class="sec">Your apps</div><div class="apps">' + a.map(function(x){
     return '<a class="app" href="' + esc(x[3]) + '"><div class="ic">' + x[0] + '</div><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></a>'; }).join('') + '</div>';
@@ -276,16 +287,16 @@ function meHtml(){
     + '</div>'
     + appsHtml()
     + '<div class="sec">Your profile</div><div class="list">'
-      + rowHtml('❤️', 'Likes', 'Food, drinks, outdoors, sports — what plans get built around', null, 'data-go="likes"')
-      + rowHtml('🚫', 'Allergies & avoids', 'Kept out of suggestions', null, 'data-go="avoid"')
+      + rowHtml('📷', 'Photos', 'Everything you’ve posted', null, 'data-go="photos"')
       + rowHtml('✅', 'Activity', 'Trips and “I did this today” check-ins', null, 'data-go="activity"')
       + rowHtml('📈', 'Trace', 'Your points, streak and how to earn more', null, 'data-go="trace"')
-      + rowHtml('📷', 'Photos', 'Everything you’ve posted', null, 'data-go="photos"')
-      + rowHtml('🐕', 'Pets', 'Your pets, walkers and walks', null, 'data-go="pets"')
+      + rowHtml('❤️', 'Likes & dislikes', 'Food, drinks, outdoors, sports — what plans get built around', null, 'data-go="likes"')
+      + rowHtml('🚫', 'Allergies & avoids', 'Kept out of suggestions', null, 'data-go="avoid"')
+      + rowHtml('🐕', 'Pets & kids', 'Your pets, walkers and walks, and your kids', null, 'data-go="pets"')
       + rowHtml('🎓', 'Certs', 'First aid, avalanche, guiding…', null, 'data-go="certs"')
       + rowHtml('🎿', 'Gear', 'The kit you own, and your sizes', null, 'data-go="gear"')
       + rowHtml('👥', 'Friends', 'Your crew', null, 'data-go="friends"')
-      + rowHtml('⚙️', 'Settings', 'Town, time zone, kids, privacy, account', null, 'data-go="settings"')
+      + rowHtml('⚙️', 'Settings', 'Town, time zone, privacy, account', null, 'data-go="settings"')
     + '</div>'
     + sharingHtml()
     + '<div class="note">This is your one ActionSync profile. Everything here shows the same in every app, and signing in here signs you in everywhere.</div>';
@@ -376,7 +387,7 @@ function withText(s){
 function activityHtml(){
   return (UPDS && UPDS.length ? updatesHtml(UPDS, true, 'myupd') + '<div class="note" style="margin-top:4px">Post Hometown notes from the Outdoors map: the 💬 Hometown chip, or a spot’s page.</div>' : '')
     + '<div class="sec">Activity</div>' + visRow('activity') + (!SESS ? loading() : SESS.length ? SESS.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 150).map(function(s){
-      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean), ci = s.source === 'checkin';
+      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? '+' + Math.round(+s.trace_total).toLocaleString() + ' Trace' : ''].filter(Boolean), ci = s.source === 'checkin';
       return '<div class="item"' + (s.walk_id ? ' data-walk="' + esc(s.walk_id) + '" style="cursor:pointer"' : '') + '><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
         + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
         + (withText(s) ? '<div class="s">with ' + esc(withText(s)) + '</div>' : '') + '</div>'
@@ -403,6 +414,19 @@ function photosHtml(){
       return '<button data-ph="' + i + '" aria-label="' + esc(ph.caption || 'Open photo') + '" style="' + st + '">' + inner + (ph.plan ? '<b style="left:auto;right:5px">📅</b>' : '') + '</button>';
     }).join('') + '</div><div class="note">Tap a photo to see it big, where it was taken, and the plan it came from. ✏️ Edit or delete it on the map.</div>'
     : '<div class="empty">No photos yet. Add photos and GIFs on the <a href="' + URLS.map + '">Outdoors map</a> (📷 Photos) — they show here.</div>');
+}
+
+// ---- Kids (on the Pets & kids tab; stored in friend_calendar_profiles.kids) ----
+function kidsHtml(){
+  var kids = Array.isArray(FCP.kids) ? FCP.kids : [];
+  return '<div class="sec">Kids</div><div class="note" style="margin-top:0">Add your kids so friends can plan playdates around ages, nap times, allergies or whatever’s worth knowing.</div>'
+      + (kids.length ? kids.map(function(k, i){
+          return '<div class="pet"><div class="row2"><div class="field"><input type="text" data-kid="' + i + '" data-k="name" maxlength="40" value="' + esc(k.name || '') + '" placeholder="Kid’s name"/></div>'
+            + '<div class="field"><input type="text" data-kid="' + i + '" data-k="age" maxlength="20" value="' + esc(k.age || '') + '" placeholder="Age (e.g. 4)"/></div></div>'
+            + '<textarea data-kid="' + i + '" data-k="note" maxlength="300" rows="2" placeholder="Notes — allergies, nap time, likes…">' + esc(k.note || '') + '</textarea>'
+            + '<button class="btn small danger" data-kid-del="' + i + '" style="margin-top:6px">Remove</button></div>';
+        }).join('') : '<div class="empty">No kids added yet.</div>')
+      + '<div class="acts"><button class="btn small ghost" id="kid-add">+ Add a kid</button><button class="btn small" id="kid-save">Save</button></div>';
 }
 
 // ---- Pets ----
@@ -483,7 +507,7 @@ function friendsHtml(){
 
 // ---- Settings ----
 function settingsHtml(){
-  var subs = [['area', 'My area'], ['kids', 'My kids'], ['privacy', 'Who can see what'], ['account', 'Account']];
+  var subs = [['area', 'My area'], ['privacy', 'Who can see what'], ['account', 'Account']];
   var h = '<div class="chips" style="margin-top:14px">' + subs.map(function(s){ return '<button class="chip' + (s[0] === SET_SUB ? ' on' : '') + '" data-sub="' + s[0] + '">' + s[1] + '</button>'; }).join('') + '</div>';
   if (SET_SUB === 'area') {
     var tz = FCP.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -494,16 +518,6 @@ function settingsHtml(){
       + '<div class="note" style="margin:-6px 0 10px">Set from your town. Friends in other zones see your free time at the right time for them.</div>'
       + '<div class="field"><label>Your colour in Friend Calendar</label><div class="sw">' + PERSON_COLORS.map(function(c){ return '<button type="button" data-color="' + c + '" class="' + (FCP.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>'; }).join('') + '</div></div>'
       + '<div class="err" id="ar-err"></div><button class="btn" id="ar-save">Save</button>';
-  } else if (SET_SUB === 'kids') {
-    var kids = Array.isArray(FCP.kids) ? FCP.kids : [];
-    h += '<div class="note" style="margin-top:0">Add your kids so friends can plan playdates around ages, nap times, allergies or whatever’s worth knowing.</div>'
-      + (kids.length ? kids.map(function(k, i){
-          return '<div class="pet"><div class="row2"><div class="field"><input type="text" data-kid="' + i + '" data-k="name" maxlength="40" value="' + esc(k.name || '') + '" placeholder="Kid’s name"/></div>'
-            + '<div class="field"><input type="text" data-kid="' + i + '" data-k="age" maxlength="20" value="' + esc(k.age || '') + '" placeholder="Age (e.g. 4)"/></div></div>'
-            + '<textarea data-kid="' + i + '" data-k="note" maxlength="300" rows="2" placeholder="Notes — allergies, nap time, likes…">' + esc(k.note || '') + '</textarea>'
-            + '<button class="btn small danger" data-kid-del="' + i + '" style="margin-top:6px">Remove</button></div>';
-        }).join('') : '<div class="empty">No kids added yet.</div>')
-      + '<div class="acts"><button class="btn small ghost" id="kid-add">+ Add a kid</button><button class="btn small" id="kid-save">Save</button></div>';
   } else if (SET_SUB === 'privacy') {
     var pv = PROF.profile_vis === 'public' ? 'public' : 'private';
     h += '<div class="note" style="margin-top:0">Your friends can open your profile and see what each section below allows. Everything starts as <b>Only me</b>. <b>Friends</b> means your crew. <b>Everyone</b> means anyone on ActionSync. Your likes, allergies and area are shared with friends for planning.</div>'
@@ -1120,7 +1134,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P13</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P14</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1246,14 +1260,16 @@ function drawFriend(){
     + (f.rel === 'crew' && !FR_PREVIEW ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a></div>' : '')
     + '</div>';
   h += updatesHtml(f.updates, false, 'frupd');
-  if (f.taste) h += friendLikesHtml(f);
   if (f.photos && f.photos.length) h += '<div class="sec">Photos <span style="text-transform:none;font-weight:400">' + f.photos.length + '</span></div><div class="grid">' + f.photos.slice(0, FR_OPEN.photos ? 60 : 9).map(function(m, i){
       var u = safeImg(m.url); return '<button data-fph="' + i + '" aria-label="' + esc(m.caption || m.place_name || 'Open photo') + '" style="' + (u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (m.kind === 'gif' ? '<b>GIF</b>' : '') + (m.plan ? '<b style="left:auto;right:5px">📅</b>' : '') + '</button>';
     }).join('') + '</div>' + (f.photos.length > 9 ? '<div class="acts"><button class="btn small ghost" data-fmore="photos">' + (FR_OPEN.photos ? 'Show fewer' : 'Show all ' + f.photos.length) + '</button></div>' : '');
   if (f.activity && f.activity.length) h += '<div class="sec">Activity</div>' + f.activity.slice(0, FR_OPEN.activity ? 40 : 6).map(function(s){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
-      return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (s.source === 'checkin' ? ' · check-in' : '') + '</div></div></div>';
+      return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (s.source === 'checkin' ? ' · check-in' : '') + '</div></div>'
+        + (+s.trace_total ? '<b style="white-space:nowrap;color:var(--good)">+' + Math.round(+s.trace_total).toLocaleString() + ' Trace</b>' : '') + '</div>';   // trace_total: fc_friend_profile, SQL section TBD
     }).join('') + (f.activity.length > 6 ? '<div class="acts"><button class="btn small ghost" data-fmore="activity">' + (FR_OPEN.activity ? 'Show less' : 'Show all ' + f.activity.length) + '</button></div>' : '');
+  if (f.taste) h += friendLikesHtml(f);
+  if (f.pets && f.pets.length) h += '<div class="sec">Pets</div>' + f.pets.map(function(pt){ return '<div class="item"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div class="f"><b>' + esc(pt.name || '') + '</b>' + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>'; }).join('');
   var gear = Array.isArray(f.gear) ? f.gear : [], sale = Array.isArray(f.listings) ? f.listings : [];
   if (gear.length || sale.length) {
     h += '<div class="sec">Gear</div>';
@@ -1266,11 +1282,10 @@ function drawFriend(){
       }).join('');
   }
   if (f.certs && f.certs.length) h += '<div class="sec">Certs</div>' + f.certs.map(function(c){ return '<div class="item"><div class="f"><b>' + esc(c.name || '') + '</b>' + (c.body ? '<div class="s">' + esc(c.body) + '</div>' : '') + '</div></div>'; }).join('');
-  if (f.pets && f.pets.length) h += '<div class="sec">Pets</div>' + f.pets.map(function(pt){ return '<div class="item"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div class="f"><b>' + esc(pt.name || '') + '</b>' + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>'; }).join('');
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P13</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P14</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1304,7 +1319,8 @@ function renderSignIn(msg){
 var QS = new URLSearchParams(location.search), FROM_KEY = FROM[QS.get('from')] ? QS.get('from') : '';
 if (FROM_KEY) { var bk = document.getElementById('back'); bk.textContent = FROM[FROM_KEY][0]; bk.href = FROM[FROM_KEY][1]; bk.style.display = ''; }
 if (TABS.some(function(t){ return t[0] === QS.get('tab'); })) TAB = QS.get('tab');
-if (/^(area|kids|privacy|account)$/.test(QS.get('sub') || '')) SET_SUB = QS.get('sub');
+if (/^(area|privacy|account)$/.test(QS.get('sub') || '')) SET_SUB = QS.get('sub');
+if (QS.get('sub') === 'kids') TAB = 'pets';   // old link to Settings → My kids
 function load(){
   return AS.auth.ready().then(function(){
     ME = AS.auth.user();
