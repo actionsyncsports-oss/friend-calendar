@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
 <style>
 :root{--bg:#0a0d14;--surface:#0d1320;--card:#111a2b;--border:#1f2937;--text:#f9fafb;--soft:#9ca3af;--dim:#4b5563;--cyan:#22d3ee;--green:#22c55e;--amber:#fbbf24;--red:#ef4444}
 *{box-sizing:border-box}
@@ -218,12 +220,17 @@ button{font-family:inherit}
 </head>
 <body>
 <div class="app">
-  <div class="top">
-    <div class="brand" role="img" aria-label="ActionSync Outdoors"><span class="bmark"></span><span class="bword"></span><span class="btxt"><span class="o1">Out</span><span class="o2">doors</span></span></div>
-    <div class="search"><input id="q" type="search" placeholder="Go to a town or park" autocomplete="off"/><div class="sres" id="sres"></div></div>
-    <button class="ibtn" id="me" title="Account" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+  <div class="top" id="as-top">
+    <div class="search"><input id="q" type="search" placeholder="Go to a town, park or trail" autocomplete="off"/></div>
     <button class="ibtn" id="locate" title="My location" aria-label="My location"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
   </div>
+  <script>
+  // The shared ActionSync bar (logo + app switcher, your photo → profile), with the map's search and locate button in it.
+  ASHeader.mount('#as-top', { app:'map', title:'Outdoors', replace:true,
+    slot:[document.querySelector('#as-top .search'), document.getElementById('locate')],
+    menu:[{ icon:'🗂', label:'Your stuff around here', onClick:function(){ openAccount(); } }],
+    onSignIn:function(){ openSignIn(); } });
+  </script>
   <div class="body">
     <div class="map-wrap">
       <div id="map"></div>
@@ -245,7 +252,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05f · outdoors</div>
+<div class="stamp">V05g · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2445,7 +2452,7 @@ function meName(){
   return prof && (prof.display_name || prof.first_name || prof.name || prof.username) || '';
 }
 function meButton(){
-  var b = document.getElementById('me'), nm = meName();
+  var b = document.getElementById('me'), nm = meName(); if (!b) return;   // the shared header's avatar shows you now
   b.innerHTML = !ME ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'
     : MEPROF && MEPROF.photo_url ? '<img src="' + esc(safeUrl(MEPROF.photo_url)) + '" alt="" style="width:30px;height:30px;border-radius:50%;object-fit:cover"/>'
     : '<b style="font-size:14px;color:var(--cyan)">' + esc((nm || 'Me').charAt(0).toUpperCase()) + '</b>';
@@ -2538,7 +2545,7 @@ function myActivitiesHere(){
       return (r.data || []).filter(function(a){ return haversine(CIRCLE.lat, CIRCLE.lng, a.start_lat, a.start_lng) <= CIRCLE.r; });
     }, function(){ return null; });
 }
-document.getElementById('me').addEventListener('click', openAccount);
+if (document.getElementById('me')) document.getElementById('me').addEventListener('click', openAccount);
 document.getElementById('sheet').addEventListener('click', function(e){ var a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignIn(); } });
 if (window.AS && AS.auth) { AS.auth.ready().then(function(r){ setMe(r && r.user); }); AS.auth.onChange(function(u){ if (!!u !== !!ME) setMe(u); }); }
 
@@ -3514,8 +3521,8 @@ function backStep(){
   if (sh.classList.contains('on')) { sh.onclick = sh.onchange = null; closeSheet(); if (!FOCUS) deselect(); return true; }
   if (document.getElementById('fpan').classList.contains('on')) { closeFPanel(); return true; }
   if (document.getElementById('map3d').style.display === 'block') { close3D(); return true; }
-  var sr = document.getElementById('sres');
-  if (sr && sr.style.display === 'block') { sr.style.display = 'none'; document.getElementById('q').blur(); return true; }
+  var qs = document.getElementById('q')._asps;
+  if (qs && qs.isOpen()) { qs.close(); document.getElementById('q').blur(); return true; }
   if (FOCUS || SEL) { deselect(); return true; }
   return false;
 }
@@ -3527,23 +3534,30 @@ window.addEventListener('popstate', function(){
   _exitArmed = setTimeout(function(){ _exitArmed = null; armBack(); }, 2000);
 });
 if (!history.state || !history.state.asoGuard) { try { history.replaceState({ asoBase:1 }, ''); } catch (e) {} armBack(); }
-// ---- Search (towns, parks) and location ----
-var _sq = null;
-document.getElementById('q').addEventListener('input', function(){
-  var v = this.value.trim(), box = document.getElementById('sres');
-  clearTimeout(_sq); if (v.length < 3) { box.style.display = 'none'; return; }
-  _sq = setTimeout(function(){
-    fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=ca&q=' + encodeURIComponent(v))
-      .then(function(r){ return r.json(); }).then(function(rs){
-        box.innerHTML = (rs || []).map(function(r){ return '<div data-ll="' + r.lat + ',' + r.lon + '">' + esc(r.display_name.split(',').slice(0, 3).join(',')) + '</div>'; }).join('') || '<div>No match</div>';
-        box.style.display = 'block';
-      }, function(){ box.style.display = 'none'; });
-  }, 450);
-});
-document.getElementById('sres').addEventListener('click', function(e){
-  var d = e.target.closest('[data-ll]'); if (!d) return;
-  var ll = d.dataset.ll.split(','); map.setView([+ll[0], +ll[1]], 12);
-  this.style.display = 'none'; document.getElementById('q').blur();
+// ---- Search (towns, parks, trails) and location ----
+// Suggestions as you type (shared ActionSync place search): places already on the map first, then towns and
+// places from OpenStreetMap (Photon). Picking one moves the map there; a map place opens its details.
+ASPlaceSearch.attach(document.getElementById('q'), {
+  near:function(){ var c = map.getCenter(); return { lat:c.lat, lng:c.lng }; },
+  local:function(q){
+    var ql = q.toLowerCase(), c = map.getCenter(), out = [];
+    Object.keys(PLACES).forEach(function(id){
+      var p = PLACES[id]; if (!p.name || !CATS[p.cat] || /^(wc|water|parking)$/.test(p.cat)) return;
+      var n = p.name.toLowerCase(), at = n.indexOf(ql); if (at === -1) return;
+      out.push({ p:p, score:(at === 0 ? 0 : 1) + (MAJOR[p.cat] ? 0 : 0.5) + haversine(c.lat, c.lng, p.lat, p.lng) / 50000 });
+    });
+    Object.keys(SPOTS).forEach(function(id){ var sp = SPOTS[id]; if (sp.lat != null && sp.name.toLowerCase().indexOf(ql) !== -1) out.push({ sp:sp, score:0.2 }); });
+    return out.sort(function(a, b){ return a.score - b.score; }).slice(0, 5).map(function(x){
+      if (x.sp) return { name:x.sp.name, sub:'Spot · ' + spotWho(x.sp), lat:x.sp.lat, lng:x.sp.lng, icon:'📍', id:x.sp.id, kind:'spot' };
+      var p = x.p; return { name:p.name, sub:CATS[p.cat].label + ' · ' + km(haversine(c.lat, c.lng, p.lat, p.lng)) + ' away', lat:p.lat, lng:p.lng, icon:glyphOf(p), id:p.id, kind:'place' };
+    });
+  },
+  onPick:function(x){
+    if (x.source === 'local' && x.kind === 'spot') { if (FSEL.indexOf('spots') === -1) toggleF('spots'); openSpotCard(x.id); return; }
+    if (x.source === 'local') { map.setView([x.lat, x.lng], Math.max(map.getZoom(), 14)); openPlace(x.id, true); return; }
+    if (x.extent && x.extent.length === 4) map.fitBounds([[x.extent[3], x.extent[0]], [x.extent[1], x.extent[2]]], { maxZoom:15 });
+    else map.setView([x.lat, x.lng], /^(city)$/.test(x.kind) ? 12 : /^(town|village|hamlet|suburb|neighbourhood|locality)$/.test(x.kind) ? 13 : 14);
+  }
 });
 var _meDot = null;
 function locate(quiet){

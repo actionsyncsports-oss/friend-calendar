@@ -1,0 +1,155 @@
+/* ============================================================
+   ActionSync — place search with suggestions as you type (every app)
+   ------------------------------------------------------------
+   Turns any text box into "type a few letters, pick from the list".
+   Suggestions come from your own app first (local spots, if you give a
+   `local` function), then from Photon (photon.komoot.io, OpenStreetMap
+   data, made for search-as-you-type). Nominatim is NOT used for this: its
+   usage policy forbids autocomplete.
+
+   Usage:
+
+     <input id="where" type="search" placeholder="Go to a town or park" autocomplete="off">
+     <script src="/actionsync-place-search.js"></script>
+     <script>
+       ASPlaceSearch.attach(document.getElementById('where'), {
+         onPick: function (p) { ... },   // p = { name, sub, lat, lng, kind, source:'local'|'osm', id?, data? }
+         near: function () { return { lat:49.7, lng:-123.15 }; },   // optional: rank results near here
+         local: function (q) { return [ { name, sub, lat, lng, id, icon } ]; },  // optional, sync or Promise
+         limit: 6,              // optional, OSM results (default 6)
+         countries: ['CA','US'], // optional, keep OSM results to these countries (default CA + US)
+         keepText: false        // optional: true leaves the picked name in the box (default clears it)
+       });
+     </script>
+
+   Keyboard: ↑ ↓ to move, Enter to pick, Esc to close. The list sits under the
+   box (position: fixed, so it never gets clipped by overflow:hidden parents).
+   ============================================================ */
+window.ASPlaceSearch = (function () {
+  'use strict';
+
+  var CSS = ''
+    + '.asps{position:fixed;z-index:5000;background:var(--asps-bg,#111a2b);color:var(--asps-text,#f9fafb);border:1px solid var(--asps-border,#1f2937);border-radius:12px;box-shadow:0 12px 32px rgba(0,0,0,.35);overflow:hidden;display:none;font-family:inherit;max-height:60vh;overflow-y:auto}'
+    + '.asps.light{--asps-bg:#fff;--asps-text:#14181f;--asps-border:#e3e7ec;--asps-soft:#5b6573}'
+    + '.asps-i{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--asps-border,#1f2937)}'
+    + '.asps-i:last-of-type{border-bottom:0}'
+    + '.asps-i.on,.asps-i:hover{background:rgba(34,211,238,.12)}'
+    + '.asps-ic{flex:none;width:22px;text-align:center;font-size:16px}'
+    + '.asps-t{min-width:0;flex:1}'
+    + '.asps-n{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.asps-s{font-size:12px;color:var(--asps-soft,#9ca3af);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.asps-h{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--asps-soft,#9ca3af);padding:7px 12px 3px}'
+    + '.asps-f{font-size:10.5px;color:var(--asps-soft,#9ca3af);padding:6px 12px;text-align:right}'
+    + '.asps-e{padding:10px 12px;font-size:13px;color:var(--asps-soft,#9ca3af)}';
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+
+  // What an OSM result is, in plain words, with an icon.
+  var KIND = {
+    city:['🏙', 'City'], town:['🏘', 'Town'], village:['🏡', 'Village'], hamlet:['🏡', 'Hamlet'], locality:['📍', 'Place'], suburb:['🏘', 'Neighbourhood'], neighbourhood:['🏘', 'Neighbourhood'],
+    park:['🌲', 'Park'], nature_reserve:['🌲', 'Nature reserve'], national_park:['🏞', 'National park'], protected_area:['🌲', 'Protected area'],
+    peak:['⛰', 'Peak'], volcano:['🌋', 'Volcano'], lake:['💧', 'Lake'], water:['💧', 'Water'], river:['〰️', 'River'], beach:['🏖', 'Beach'], bay:['🌊', 'Bay'], island:['🏝', 'Island'], glacier:['🧊', 'Glacier'],
+    trailhead:['🪧', 'Trailhead'], camp_site:['⛺', 'Campsite'], alpine_hut:['🛖', 'Hut'], wilderness_hut:['🛖', 'Hut'], winter_sports:['🏔', 'Ski area'], viewpoint:['👁', 'Viewpoint'],
+    road:['🛣', 'Road'], house:['🏠', 'Address'], street:['🛣', 'Street']
+  };
+  function kindOf(pr) {
+    var v = pr.osm_value, k = pr.osm_key, t = pr.type;
+    return KIND[v] || (k === 'highway' ? KIND.road : k === 'boundary' && v === 'national_park' ? KIND.national_park : KIND[t]) || ['📍', ''];
+  }
+  function photonUrl(q, o) {
+    var c = o.near && o.near();
+    return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=' + Math.min(15, (o.limit || 6) * 2) + '&lang=en'
+      + (c && isFinite(c.lat) && isFinite(c.lng) ? '&lat=' + (+c.lat).toFixed(3) + '&lon=' + (+c.lng).toFixed(3) + '&location_bias_scale=0.3' : '');
+  }
+
+  function attach(input, opts) {
+    opts = opts || {};
+    if (!input || input._asps) return input && input._asps;
+    if (!document.getElementById('asps-css')) { var st = document.createElement('style'); st.id = 'asps-css'; st.textContent = CSS; document.head.appendChild(st); }
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false');
+    var box = document.createElement('div'); box.className = 'asps' + (opts.light ? ' light' : ''); box.setAttribute('role', 'listbox');
+    document.body.appendChild(box);
+    var items = [], sel = -1, timer = null, seq = 0, ctl = null, lastQ = '';
+    var countries = (opts.countries || ['CA', 'US']).map(function (c) { return String(c).toUpperCase(); });
+
+    function place() {
+      var r = input.getBoundingClientRect();
+      box.style.left = Math.max(8, r.left) + 'px';
+      box.style.top = (r.bottom + 4) + 'px';
+      box.style.width = Math.min(Math.max(r.width, 260), window.innerWidth - 16) + 'px';
+    }
+    function show(on) { box.style.display = on ? 'block' : 'none'; input.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) place(); }
+    function draw(loading) {
+      var loc = items.filter(function (x) { return x.source === 'local'; }), osm = items.filter(function (x) { return x.source === 'osm'; });
+      function row(x) {
+        var i = items.indexOf(x);
+        return '<div class="asps-i' + (i === sel ? ' on' : '') + '" role="option" data-i="' + i + '"><span class="asps-ic">' + esc(x.icon || '📍') + '</span>'
+          + '<div class="asps-t"><div class="asps-n">' + esc(x.name) + '</div>' + (x.sub ? '<div class="asps-s">' + esc(x.sub) + '</div>' : '') + '</div></div>';
+      }
+      var h = '';
+      if (loc.length) h += (osm.length ? '<div class="asps-h">On the map</div>' : '') + loc.map(row).join('');
+      if (osm.length) h += (loc.length ? '<div class="asps-h">Places</div>' : '') + osm.map(row).join('') + '<div class="asps-f">Search © OpenStreetMap · Photon</div>';
+      if (!items.length) h = '<div class="asps-e">' + (loading ? 'Looking…' : 'No matches. Try a town, park or trail name.') + '</div>';
+      box.innerHTML = h; show(true);
+    }
+    function pick(i) {
+      var x = items[i]; if (!x) return;
+      show(false);
+      input.value = opts.keepText ? x.name : '';
+      input.blur();
+      if (opts.onPick) opts.onPick(x);
+    }
+    function run(q) {
+      var my = ++seq;
+      var localP = Promise.resolve(opts.local ? (function () { try { return opts.local(q); } catch (e) { return []; } })() : []);
+      localP.then(function (loc) {
+        if (my !== seq) return;
+        items = (loc || []).slice(0, 5).map(function (x) { return { name:x.name, sub:x.sub || '', lat:+x.lat, lng:+x.lng, icon:x.icon || '📍', id:x.id, data:x.data, kind:x.kind || 'spot', source:'local' }; });
+        sel = items.length ? 0 : -1; draw(true);
+        if (q.length < 3) { draw(false); return; }
+        if (ctl && ctl.abort) ctl.abort();
+        ctl = window.AbortController ? new AbortController() : null;
+        fetch(photonUrl(q, opts), ctl ? { signal:ctl.signal } : {}).then(function (r) { return r.ok ? r.json() : { features:[] }; }).then(function (j) {
+          if (my !== seq) return;
+          var seen = {};
+          var osm = (j.features || []).filter(function (f) {
+            var pr = f.properties || {};
+            return f.geometry && pr.name && (!pr.countrycode || countries.indexOf(String(pr.countrycode).toUpperCase()) !== -1);
+          }).map(function (f) {
+            var pr = f.properties, k = kindOf(pr), c = f.geometry.coordinates;
+            var where = [pr.city !== pr.name ? pr.city : '', pr.county, pr.state].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(', ');
+            return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
+          }).filter(function (x) { var key = x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; }).slice(0, opts.limit || 6);
+          items = items.concat(osm); if (sel < 0 && items.length) sel = 0;
+          draw(false);
+        }, function (e) { if (my === seq && !(e && e.name === 'AbortError')) draw(false); });
+      });
+    }
+    input.addEventListener('input', function () {
+      var q = input.value.trim(); clearTimeout(timer);
+      if (q.length < 2) { seq++; items = []; show(false); return; }
+      if (q === lastQ && box.style.display === 'block') return;
+      lastQ = q;
+      timer = setTimeout(function () { run(q); }, 250);
+    });
+    input.addEventListener('keydown', function (e) {
+      if (box.style.display !== 'block' || !items.length) { if (e.key === 'Escape') show(false); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % items.length; draw(false); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + items.length) % items.length; draw(false); }
+      else if (e.key === 'Enter') { e.preventDefault(); pick(sel < 0 ? 0 : sel); }
+      else if (e.key === 'Escape') { show(false); }
+    });
+    input.addEventListener('focus', function () { if (items.length && input.value.trim().length >= 2) draw(false); });
+    box.addEventListener('mousedown', function (e) { e.preventDefault(); });   // keep focus in the box while tapping
+    box.addEventListener('click', function (e) { var r = e.target.closest('[data-i]'); if (r) pick(+r.dataset.i); });
+    document.addEventListener('click', function (e) { if (e.target !== input && !box.contains(e.target)) show(false); });
+    window.addEventListener('resize', function () { if (box.style.display === 'block') place(); });
+    window.addEventListener('scroll', function () { if (box.style.display === 'block') place(); }, true);
+
+    input._asps = { close:function () { show(false); }, isOpen:function () { return box.style.display === 'block'; }, el:box };
+    return input._asps;
+  }
+
+  return { attach:attach };
+})();

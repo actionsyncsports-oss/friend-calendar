@@ -12,8 +12,7 @@ export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/
 // All serve this same project; the vercel.app address keeps working as before. Each app's page, opened on another
 // actionsync.com address, moves to its own. (messenger.actionsync.com isn't routed yet: it still shows the calendar.)
 const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/', 'gear.actionsync.com':'/gear/', 'conditions.actionsync.com':'/conditions/', 'spots.actionsync.com':'/spots/' };
-const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com' };
-// spots: not in PAGE_HOST until spots.actionsync.com is live in Vercel, so /spots/ on other addresses isn't sent to a dead host.
+const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com', spots:'spots.actionsync.com' };
 // An app whose folder may not be deployed yet: until /conditions/ exists, its address opens the map instead of a 404.
 const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/' };
 
