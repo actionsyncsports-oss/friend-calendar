@@ -157,6 +157,7 @@
   .chip.group{color:var(--accent)}
   #more-menu{position:absolute;right:18px;top:100%;z-index:40;background:var(--card);border:1.5px solid var(--rule);border-radius:14px;box-shadow:0 10px 28px rgba(0,0,0,.16);padding:6px;min-width:220px;display:flex;flex-direction:column;gap:2px}
   #more-menu[hidden]{display:none}
+  #more-menu a.btn{display:block;text-decoration:none;box-sizing:border-box}
   #topbar #more-menu .btn{box-shadow:none;background:transparent;border-radius:10px;text-align:left;width:100%;padding:12px 14px;font:600 14px var(--sans);color:var(--ink)}
   #topbar #more-menu .btn:hover{background:var(--accent-bg)}
   #topbar #more-menu .btn.signout{color:var(--busy)}
@@ -619,6 +620,7 @@
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
+    <a class="btn" id="msgr-link-btn" href="/messenger/link.html">💬 Move my chats to the Messenger app</a>
     <button class="btn ghost" id="install-btn" style="display:none">Install app</button>
     <button class="btn ghost" id="actionsync-sync-btn">ActionSync sync (later)</button>
     <button class="btn ghost signout" id="signout-btn">Sign out</button>
@@ -2805,15 +2807,19 @@ function joinPlan(plan, who){
   if (who === viewerId) syncPlanRsvp(plan, who, 'going');
 }
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
-function openPlanChat(plan){ var t = threadForPlan(plan); if (!t) return; renderThread(t.id); openSheet(); renderBadges(); }
+// Chats live in the Messenger app now (messenger/; SQL 115 keeps chat members in sync on the server).
+// On *.actionsync.com it has its own address; elsewhere (vercel.app, localhost) it's /messenger/ on this site.
+var MSG_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://messenger.actionsync.com/messenger/' : '/messenger/';
+function goMessenger(q){ location.href = MSG_URL + '?' + (q ? q + '&' : '') + 'from=cal'; }
+function openPlanChat(plan){ if (plan) goMessenger('plan=' + encodeURIComponent(plan.id)); }
 // A Gear pickup (section 112 makes the plan, id 'gear-<deal id>'): its chat lives in Gear, with the deal.
 // Off until Gear confirms the plan id and deal URL (manager, 2026-12-27); until then pickups just show no chat button.
 var GEAR_CHAT_LINK = true;
 function gearDealId(plan){ var m = /^gear-([A-Za-z0-9-]{1,64})$/.exec(String(plan.id || '')); return m ? m[1] : null; }
 // The plan's chat button: the calendar thread, or the Gear deal for a pickup, or nothing (no dead button).
 function planChatBtn(plan, attr){
-  if (threadForPlan(plan)) return '<button class="btn small ghost" ' + attr + '="' + plan.id + '">Open chat</button>';
   var d = GEAR_CHAT_LINK && gearDealId(plan);
+  if (!d) return '<button class="btn small ghost" ' + attr + '="' + plan.id + '">Open chat</button>';   // Messenger finds or makes the plan's chat
   return d ? '<a class="btn small ghost" href="/gear/?deal=' + encodeURIComponent(d) + '">Open the Gear chat</a>' : '';
 }
 function renderPlanSent(plan){
@@ -5953,7 +5959,7 @@ function openTarget(target, q){
   if (target === 'business') { loadMyBusiness().then(function(){ renderBadges(); openBizAccount(); }); return; }
   var m = /^(thread|plan|group):(.+)$/.exec(String(target || '')); if (!m) return;
   var kind = m[1], id = m[2];
-  if (kind === 'thread') { if (threadById(id)) { renderThread(id); openSheet(); } else { renderMessages(); openSheet(); } return; }
+  if (kind === 'thread') { goMessenger('thread=' + encodeURIComponent(id)); return; }   // old notification links land in the right chat
   if (kind === 'plan') {
     var pl = PLANS.filter(function(x){ return x.id === id; })[0];
     if (!pl) { showToast('That plan isn’t available any more.'); return; }
@@ -6084,9 +6090,7 @@ function renderFriendsList(){
   list.querySelectorAll('[data-frem]').forEach(function(b){ b.addEventListener('click', function(e){ e.stopPropagation(); renderReminderForm({ friendId:b.dataset.frem, back:renderFriends }); }); });
   list.querySelectorAll('[data-fmsg]').forEach(function(b){
     b.addEventListener('click', function(){
-      var members = [viewerId, b.dataset.fmsg], t = findChat(members);
-      if (!t) t = newThread('chat', '', members);
-      renderThread(t.id);
+      goMessenger('dm=' + encodeURIComponent(b.dataset.fmsg));
     });
   });
 }
@@ -7221,7 +7225,7 @@ function bindRemAlerts(card, redraw){
     r.notified_at = null; remSave(r);
     var w = remLocal(r.due_at); showToast('I’ll remind you ' + whenLabel(w.date, w.hour).replace(/^Today, /, 'at ').replace(/^Tomorrow, /, 'tomorrow at ')); redraw();
   }); });
-  card.querySelectorAll('[data-rmsg]').forEach(function(b){ b.addEventListener('click', function(){ var members = [viewerId, b.dataset.rmsg], t = findChat(members); if (!t) t = newThread('chat', '', members); renderThread(t.id); }); });
+  card.querySelectorAll('[data-rmsg]').forEach(function(b){ b.addEventListener('click', function(){ goMessenger('dm=' + encodeURIComponent(b.dataset.rmsg)); }); });
   card.querySelectorAll('[data-cuplan]').forEach(function(b){ b.addEventListener('click', function(){
     var x = b.dataset.cuplan.split('|'); markAlertsSeen(['cu|' + x[0] + '|' + nowLocal().date]); renderBadges();
     var d = parseDate(x[1]); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(x[1]);
@@ -7493,7 +7497,7 @@ function renderNotifsList(){
       markAlertsSeen([r.dataset.nkey]); renderBadges();
       if (r.dataset.nbiz) openBizAccount();
       else if (r.dataset.nrw) openMyRewards(renderNotifs);
-      else if (r.dataset.nthread) renderThread(r.dataset.nthread);
+      else if (r.dataset.nthread) goMessenger('thread=' + encodeURIComponent(r.dataset.nthread));
       else if (r.dataset.ndate) { var d = parseDate(r.dataset.ndate); closeSheet(); setViewMonth(d.getFullYear(), d.getMonth()); openDay(r.dataset.ndate); }
     });
   });
@@ -7524,7 +7528,7 @@ function announceRsvp(plan, who, st){
   var verb = { going:'is going', maybe:'might come', no:'can’t make it' }[st];
   if (t) sendMessage(t, null, memberInfo(who).name + ' ' + verb + '.', true);
 }
-document.getElementById('msg-btn').addEventListener('click', function(){ renderMessages(); openSheet(); });
+document.getElementById('msg-btn').addEventListener('click', function(){ goMessenger(''); });
 document.getElementById('notif-btn').addEventListener('click', function(){ renderNotifs(); openSheet(); });
 
 /* ---------------- LOCATION, LOCAL SPOTS, EVENTS ---------------- */
