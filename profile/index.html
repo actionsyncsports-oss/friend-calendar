@@ -154,8 +154,8 @@ var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https:/
 function appUrl(sub, path){ return ON_AS ? 'https://' + sub + '.actionsync.com/' : path; }
 var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:appUrl('gear', '/gear/'), admin:CAL + '/admin/',
   conditions:appUrl('conditions', '/conditions/'), spots:appUrl('spots', '/spots/'),
-  // Messenger lives on the calendar's address until messenger.actionsync.com is routed; the tile shows once /messenger/ answers.
-  messenger:CAL + '/messenger/' };
+  // Messenger: messenger.actionsync.com/messenger/ (same address the shared bar uses); the tile shows once /messenger/ answers.
+  messenger:window.ASHeader ? ASHeader.url('messenger') : ON_AS ? 'https://messenger.actionsync.com/messenger/' : '/messenger/' };
 var LIVE = {};   // apps whose folder might not be deployed yet: { messenger:true } once it answers
 ['messenger'].forEach(function(k){
   try { fetch('/' + k + '/', { method:'HEAD', cache:'no-store' }).then(function(r){ if (r.ok) { LIVE[k] = true; if (FR && FR.found) drawFriend(); else if (typeof redraw === 'function' && ME && TAB === 'me') redraw(); else if (!ME && document.querySelector('.apps')) renderSignIn(); } }, function(){}); } catch (e) {}
