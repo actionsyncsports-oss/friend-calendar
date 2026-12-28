@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="robots" content="noindex"/>
+<title>Link your chats · ActionSync Messenger</title>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<style>
+  :root{ --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --bad:#a2483c; color-scheme:light dark; }
+  @media (prefers-color-scheme: dark){ :root{ --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --bad:#e0786c; } }
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.45 'Karla','Helvetica Neue',Arial,sans-serif}
+  .wrap{max-width:520px;margin:0 auto;padding:22px 16px 40px}
+  h1{font:400 26px 'Young Serif',Georgia,serif;margin:0 0 6px}
+  .hint{color:var(--soft);font-size:14px}
+  .btn{display:inline-block;background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:11px 18px;font:700 15px inherit;font-family:inherit;cursor:pointer;width:100%;margin-top:10px;text-align:center;text-decoration:none}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .code{font:700 30px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-align:center;background:var(--card);border:1.5px dashed var(--rule);border-radius:12px;padding:16px;margin:12px 0;user-select:all}
+  input{width:100%;box-sizing:border-box;padding:10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink);font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.1em;text-transform:uppercase;margin-top:8px}
+  .err{color:var(--bad);font-size:14px;min-height:1em;margin-top:6px}
+  .sec{font-weight:700;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:22px 0 4px}
+</style>
+</head>
+<body>
+<script>
+// Bridge mode (?bridge=1): opened invisibly by the Messenger at messenger.actionsync.com, on this same phone, to hand
+// over the chat key this app already has. It answers that one address only, and the key never goes to the server.
+(function(){
+  if (new URLSearchParams(location.search).get('bridge') !== '1') return;
+  var PARENT = 'https://messenger.actionsync.com';
+  if (window.parent === window) return;
+  window.addEventListener('message', function(e){
+    if (e.origin !== PARENT || e.source !== window.parent || !e.data || e.data.type !== 'as-key-ask') return;
+    var uid = String(e.data.uid || '');
+    if (!/^[0-9a-f-]{36}$/i.test(uid) || !window.indexedDB) return window.parent.postMessage({ type:'as-key', rec:null }, PARENT);
+    var rq = indexedDB.open('fc_e2e', 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore('keys'); };
+    rq.onerror = function(){ window.parent.postMessage({ type:'as-key', rec:null }, PARENT); };
+    rq.onsuccess = function(){
+      try {
+        var g = rq.result.transaction('keys', 'readonly').objectStore('keys').get('id_' + uid);
+        g.onsuccess = function(){ var r = g.result; window.parent.postMessage({ type:'as-key', rec:(r && r.deviceId && r.publicKey && r.privateKey) ? { deviceId:r.deviceId, publicKey:r.publicKey, privateKey:r.privateKey } : null }, PARENT); };
+        g.onerror = function(){ window.parent.postMessage({ type:'as-key', rec:null }, PARENT); };
+      } catch (er) { window.parent.postMessage({ type:'as-key', rec:null }, PARENT); }
+    };
+  });
+  window.parent.postMessage({ type:'as-bridge-ready' }, PARENT);
+  window.AS_BRIDGE = true;
+})();
+</script>
+<div class="wrap" id="page" style="display:none">
+  <h1>Move your chats</h1>
+  <div class="hint">Your chats are end-to-end encrypted, and each app keeps its own key. To read your older messages in the Messenger app, send this app’s key over. It travels locked with a one-time code, so nobody else (us included) can open it.</div>
+  <div id="body"><p class="hint">Loading…</p></div>
+</div>
+<script src="/actionsync-auth.js"></script>
+<script src="/messenger/chat-core.js"></script>
+<script>
+(function(){
+  if (window.AS_BRIDGE) return;
+  document.getElementById('page').style.display = '';
+  var body = document.getElementById('body');
+  var MSG = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://messenger.actionsync.com/' : '/messenger/';
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+  AS.auth.ready().then(function(r){
+    var u = r && r.user;
+    if (!u) { body.innerHTML = '<p class="hint">Sign in on the calendar first, then come back here.</p><a class="btn" href="/">Open the calendar</a>'; return; }
+    ASChat.init(AS.auth.client(), u.id).then(function(){
+      if (ASChat.state !== 'ready') { body.innerHTML = '<p class="err">Encryption couldn’t load on this device, so there’s no key to send.</p>'; return; }
+      body.innerHTML = '<div class="sec">1. Make a code here</div><button class="btn" id="send">Send my key</button><div id="show"></div>'
+        + '<div class="sec">2. Type it in the Messenger</div><div class="hint">Messenger → your name → Link this device.</div><a class="btn ghost" href="' + MSG + '">Open the Messenger</a>'
+        + '<div class="sec">Or bring a key here</div><input id="code" maxlength="14" placeholder="10-letter code" autocomplete="off"/><div class="err" id="err"></div><button class="btn ghost" id="get">Unlock older messages here</button>';
+      document.getElementById('send').onclick = function(){
+        var b = this; b.disabled = true; b.textContent = 'Making a code…';
+        ASChat.sendKeys().then(function(code){
+          b.style.display = 'none';
+          document.getElementById('show').innerHTML = '<div class="code">' + esc(code.slice(0, 5) + ' ' + code.slice(5)) + '</div><div class="hint">Works once, for 15 minutes. Don’t share it with anyone.</div>';
+        }, function(e){ b.disabled = false; b.textContent = 'Send my key'; document.getElementById('show').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; });
+      };
+      document.getElementById('get').onclick = function(){
+        var b = this; b.disabled = true; document.getElementById('err').textContent = '';
+        ASChat.receiveKeys(document.getElementById('code').value).then(function(n){ b.disabled = false; document.getElementById('err').textContent = n ? 'Linked ✓ Older messages open here now.' : 'Already linked.'; },
+          function(e){ b.disabled = false; document.getElementById('err').textContent = e.message; });
+      };
+    });
+  });
+})();
+</script>
+</body>
+</html>

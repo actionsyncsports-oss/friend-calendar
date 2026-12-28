@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>ActionSync Messenger</title>
+<meta name="description" content="Chats for your plans, groups, trips, events and Gear deals. End-to-end encrypted, free, no ads."/>
+<meta property="og:title" content="ActionSync Messenger"/>
+<meta property="og:description" content="Chats for your plans, groups, trips, events and Gear deals. End-to-end encrypted."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="manifest" href="/messenger/manifest.webmanifest"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --scrim:rgba(31,42,46,.4);
+    --bubble:#e6ebe7; --mine:#3d6c80; --mine-ink:#fff;
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62);
+    --bubble:#232c30; --mine:#2f5b6d; --mine-ink:#f2f7f9; color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62);
+    --bubble:#232c30; --mine:#2f5b6d; --mine-ink:#f2f7f9; color-scheme:dark; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--sans)}
+  a{color:var(--accent)}
+  header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
+  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
+  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;min-width:0}
+  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .back{border:none;background:none;color:var(--ink);font:700 14px var(--sans);cursor:pointer;padding:6px 4px;white-space:nowrap}
+  .me{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 40px}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .btn.good{background:var(--good);color:#fff}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
+  .btn:disabled{opacity:.5}
+  .wide{width:100%}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 6px;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:18px 0 6px}
+  .card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:12px 14px;margin:8px 0}
+  .row{display:flex;gap:10px;align-items:center;padding:11px 4px;border-bottom:1px solid var(--rule);cursor:pointer}
+  .row:last-child{border-bottom:none}
+  .row .av{width:40px;height:40px;border-radius:50%;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;font:700 16px var(--sans);flex:none;background-size:cover;background-position:center}
+  .row .bd{flex:1;min-width:0}
+  .row .tt{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tp{color:var(--soft);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tm{color:var(--soft);font-size:12px;white-space:nowrap;text-align:right}
+  .row.unread .tt,.row.unread .tp{color:var(--ink)}
+  .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;font:700 11px var(--sans);padding:1px 7px;margin-top:3px}
+  .kind{font:700 10px var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--soft);border:1px solid var(--rule);border-radius:6px;padding:0 5px;margin-left:5px;vertical-align:2px}
+  .empty{color:var(--soft);text-align:center;padding:40px 10px}
+  .e2e{font-size:12px;color:var(--soft);background:var(--bubble);border-radius:8px;padding:6px 9px;margin:6px 0 8px}
+  .e2e.on{color:var(--good)}
+  .thead{display:flex;align-items:flex-start;gap:8px;margin-top:12px}
+  .thead h2{font:400 22px var(--serif);margin:0;flex:1;min-width:0;overflow-wrap:anywhere}
+  .members{font-size:13px;color:var(--soft);margin:2px 0 4px}
+  .msgs{display:flex;flex-direction:column;gap:6px;padding:6px 0 10px}
+  .msg{max-width:82%;align-self:flex-start}
+  .msg.mine{align-self:flex-end;text-align:right}
+  .msg .who{font-size:11px;color:var(--soft);margin:0 4px 2px}
+  .msg .bub{display:inline-block;text-align:left;background:var(--bubble);border-radius:16px 16px 16px 4px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .msg.mine .bub{background:var(--mine);color:var(--mine-ink);border-radius:16px 16px 4px 16px}
+  .msg.mine .bub a{color:var(--mine-ink)}
+  .msg.sys,.msg.note{align-self:center;max-width:92%;text-align:center;font-size:13px;color:var(--soft)}
+  .msg .lock{opacity:.75;font-style:italic}
+  .spotcard{display:block;border:1.5px solid var(--rule);border-radius:12px;padding:8px 10px;margin-top:6px;background:var(--card);color:var(--ink);text-decoration:none;font-weight:700}
+  .msg.mine .spotcard{color:var(--ink)}
+  .composer{position:sticky;bottom:0;background:var(--paper);display:flex;gap:8px;padding:8px 0 12px;border-top:1px solid var(--rule)}
+  .composer textarea{flex:1;resize:none;min-height:42px;max-height:120px;padding:10px 12px;border:1.5px solid var(--rule);border-radius:20px;background:var(--card);color:var(--ink);font:500 15px var(--sans)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+  .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
+  .hint{color:var(--soft);font-size:13px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
+  input[type=text],input[type=email],input[type=password],textarea.box{width:100%;padding:9px 10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);color:var(--ink);font:500 15px var(--sans)}
+  .pick{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid var(--rule)}
+  .pick input{width:20px;height:20px}
+  .post{background:var(--larch-bg);border-radius:12px;padding:10px 12px;margin:8px 0}
+  .post .from{font:700 12px var(--sans);color:var(--soft);margin-bottom:3px}
+  .opt{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:10px;padding:8px 10px;margin:5px 0;cursor:pointer;font:500 14px var(--sans)}
+  .opt.on{border-color:var(--ink);font-weight:700}
+  .opt .bar{flex:1}
+  .opt .n{color:var(--soft);font-size:12px}
+  .sheet-bg{position:fixed;inset:0;background:var(--scrim);z-index:50;display:none;align-items:flex-end;justify-content:center}
+  .sheet-bg.on{display:flex}
+  .sheet{background:var(--paper);width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 24px;position:relative}
+  .sheet h3{font:400 22px var(--serif);margin:0 0 8px}
+  .sheet .x{position:absolute;right:12px;top:10px;border:none;background:none;font-size:26px;color:var(--soft);cursor:pointer}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 16px;border-radius:999px;font:700 14px var(--sans);z-index:80;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}
+  .toast.on{opacity:1}
+  .code{font:700 28px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.12em;text-align:center;background:var(--card);border:1.5px dashed var(--rule);border-radius:12px;padding:14px;margin:10px 0;user-select:all}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <button class="back" id="back" style="display:none"></button>
+    <a class="brand" href="/messenger/" id="brand">Messenger <small>ActionSync</small></a>
+    <button class="me" id="me">Sign in</button>
+  </div>
+</header>
+<div class="wrap" id="view"><div class="empty">Loading your chats…</div></div>
+<div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+<script src="/actionsync-auth.js"></script>
+<script src="/messenger/chat-core.js"></script>
+<script>
+'use strict';
+/* ---------------- where things live ---------------- */
+var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
+var CAL = ON_AS ? 'https://calendar.actionsync.com' : '';
+var MAP = ON_AS ? 'https://map.actionsync.com/outdoors/' : '/outdoors/';
+var PROFILE = ON_AS ? 'https://profile.actionsync.com/' : '/profile/';
+var GEAR = CAL + '/gear/';
+var SELF = '/messenger/';
+var FROM = { cal:['Calendar', CAL + '/'], map:['Map', MAP], gear:['Gear', GEAR], profile:['Profile', PROFILE] };
+
+/* ---------------- little helpers ---------------- */
+function esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function $(id){ return document.getElementById(id); }
+function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function nowIso(){ return new Date().toISOString(); }
+function newId(p){ return p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+var _tt = null;
+function toast(t){ var e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(_tt); _tt = setTimeout(function(){ e.classList.remove('on'); }, 2800); }
+function openSheet(html){ var s = $('sheet'); s.innerHTML = html; $('sheet-bg').classList.add('on'); return s; }
+function closeSheet(){ $('sheet-bg').classList.remove('on'); }
+$('sheet-bg').addEventListener('click', function(e){ if (e.target.id === 'sheet-bg') closeSheet(); });
+var MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fmtTs(iso){
+  if (!iso) return '';
+  var d = new Date(iso), n = new Date(), h = d.getHours(), m = ('0' + d.getMinutes()).slice(-2);
+  var clock = (h % 12 || 12) + ':' + m + (h < 12 ? 'am' : 'pm');
+  if (d.toDateString() === n.toDateString()) return clock;
+  return MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + clock;
+}
+function dayLabel(date, hour){
+  if (!date) return '';
+  var p = date.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+  var s = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] + ' ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+  if (hour != null) s += ', ' + (hour === 0 || hour === 24 ? '12am' : hour === 12 ? '12pm' : hour < 12 ? hour + 'am' : (hour - 12) + 'pm');
+  return s;
+}
+// Links to our own apps become tappable; a shared map spot shows as a card.
+function richText(t){
+  var out = esc(t);
+  out = out.replace(/(https:\/\/(?:[a-z0-9-]+\.)*(?:actionsync\.com|friend-calendar-five\.vercel\.app)\/[^\s<]*)/gi, function(u){
+    var raw = u.replace(/&amp;/g, '&');
+    if (/\/outdoors\/\?at=/.test(raw)) return '<a class="spotcard" href="' + u + '" target="_blank" rel="noopener">📍 Open on the map</a>';
+    return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>';
+  });
+  return out;
+}
+
+/* ---------------- state ---------------- */
+var ME = null, THREADS = [], PEOPLE = {}, FRIENDS = [], FILTER = 'all', OPEN = null, IS_BIZ = false, MY_EVENTS = [], BIZ_EVENTS = [], GROUP_NAMES = {};
+var _inboxTimer = null, _threadTimer = null;
+var KINDS = [['all','All'], ['chat','Friends'], ['plan','Plans'], ['group','Groups'], ['trip','Trips'], ['event','Events'], ['gear','Gear']];
+var KIND_LABEL = { plan:'plan', group:'group', trip:'trip', event:'event', gear:'gear' };
+function threadById(id){ return THREADS.filter(function(t){ return t.id === id || (t._rowIds || []).indexOf(id) !== -1; })[0]; }
+function nameOf(id){ return id === ME ? 'You' : ((PEOPLE[id] && PEOPLE[id].name) || 'Someone'); }
+function threadTitle(t){
+  if (t.title) return t.title;
+  if (t.groupId && GROUP_NAMES[t.groupId]) return GROUP_NAMES[t.groupId];
+  var others = t.memberIds.filter(function(i){ return i !== ME; });
+  return others.length ? others.map(nameOf).join(', ') : 'Just you';
+}
+function filterKind(t){ return t.kind === 'group' && !t.groupId ? 'chat' : t.kind; }
+function unreadIn(t){ var since = t.read || ''; return t.messages.filter(function(m){ return !m.sys && !m.nocopy && m.from !== ME && m.ts > since; }).length; }
+
+/* ---------------- the other app's key, on this phone ----------------
+   On messenger.actionsync.com the chat key may still be sitting with the calendar (calendar.actionsync.com).
+   A tiny page there hands it over to this exact address only, inside this phone. It never goes to the server. */
+function bridgeKey(uid){
+  if (location.hostname !== 'messenger.actionsync.com') return Promise.resolve(null);
+  return new Promise(function(resolve){
+    var f = document.createElement('iframe'), done = false;
+    function finish(v){ if (done) return; done = true; window.removeEventListener('message', on); setTimeout(function(){ f.remove(); }, 0); resolve(v); }
+    function on(e){
+      if (e.origin !== 'https://calendar.actionsync.com' || e.source !== f.contentWindow || !e.data) return;
+      if (e.data.type === 'as-bridge-ready') f.contentWindow.postMessage({ type:'as-key-ask', uid:uid }, 'https://calendar.actionsync.com');
+      if (e.data.type === 'as-key') finish(e.data.rec || null);
+    }
+    window.addEventListener('message', on);
+    f.style.display = 'none'; f.src = 'https://calendar.actionsync.com/messenger/link.html?bridge=1';
+    document.body.appendChild(f);
+    setTimeout(function(){ finish(null); }, 5000);
+  });
+}
+
+/* ---------------- loading ---------------- */
+function messageFromRow(row){
+  var m = { id:row.id, from:row.from_user_id, text:row.text, ts:row.created_at, sys:!!row.sys };
+  if (row.cipher) { m.enc = true; m._row = row; openMsg(m); }
+  return m;
+}
+function openMsg(m){
+  var txt = ASChat.decrypt(m._row);
+  if (txt === null) { m._tries = (m._tries || 0) + 1; m.pending = m._tries <= 3; m.text = m.pending ? '🔒 Unlocking…' : ASChat.FAILED; m.lock = true; }
+  else { m.text = txt; m.pending = false; m.nocopy = txt === ASChat.NO_COPY; m.lock = txt.charAt(0) === '🔒' && (txt === ASChat.NO_COPY || txt === ASChat.FAILED || /^🔒 Can’t/.test(txt)); }
+}
+function threadFromRow(row){
+  return { id:row.id, kind:row.kind, title:row.title || '', memberIds:(row.member_ids || []).slice(), groupId:row.group_id || null, planId:row.plan_id || null,
+    tripId:row.trip_id || null, eventId:row.event_id || null, offerId:row.offer_id || null, createdAt:row.created_at || '', createdBy:row.created_by,
+    messages:[], read:'', muted:false, clearedAt:null };
+}
+// Same people = one chat (oldest row wins), as in the calendar. Plan/group/trip/event/Gear chats are one-per-thing already.
+function mergeDuplicates(list){
+  var sorted = list.slice().sort(function(a, b){ var x = a.createdAt + '|' + a.id, y = b.createdAt + '|' + b.id; return x < y ? -1 : x > y ? 1 : 0; });
+  var byKey = {}, out = [];
+  sorted.forEach(function(t){
+    t._rowIds = [t.id];
+    if (t._syncing || t.kind !== 'chat' && !(t.kind === 'group' && !t.groupId)) { out.push(t); return; }
+    var key = t.memberIds.slice().sort().join(','), c = byKey[key];
+    if (!c) { byKey[key] = t; out.push(t); return; }
+    c._rowIds.push(t.id);
+    c.messages = c.messages.concat(t.messages).sort(function(a, b){ return a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0; });
+    if (!c.title && t.title) c.title = t.title;
+    if (t.muted) c.muted = true;
+    if (t.read > c.read) c.read = t.read;
+  });
+  return out;
+}
+function loadPeople(ids, threads){
+  var c = sb(); ids = ids.filter(function(id, i){ return id && ids.indexOf(id) === i && !PEOPLE[id]; });
+  var jobs = [];
+  if (ids.length) jobs.push(c.rpc('fc_people', { ids:ids.slice(0, 200) }).then(function(r){ (r.data || []).forEach(function(p){ PEOPLE[p.id] = { name:p.name || 'Someone', photo:p.photo_url }; }); }));
+  (threads || []).filter(function(t){ return /^(trip|event|gear)$/.test(t.kind) && t.memberIds.some(function(id){ return !PEOPLE[id]; }); }).forEach(function(t){
+    jobs.push(c.rpc('as_chat_people', { p_thread:t.id }).then(function(r){ (r.data || []).forEach(function(p){ if (!PEOPLE[p.id]) PEOPLE[p.id] = { name:p.name || 'Someone', photo:p.photo_url }; }); }));
+  });
+  return Promise.all(jobs).catch(function(){});
+}
+function loadFriends(){
+  var c = sb();
+  return c.from('crew').select('owner_id,member_id').eq('status', 'accepted').or('owner_id.eq.' + ME + ',member_id.eq.' + ME).then(function(r){
+    FRIENDS = (r.data || []).map(function(x){ return x.owner_id === ME ? x.member_id : x.owner_id; }).filter(function(id, i, a){ return id && a.indexOf(id) === i; });
+    return loadPeople(FRIENDS);
+  }).catch(function(){});
+}
+function loadExtras(){
+  var c = sb();
+  return Promise.all([
+    c.rpc('as_my_event_signups').then(function(r){ if (!r.error && Array.isArray(r.data)) MY_EVENTS = r.data; }),
+    c.from('profiles').select('kind,verified').eq('id', ME).maybeSingle().then(function(r){
+      IS_BIZ = !!(r.data && r.data.kind === 'business' && r.data.verified);
+      if (IS_BIZ) return c.rpc('as_my_business_events').then(function(x){ if (!x.error && Array.isArray(x.data)) BIZ_EVENTS = x.data; });
+    })
+  ]).catch(function(){});
+}
+function loadThreads(){
+  var c = sb();
+  return c.from('friend_calendar_threads').select('*').filter('member_ids', 'cs', JSON.stringify([ME])).then(function(tr){
+    if (tr.error) { console.warn('[messenger] threads load failed:', tr.error.message); return; }   // an error is never "no chats"
+    var all = (tr.data || []).map(threadFromRow);
+    var saving = THREADS.filter(function(t){ return t._syncing && !all.some(function(x){ return x.id === t.id; }); });
+    all = all.concat(saving);
+    var ids = all.map(function(t){ return t.id; });
+    if (!ids.length) { THREADS = all; return; }
+    var people = [ME]; all.forEach(function(t){ people = people.concat(t.memberIds); });
+    var groupIds = all.filter(function(t){ return t.groupId && !t.title; }).map(function(t){ return t.groupId; });
+    return Promise.all([
+      c.from('friend_calendar_messages').select('*').in('thread_id', ids).order('created_at', { ascending:true }).limit(5000),
+      c.from('friend_calendar_thread_state').select('*').eq('user_id', ME).in('thread_id', ids),
+      ASChat.settled(8000).then(function(){ return ASChat.loadKeys(people); }),   // keys first, so messages open as they load
+      loadPeople(people, all),
+      groupIds.length ? c.from('crew_groups').select('id,name').in('id', groupIds).then(function(r){ (r.data || []).forEach(function(g){ GROUP_NAMES[g.id] = g.name; }); }) : null
+    ]).then(function(res){
+      if (res[0].error) { console.warn('[messenger] messages load failed:', res[0].error.message); return; }
+      var byT = {}, st = {}, old = {};
+      THREADS.forEach(function(t){ old[t.id] = t; });
+      (res[0].data || []).forEach(function(row){ (byT[row.thread_id] = byT[row.thread_id] || []).push(messageFromRow(row)); });
+      (res[1].data || []).forEach(function(s){ st[s.thread_id] = s; });
+      all.forEach(function(t){
+        var s = st[t.id], o = old[t.id], fresh = byT[t.id] || [];
+        if (s && s.cleared_at) { t.clearedAt = s.cleared_at; fresh = fresh.filter(function(m){ return m.ts > s.cleared_at; }); }
+        if (o && o.clearedAt && (!t.clearedAt || o.clearedAt > t.clearedAt)) { t.clearedAt = o.clearedAt; fresh = fresh.filter(function(m){ return m.ts > o.clearedAt; }); }
+        var have = fresh.map(function(m){ return m.id; });
+        if (o) { t._lastErr = o._lastErr; t._syncing = o._syncing; t._legacy = o._legacy; fresh = fresh.concat(o.messages.filter(function(m){ return m._syncing && have.indexOf(m.id) === -1; })); }
+        t.messages = fresh;
+        if (s) { t.muted = !!s.muted; t.read = s.read_until || ''; }
+      });
+      THREADS = mergeDuplicates(all);
+    });
+  });
+}
+function retryPending(){
+  var ids = [], changed = false;
+  THREADS.forEach(function(t){ if (t.messages.some(function(m){ return m.pending; })) ids = ids.concat(t.memberIds); });
+  if (!ids.length) return;
+  ASChat.loadKeys(ids).then(function(){
+    THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m.pending) { openMsg(m); changed = true; } }); });
+    if (changed) redraw();
+  });
+}
+function refresh(){ return loadThreads().then(function(){ retryPending(); }).catch(function(e){ console.warn('[messenger] refresh failed:', e && e.message); }); }
+
+/* ---------------- writing ---------------- */
+function syncThread(t){
+  return sb().from('friend_calendar_threads').insert({ id:t.id, kind:t.kind, title:t.title || null, member_ids:t.memberIds, group_id:t.groupId || null, plan_id:t.planId || null, created_by:ME })
+    .then(function(r){ return !r.error || r.error.code === '23505' ? null : r.error.message; });
+}
+function newThread(kind, title, memberIds, extra){
+  var t = threadFromRow({ id:newId('th'), kind:kind, title:title, member_ids:memberIds, created_at:nowIso(), created_by:ME });
+  Object.keys(extra || {}).forEach(function(k){ t[k] = extra[k]; });
+  t._rowIds = [t.id]; t._syncing = true; THREADS.push(t);
+  return syncThread(t).then(function(err){
+    t._syncing = false;
+    if (err) { THREADS.splice(THREADS.indexOf(t), 1); throw new Error(err); }
+    return t;
+  });
+}
+function saveState(t, patch){
+  var row = Object.assign({ thread_id:t.id, user_id:ME, muted:!!t.muted, read_until:t.read || new Date(0).toISOString() }, patch || {});
+  return sb().from('friend_calendar_thread_state').upsert(row, { onConflict:'thread_id,user_id' }).then(function(r){ if (r.error) console.warn('[messenger] state save failed:', r.error.message); return r; });
+}
+function markRead(t){
+  var last = t.messages.length ? t.messages[t.messages.length - 1].ts : nowIso();
+  if (t.read >= last) return;
+  t.read = last; saveState(t);
+}
+function send(t, text){
+  text = String(text || '').trim().slice(0, 600);
+  if (!text) return false;
+  var m = { id:newId('m'), from:ME, text:text, ts:nowIso(), sys:false, _syncing:true };
+  var row = { id:m.id, thread_id:t.id, from_user_id:ME, text:text, sys:false, created_at:m.ts };
+  if (ASChat.canLock(t.memberIds)) {
+    try { var env = ASChat.encrypt(text, t.memberIds); row.text = ''; row.cipher = env.cipher; row.keys = env.keys; row.sender_key = env.sender_key; m.enc = true; }   // the words never leave this phone unlocked
+    catch (e) { toast('Couldn’t lock that message — not sent.'); return false; }
+  }
+  t.messages.push(m); t.read = m.ts; t._lastErr = null;
+  Promise.race([sb().from('friend_calendar_messages').insert(row), new Promise(function(r){ setTimeout(function(){ r({ error:{ message:'Timed out — check your connection.' } }); }, 10000); })]).then(function(r){
+    m._syncing = false;
+    if (r.error) { t.messages.splice(t.messages.indexOf(m), 1); t._lastErr = r.error.message; toast('Didn’t send — try again.'); }
+    else saveState(t);
+    if (OPEN === t.id) drawThread(t);
+  });
+  return true;
+}
+
+/* ---------------- header ---------------- */
+var QS = new URLSearchParams(location.search);
+(function(){
+  var f = FROM[QS.get('from')];
+  if (f) { var b = $('back'); b.style.display = ''; b.textContent = '← ' + f[0]; b.onclick = function(){ location.href = f[1]; }; }
+})();
+function setMe(){
+  var p = AS.auth.profile && AS.auth.profile();
+  $('me').textContent = ME ? ((p && (p.first_name || (p.name || p.display_name || '').split(' ')[0])) || 'Me') : 'Sign in';
+}
+$('me').addEventListener('click', function(){
+  if (!ME) return openSignIn();
+  var s = openSheet('<button class="x" id="x">×</button><h3>Messenger</h3>'
+    + '<div class="hint">Your chats are end-to-end encrypted: only the people in a chat can read it, not even us.</div>'
+    + '<button class="btn wide" id="m-link" style="margin-top:12px">Link this device</button>'
+    + '<div class="hint" style="margin:4px 4px 0">Bring older messages over from another app or phone.</div>'
+    + '<button class="btn ghost wide" id="m-new" style="margin-top:12px">New chat</button>'
+    + '<div class="acts" style="margin-top:12px"><a class="btn ghost small" href="' + CAL + '/">Calendar</a><a class="btn ghost small" href="' + MAP + '">Map</a><a class="btn ghost small" href="' + GEAR + '">Gear</a><a class="btn ghost small" href="' + PROFILE + '?from=msg">My profile</a></div>'
+    + '<button class="btn danger wide" id="m-out" style="margin-top:12px">Sign out</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#m-link').onclick = openLink;
+  s.querySelector('#m-new').onclick = function(){ closeSheet(); openNewChat(); };
+  s.querySelector('#m-out').onclick = function(){ AS.auth.signOut().then(function(){ location.href = SELF; }); };
+});
+function openSignIn(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as the calendar, the map and Gear.</div>'
+    + '<div class="field" style="margin-top:10px"><label>Email</label><input type="email" id="si-e" autocomplete="email"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-p" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button>'
+    + '<div class="hint" style="margin-top:10px">New here? <a href="' + CAL + '/">Make an account on the calendar</a>, then come back.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#si-go').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Signing in…';
+    AS.auth.signIn(s.querySelector('#si-e').value, s.querySelector('#si-p').value).then(function(r){
+      if (!r.ok) { b.disabled = false; b.textContent = 'Sign in'; s.querySelector('#si-err').textContent = r.error || 'Couldn’t sign in'; return; }
+      location.reload();
+    });
+  };
+}
+
+/* ---------------- inbox ---------------- */
+function stopTimers(){ clearInterval(_threadTimer); _threadTimer = null; }
+function redraw(){ if (OPEN) { var t = threadById(OPEN); if (t) drawThread(t); } else if (VIEW === 'inbox') drawInbox(); }
+var VIEW = 'inbox';
+function showInbox(push){
+  OPEN = null; VIEW = 'inbox'; stopTimers();
+  if (push !== false) setUrl('');
+  drawInbox();
+}
+function lastLine(t){
+  var m = t.messages[t.messages.length - 1];
+  if (!m) return t._legacy && t._legacy.length ? 'Earlier messages in Gear' : 'No messages yet';
+  return (m.sys ? '' : (m.from === ME ? 'You' : nameOf(m.from).split(' ')[0]) + ': ') + (m.lock ? '🔒 Locked message' : m.text);
+}
+function drawInbox(){
+  var mine = THREADS.filter(function(t){ return t.memberIds.indexOf(ME) !== -1 && !(t.clearedAt && !t.messages.length && filterKind(t) === 'chat'); })
+    .filter(function(t){ return FILTER === 'all' || filterKind(t) === FILTER; })
+    .sort(function(a, b){
+      var la = a.messages.length ? a.messages[a.messages.length - 1].ts : a.createdAt, lb = b.messages.length ? b.messages[b.messages.length - 1].ts : b.createdAt;
+      return la < lb ? 1 : la > lb ? -1 : 0;
+    });
+  var h = '<div class="chips">' + KINDS.map(function(k){ return '<button class="chip' + (FILTER === k[0] ? ' on' : '') + '" data-f="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
+  if (IS_BIZ && BIZ_EVENTS.length && (FILTER === 'all' || FILTER === 'event')) {
+    h += '<div class="sec">Message your guests</div><div class="card">' + BIZ_EVENTS.map(function(e){
+      return '<div class="row" data-biz="' + esc(e.event_id) + '"><div class="av">📣</div><div class="bd"><div class="tt">' + esc(e.title) + '</div><div class="tp">' + esc(dayLabel(e.date, e.start_hour)) + ' · ' + e.guests + ' guest' + (e.guests === 1 ? '' : 's') + '</div></div></div>';
+    }).join('') + '</div>';
+  }
+  var evNoChat = MY_EVENTS.filter(function(e){ return !e.thread_id; });
+  if (evNoChat.length && (FILTER === 'all' || FILTER === 'event')) {
+    h += '<div class="sec">Events you’re going to</div><div class="card">' + evNoChat.map(function(e){
+      return '<div class="row" data-ev="' + esc(e.event_id) + '"><div class="av">🎟</div><div class="bd"><div class="tt">' + esc(e.title) + '</div><div class="tp">' + esc(e.business) + ' · ' + esc(dayLabel(e.date, e.start_hour)) + (e.notes ? ' · ' + e.notes + ' note' + (e.notes === 1 ? '' : 's') : '') + '</div></div></div>';
+    }).join('') + '</div>';
+  }
+  h += mine.length ? '<div class="card">' + mine.map(function(t){
+    var un = unreadIn(t), last = t.messages[t.messages.length - 1], ini = threadTitle(t).replace(/[^A-Za-z0-9]/g, '').charAt(0).toUpperCase() || '·';
+    var other = t.kind === 'chat' && t.memberIds.length === 2 ? PEOPLE[t.memberIds.filter(function(i){ return i !== ME; })[0]] : null;
+    var av = other && other.photo ? '<div class="av" style="background-image:url(\'' + esc(other.photo) + '\')"></div>' : '<div class="av">' + ({ plan:'📅', group:'👥', trip:'⛰', event:'🎟', gear:'🎿' }[t.kind] || esc(ini)) + '</div>';
+    return '<div class="row' + (un ? ' unread' : '') + '" data-t="' + esc(t.id) + '">' + av + '<div class="bd"><div class="tt">' + esc(threadTitle(t))
+      + (KIND_LABEL[filterKind(t)] ? '<span class="kind">' + KIND_LABEL[filterKind(t)] + '</span>' : '') + (t.muted ? '<span class="kind">muted</span>' : '') + '</div>'
+      + '<div class="tp">' + esc(lastLine(t)) + '</div></div><div class="tm">' + fmtTs(last ? last.ts : '') + (un ? '<br/><span class="badge">' + un + '</span>' : '') + '</div></div>';
+  }).join('') + '</div>' : '<div class="empty">' + (FILTER === 'all' ? 'No chats yet.<br/>Plans, groups, trips and Gear deals get their chat here automatically.' : 'Nothing here yet.') + '</div>';
+  h += '<button class="btn wide" id="new" style="margin-top:12px">New chat</button>';
+  var v = $('view'); v.innerHTML = h;
+  v.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ FILTER = b.dataset.f; drawInbox(); }; });
+  v.querySelectorAll('[data-t]').forEach(function(r){ r.onclick = function(){ openThread(r.dataset.t); }; });
+  v.querySelectorAll('[data-ev]').forEach(function(r){ r.onclick = function(){ openEvent(r.dataset.ev); }; });
+  v.querySelectorAll('[data-biz]').forEach(function(r){ r.onclick = function(){ openBizEvent(r.dataset.biz); }; });
+  $('new').onclick = function(){ openNewChat(); };
+}
+
+/* ---------------- a chat ---------------- */
+function setUrl(q){ try { history.replaceState(null, '', SELF + (q ? '?' + q : '') + (QS.get('from') ? (q ? '&' : '?') + 'from=' + QS.get('from') : '')); } catch (e) {} }
+function openThread(id, opts){
+  var t = threadById(id);
+  if (!t) { toast('That chat isn’t here — you may not be in it any more.'); return showInbox(); }
+  OPEN = t.id; VIEW = 'thread'; setUrl('thread=' + encodeURIComponent(t.id));
+  markRead(t); drawThread(t, opts);
+  if (t.kind === 'gear' && !t._legacy) loadLegacyGear(t);
+  stopTimers();
+  _threadTimer = setInterval(function(){ pollThread(t); }, 4000);
+}
+function loadLegacyGear(t){
+  t._legacy = [];
+  sb().from('gear_messages').select('*').eq('offer_id', t.offerId).order('created_at', { ascending:true }).then(function(r){
+    t._legacy = (r.data || []).map(function(x){ return { id:'g' + x.id, from:x.from_id, text:x.text, ts:x.created_at }; });
+    if (t._legacy.length && OPEN === t.id) drawThread(t);
+  });
+}
+function pollThread(t){
+  if (OPEN !== t.id || document.hidden) return;
+  var since = t.messages.length ? t.messages[t.messages.length - 1].ts : '1970-01-01T00:00:00Z';
+  sb().from('friend_calendar_messages').select('*').in('thread_id', t._rowIds || [t.id]).gt('created_at', since).order('created_at', { ascending:true }).then(function(r){
+    var have = {}; t.messages.forEach(function(m){ have[m.id] = 1; });
+    var rows = (r.data || []).filter(function(x){ return !have[x.id]; });
+    if (!rows.length || OPEN !== t.id) return;
+    rows.forEach(function(x){ t.messages.push(messageFromRow(x)); });
+    markRead(t); drawThread(t); retryPending();
+  });
+}
+function banner(t){
+  if (ASChat.tableOk !== true) return '';
+  if (ASChat.canLock(t.memberIds)) return '<div class="e2e on">🔒 End-to-end encrypted. Only the people in this chat can read new messages.</div>';
+  if (ASChat.state === 'failed') return '<div class="e2e">🔓 Not encrypted on this device — encryption couldn’t load here.</div>';
+  if (ASChat.state !== 'ready') return '';
+  var w = ASChat.waitingOn(t.memberIds).map(function(id){ return esc(id === ME ? 'you' : nameOf(id)); });
+  return '<div class="e2e">🔓 Not encrypted yet — waiting for ' + w.join(', ') + ' to open the updated app.</div>';
+}
+function contextLink(t){
+  if (t.planId) return '<a class="btn ghost small" href="' + CAL + '/?open=plan:' + encodeURIComponent(t.planId) + '">See the plan</a>';
+  if (t.groupId) return '<a class="btn ghost small" href="' + CAL + '/?open=group:' + encodeURIComponent(t.groupId) + '">The group</a>';
+  if (t.offerId) return '<a class="btn ghost small" href="' + GEAR + '?deal=' + encodeURIComponent(t.offerId) + '">The deal</a>';
+  if (t.eventId) return '<button class="btn ghost small" id="t-ev">Notes from the host</button>';
+  return '';
+}
+function msgHtml(m, t){
+  if (m.sys) return '<div class="msg sys">' + esc(m.text) + '</div>';
+  var mine = m.from === ME;
+  return '<div class="msg' + (mine ? ' mine' : '') + '"><div class="who">' + (mine ? '' : esc(nameOf(m.from)) + ', ') + fmtTs(m.ts) + (m._syncing ? ' · sending' : '') + '</div>'
+    + '<div class="bub' + (m.lock ? ' lock' : '') + '"' + (mine && !m._syncing && !m.legacy ? ' data-mid="' + esc(m.id) + '"' : '') + '>' + (m.lock ? esc(m.text) : richText(m.text)) + '</div>'
+    + (mine && t._sel === m.id ? '<div class="who"><button class="btn small danger" data-del="' + esc(m.id) + '">Delete for everyone</button></div>' : '') + '</div>';
+}
+function drawThread(t, opts){
+  var inp = $('t-in'), draft = (opts && opts.draft != null) ? opts.draft : inp ? inp.value : '';
+  var atBottom = (window.innerHeight + window.scrollY) >= document.body.scrollHeight - 80;
+  var h = '<div class="thead"><button class="back" id="t-back">←</button><h2>' + esc(threadTitle(t)) + '</h2></div>'
+    + '<div class="members">' + t.memberIds.map(function(i){ return esc(i === ME ? 'you' : nameOf(i)); }).join(', ') + '</div>'
+    + banner(t) + '<div class="msgs">';
+  if (t._legacy && t._legacy.length) {
+    h += '<div class="msg note">Earlier messages from Gear (sent before Gear chats were locked)</div>'
+      + t._legacy.map(function(m){ return msgHtml({ id:m.id, from:m.from, text:m.text, ts:m.ts, legacy:true }, t); }).join('')
+      + '<div class="msg note">' + (ASChat.canLock(t.memberIds) ? '🔒 From here on, end-to-end encrypted' : 'From here on, in Messenger') + '</div>';
+  }
+  // Messages from before you (or this device) were in the chat can't be opened here: show them as one line.
+  var run = 0;
+  function flush(){ if (run) { h += '<div class="msg note">🔒 ' + run + ' earlier message' + (run === 1 ? '' : 's') + ' from before you or this device were in this chat</div>'; run = 0; } }
+  t.messages.forEach(function(m){ if (m.nocopy) { run++; return; } flush(); h += msgHtml(m, t); });
+  flush();
+  if (!t.messages.length && !(t._legacy && t._legacy.length)) h += '<div class="msg note">Nothing here yet. Say something.</div>';
+  h += '</div>' + (t._lastErr ? '<div class="err">Last message didn’t send: ' + esc(t._lastErr) + '</div>' : '')
+    + '<div class="composer"><textarea id="t-in" rows="1" maxlength="600" placeholder="Message"></textarea><button class="btn" id="t-send">Send</button></div>'
+    + '<div class="acts">' + contextLink(t) + '<button class="btn ghost small" id="t-mute">' + (t.muted ? 'Unmute' : 'Mute') + '</button>'
+    + '<button class="btn ghost small" id="t-clear">Clear chat</button>'
+    + (t.kind === 'event' || (t.kind === 'group' && !t.groupId) ? '<button class="btn danger small" id="t-leave">Leave chat</button>' : '') + '</div>';
+  var v = $('view'); v.innerHTML = h;
+  var ta = $('t-in'); ta.value = draft || '';
+  function go(){ if (send(t, ta.value)) { drawThread(t, { draft:'' }); $('t-in').focus(); window.scrollTo(0, document.body.scrollHeight); } }
+  $('t-send').onclick = go;
+  ta.addEventListener('keydown', function(e){ if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+  $('t-back').onclick = function(){ showInbox(); };
+  $('t-mute').onclick = function(){ t.muted = !t.muted; saveState(t); drawThread(t); };
+  $('t-clear').onclick = function(){
+    if (!confirm('Clear this chat? It goes for you only — everyone else keeps theirs.')) return;
+    t.clearedAt = nowIso(); t.messages = [];
+    Promise.all((t._rowIds || [t.id]).map(function(id){ return saveState({ id:id, muted:t.muted, read:t.read }, { cleared_at:t.clearedAt }); }));
+    drawThread(t);
+  };
+  var lv = $('t-leave'); if (lv) lv.onclick = function(){
+    if (!confirm('Leave this chat? You won’t get new messages from it.')) return;
+    sb().rpc('as_chat_leave', { p_thread:t.id }).then(function(r){ if (r.error || !r.data) return toast('Couldn’t leave: ' + ((r.error && r.error.message) || 'not allowed')); THREADS.splice(THREADS.indexOf(t), 1); loadExtras().then(function(){ showInbox(); }); });
+  };
+  var ev = $('t-ev'); if (ev) ev.onclick = function(){ openEvent(t.eventId); };
+  v.querySelectorAll('[data-mid]').forEach(function(b){ b.onclick = function(){ t._sel = t._sel === b.dataset.mid ? null : b.dataset.mid; drawThread(t); }; });
+  v.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){
+    var m = t.messages.filter(function(x){ return x.id === b.dataset.del; })[0]; if (!m) return;
+    var i = t.messages.indexOf(m); t.messages.splice(i, 1); t._sel = null; drawThread(t);
+    sb().from('friend_calendar_messages').delete().eq('id', m.id).select().then(function(r){
+      if (r.error || !(r.data || []).length) { t.messages.splice(i, 0, m); toast('Couldn’t delete that.'); drawThread(t); }
+    });
+  }; });
+  if (atBottom || (opts && opts.bottom !== false)) window.scrollTo(0, document.body.scrollHeight);
+}
+
+/* ---------------- starting chats ---------------- */
+function findChat(members){
+  var key = members.slice().sort().join(',');
+  return THREADS.filter(function(t){ return filterKind(t) === 'chat' && t.memberIds.slice().sort().join(',') === key; })[0];
+}
+function startChat(others, title){
+  var members = [ME].concat(others), t = findChat(members);
+  if (t) return Promise.resolve(t);
+  return newThread(members.length > 2 ? 'group' : 'chat', members.length > 2 ? (title || '') : '', members);
+}
+function openNewChat(opts){
+  opts = opts || {};
+  var list = FRIENDS.slice().sort(function(a, b){ return nameOf(a).localeCompare(nameOf(b)); });
+  var recent = opts.share ? THREADS.filter(function(t){ return t.memberIds.indexOf(ME) !== -1; }).slice(0, 8) : [];
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + (opts.share ? 'Share ' + esc(opts.share.name || 'this spot') : 'New chat') + '</h3>'
+    + (recent.length ? '<div class="sec">Send to a chat</div>' + recent.map(function(t){ return '<div class="pick" data-rt="' + esc(t.id) + '" style="cursor:pointer">💬 ' + esc(threadTitle(t)) + '</div>'; }).join('') + '<div class="sec">Or start one with</div>' : '')
+    + (list.length ? list.map(function(id){ return '<label class="pick"><input type="checkbox" value="' + esc(id) + '"/> ' + esc(nameOf(id)) + '</label>'; }).join('')
+       : '<div class="hint">No friends here yet. Add friends on the calendar and they show up here.</div>')
+    + '<div class="field" style="margin-top:10px"><label>Name (for group chats, optional)</label><input type="text" id="nc-name" maxlength="40"/></div>'
+    + '<div class="err" id="nc-err"></div><button class="btn wide" id="nc-go">Start chat</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelectorAll('[data-rt]').forEach(function(r){ r.onclick = function(){ closeSheet(); openThread(r.dataset.rt, { draft:opts.draft }); }; });
+  s.querySelector('#nc-go').onclick = function(){
+    var who = Array.prototype.map.call(s.querySelectorAll('input[type=checkbox]:checked'), function(c){ return c.value; });
+    if (!who.length) { s.querySelector('#nc-err').textContent = 'Pick at least one person.'; return; }
+    startChat(who, s.querySelector('#nc-name').value.trim()).then(function(t){ closeSheet(); openThread(t.id, { draft:opts.draft }); }, function(e){ s.querySelector('#nc-err').textContent = 'Couldn’t start that chat: ' + e.message; });
+  };
+}
+
+/* ---------------- events: guest chat + notes and polls from the host ---------------- */
+function openEvent(eventId){
+  stopTimers(); OPEN = null; VIEW = 'event'; setUrl('event=' + encodeURIComponent(eventId));
+  var c = sb(), ev = MY_EVENTS.filter(function(e){ return e.event_id === eventId; })[0];
+  if (!ev) {
+    if (BIZ_EVENTS.some(function(e){ return e.event_id === eventId; })) return openBizEvent(eventId);
+    $('view').innerHTML = '<div class="thead"><button class="back" id="t-back">←</button><h2>Event</h2></div><div class="empty">Sign up for this event on the calendar to see notes from the host and join the guest chat.<br/><br/><a class="btn" href="' + CAL + '/?e=' + encodeURIComponent(eventId) + '">See the event</a></div>';
+    $('t-back').onclick = function(){ showInbox(); }; return;
+  }
+  Promise.all([
+    c.from('as_event_posts').select('*').eq('event_id', eventId).order('created_at', { ascending:false }),
+    c.rpc('as_event_post_counts', { p_event:eventId }),
+    c.from('as_event_votes').select('post_id,choice').eq('user_id', ME)
+  ]).then(function(r){
+    var posts = r[0].data || [], counts = (r[1].data && r[1].data.polls) || {}, votes = {};
+    (r[2].data || []).forEach(function(v){ votes[v.post_id] = v.choice; });
+    var h = '<div class="thead"><button class="back" id="t-back">←</button><h2>' + esc(ev.title) + '</h2></div>'
+      + '<div class="members">' + esc(ev.business) + ' · ' + esc(dayLabel(ev.date, ev.start_hour)) + '</div>'
+      + '<div class="card"><b>Guest chat</b><div class="hint">Just for people going — the host isn’t in it and never sees who is. Others in it see your first name.</div>'
+      + '<div class="acts">' + (ev.thread_id ? '<button class="btn small" id="ev-open">Open the guest chat</button>' : '<button class="btn small" id="ev-join">Join the guest chat</button>')
+      + '<a class="btn ghost small" href="' + CAL + '/?e=' + encodeURIComponent(eventId) + '">The event</a></div></div>'
+      + '<div class="sec">From ' + esc(ev.business) + '</div>'
+      + (posts.length ? posts.map(function(p){ return postHtml(p, counts[p.id], votes[p.id], false); }).join('') : '<div class="hint">No notes from the host yet.</div>')
+      + '<div class="hint" style="margin-top:10px">Polls are anonymous: the host only sees totals, never who picked what.</div>';
+    $('view').innerHTML = h;
+    $('t-back').onclick = function(){ showInbox(); };
+    var o = $('ev-open'); if (o) o.onclick = function(){ openThread(ev.thread_id); };
+    var j = $('ev-join'); if (j) j.onclick = function(){
+      j.disabled = true;
+      c.rpc('as_event_chat_join', { p_event:eventId }).then(function(x){
+        if (x.error) { j.disabled = false; return toast(x.error.message); }
+        ev.thread_id = x.data; refresh().then(function(){ openThread(x.data); });
+      });
+    };
+    $('view').querySelectorAll('[data-vote]').forEach(function(b){ b.onclick = function(){
+      var pid = b.dataset.vote, ch = +b.dataset.ch;
+      c.from('as_event_votes').upsert({ post_id:pid, user_id:ME, choice:ch }, { onConflict:'post_id,user_id' }).then(function(x){ if (x.error) toast('Couldn’t vote: ' + x.error.message); openEvent(eventId); });
+    }; });
+  });
+}
+function postHtml(p, tally, myVote, forBiz){
+  var h = '<div class="post"><div class="from">' + (p.kind === 'poll' ? '📊 Poll' : '📣 Note') + ' · ' + fmtTs(p.created_at) + '</div><div style="white-space:pre-wrap">' + esc(p.text) + '</div>';
+  if (p.kind === 'poll') {
+    var total = (tally || []).reduce(function(a, b){ return a + b; }, 0);
+    h += (p.options || []).map(function(o, i){
+      var n = (tally || [])[i] || 0;
+      return forBiz ? '<div class="opt"><span class="bar">' + esc(o) + '</span><span class="n">' + n + '</span></div>'
+        : '<button class="opt' + (myVote === i ? ' on' : '') + '" data-vote="' + esc(p.id) + '" data-ch="' + i + '"><span class="bar">' + (myVote === i ? '✓ ' : '') + esc(o) + '</span>' + (myVote != null ? '<span class="n">' + n + '</span>' : '') + '</button>';
+    }).join('') + '<div class="hint">' + total + ' vote' + (total === 1 ? '' : 's') + '</div>';
+  }
+  if (forBiz) h += '<div class="acts"><button class="btn danger small" data-delpost="' + esc(p.id) + '">Delete</button></div>';
+  return h + '</div>';
+}
+// A business, writing to its guests. It sees counts only, never who.
+function openBizEvent(eventId){
+  stopTimers(); OPEN = null; VIEW = 'biz'; setUrl('event=' + encodeURIComponent(eventId));
+  var c = sb(), ev = BIZ_EVENTS.filter(function(e){ return e.event_id === eventId; })[0];
+  if (!ev) { toast('That event isn’t one of yours.'); return showInbox(); }
+  Promise.all([
+    c.from('as_event_posts').select('*').eq('event_id', eventId).order('created_at', { ascending:false }),
+    c.rpc('as_event_post_counts', { p_event:eventId })
+  ]).then(function(r){
+    var posts = r[0].data || [], cnt = r[1].data || {}, polls = cnt.polls || {};
+    var h = '<div class="thead"><button class="back" id="t-back">←</button><h2>' + esc(ev.title) + '</h2></div>'
+      + '<div class="members">' + esc(dayLabel(ev.date, ev.start_hour)) + ' · ' + (cnt.guests || 0) + ' guest' + (cnt.guests === 1 ? '' : 's') + ' with the app</div>'
+      + '<div class="card"><b>Send your guests a note or a poll</b>'
+      + '<div class="hint">Like “Don’t forget your helmet” or “Who’s wearing their ugly sweater tonight?” Guests get it on their phone. You’ll see how many got it and poll totals — never who.</div>'
+      + '<div class="chips"><button class="chip on" data-k="note">📣 Note</button><button class="chip" data-k="poll">📊 Poll</button></div>'
+      + '<textarea class="box" id="bp-text" rows="3" maxlength="500" placeholder="What do your guests need to know?"></textarea>'
+      + '<div id="bp-opts" style="display:none;margin-top:8px">' + [0,1,2,3].map(function(i){ return '<input type="text" class="bp-o" maxlength="60" placeholder="Choice ' + (i + 1) + (i > 1 ? ' (optional)' : '') + '" style="margin:3px 0"/>'; }).join('') + '</div>'
+      + '<div class="err" id="bp-err"></div><button class="btn" id="bp-go">Send to ' + (cnt.guests || 0) + ' guest' + (cnt.guests === 1 ? '' : 's') + '</button></div>'
+      + '<div class="sec">Sent</div>' + (posts.length ? posts.map(function(p){ return postHtml(p, polls[p.id], null, true); }).join('') : '<div class="hint">Nothing sent yet.</div>')
+      + '<div class="hint" style="margin-top:10px">Guests can have their own chat for the event. You’re not in it, and you can’t see who is.</div>';
+    $('view').innerHTML = h;
+    $('t-back').onclick = function(){ showInbox(); };
+    var kind = 'note';
+    $('view').querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){
+      kind = b.dataset.k; $('view').querySelectorAll('[data-k]').forEach(function(x){ x.classList.toggle('on', x === b); });
+      $('bp-opts').style.display = kind === 'poll' ? '' : 'none';
+      $('bp-text').placeholder = kind === 'poll' ? 'Your question' : 'What do your guests need to know?';
+    }; });
+    $('bp-go').onclick = function(){
+      var text = $('bp-text').value.trim(), opts = Array.prototype.map.call(document.querySelectorAll('.bp-o'), function(i){ return i.value.trim(); }).filter(Boolean);
+      if (!text) { $('bp-err').textContent = 'Write something first.'; return; }
+      if (kind === 'poll' && opts.length < 2) { $('bp-err').textContent = 'A poll needs at least 2 choices.'; return; }
+      var b = this; b.disabled = true;
+      c.rpc('as_event_post', { p_event:eventId, p_kind:kind, p_text:text, p_options:kind === 'poll' ? opts : null }).then(function(x){
+        b.disabled = false;
+        var res = x.data || {};
+        if (x.error || !res.ok) { $('bp-err').textContent = (x.error && x.error.message) || res.error || 'Couldn’t send'; return; }
+        toast('Sent to your guests'); openBizEvent(eventId);
+      });
+    };
+    $('view').querySelectorAll('[data-delpost]').forEach(function(b){ b.onclick = function(){
+      if (!confirm('Delete this for all your guests?')) return;
+      c.from('as_event_posts').delete().eq('id', b.dataset.delpost).then(function(){ openBizEvent(eventId); });
+    }; });
+  });
+}
+
+/* ---------------- Link this device ---------------- */
+function openLink(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Link this device</h3>'
+    + '<div class="hint">Each app keeps its own key to your chats. To read older messages here, bring the key over from the app or phone that has them. It travels locked with a one-time code, so we can’t open it.</div>'
+    + '<div class="sec">Bring older messages here</div>'
+    + '<div class="hint">On the other app, open <b>Link this device → Send my key</b> (on the calendar: Settings → Move my chats to Messenger). Then type its code:</div>'
+    + '<input type="text" id="lk-code" maxlength="14" placeholder="10-letter code" autocomplete="off" style="margin-top:8px;text-transform:uppercase;letter-spacing:.1em"/>'
+    + '<div class="err" id="lk-err"></div><button class="btn wide" id="lk-get">Unlock older messages</button>'
+    + '<div class="sec">Send my key to another app</div>'
+    + '<div class="hint">Makes a code to type on your other app. It works once, for 15 minutes.</div>'
+    + '<div id="lk-show"></div><button class="btn ghost wide" id="lk-send">Send my key</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#lk-get').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Unlocking…'; s.querySelector('#lk-err').textContent = '';
+    ASChat.receiveKeys(s.querySelector('#lk-code').value).then(function(n){
+      b.disabled = false; b.textContent = 'Unlock older messages';
+      toast(n ? 'Linked — older messages open here now' : 'Already linked');
+      closeSheet();
+      THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m.enc) openMsg(m); }); });
+      redraw();
+    }, function(e){ b.disabled = false; b.textContent = 'Unlock older messages'; s.querySelector('#lk-err').textContent = e.message; });
+  };
+  s.querySelector('#lk-send').onclick = function(){
+    var b = this; b.disabled = true;
+    ASChat.sendKeys().then(function(code){
+      s.querySelector('#lk-show').innerHTML = '<div class="code">' + code.slice(0, 5) + ' ' + code.slice(5) + '</div><div class="hint">Type this on your other app within 15 minutes. Don’t share it with anyone.</div>';
+      b.style.display = 'none';
+    }, function(e){ b.disabled = false; toast(e.message); });
+  };
+}
+
+/* ---------------- deep links from the other apps ---------------- */
+function handleLink(){
+  var c = sb(), q = QS;
+  function fail(e){ toast((e && e.message) || 'Couldn’t open that chat'); showInbox(); }
+  var thread = q.get('thread'), plan = q.get('plan'), group = q.get('group'), dm = q.get('dm'), offer = q.get('offer'), trip = q.get('trip'), event = q.get('event'), spot = q.get('spot') || q.get('at');
+  if (thread) return openThread(thread);
+  if (event) return openEvent(event);
+  if (plan) {
+    var tp = THREADS.filter(function(t){ return t.planId === plan; })[0];
+    if (tp) return openThread(tp.id);
+    return c.from('friend_calendar_plans').select('id,title').eq('id', plan).maybeSingle().then(function(r){
+      if (!r.data) return fail({ message:'That plan isn’t available to you.' });
+      return newThread('plan', r.data.title || 'Plan', [ME], { planId:plan }).then(function(){ return refresh(); }).then(function(){
+        var t = THREADS.filter(function(x){ return x.planId === plan; })[0]; t ? openThread(t.id) : showInbox();
+      });
+    }).catch(fail);
+  }
+  if (group) {
+    var tg = THREADS.filter(function(t){ return t.groupId === group; })[0];
+    if (tg) return openThread(tg.id);
+    return c.from('crew_groups').select('id,name').eq('id', group).maybeSingle().then(function(r){
+      if (!r.data) return fail({ message:'That group isn’t available to you.' });
+      return newThread('group', r.data.name || '', [ME], { groupId:group }).then(function(){ return refresh(); }).then(function(){
+        var t = THREADS.filter(function(x){ return x.groupId === group; })[0]; t ? openThread(t.id) : showInbox();
+      });
+    }).catch(fail);
+  }
+  if (offer) {
+    var to = THREADS.filter(function(t){ return t.offerId === offer; })[0];
+    if (to) return openThread(to.id);
+    return c.rpc('as_gear_chat', { p_offer:offer }).then(function(r){
+      if (r.error || !r.data) return fail(r.error || { message:'That deal’s chat isn’t open.' });
+      return refresh().then(function(){ openThread(r.data); });
+    });
+  }
+  if (trip) {
+    var tt = THREADS.filter(function(t){ return t.tripId === trip; })[0];
+    if (tt) return openThread(tt.id);
+    return c.rpc('as_trip_chat', { p_trip:trip }).then(function(r){
+      if (r.error || !r.data) return fail(r.error);
+      return refresh().then(function(){ openThread(r.data); });
+    });
+  }
+  if (dm) {
+    if (dm === ME) return showInbox();
+    var td = findChat([ME, dm]);
+    if (td) return openThread(td.id);
+    if (FRIENDS.indexOf(dm) === -1) return fail({ message:'You can message friends here. Add them as a friend first.' });
+    return startChat([dm]).then(function(t){ openThread(t.id); }, fail);
+  }
+  if (spot) {
+    var at = q.get('at'), name = q.get('name') || 'this spot', link = MAP + '?at=' + encodeURIComponent(at || '') + (q.get('spot') ? '&place=' + encodeURIComponent(q.get('spot')) : '');
+    showInbox(false);
+    return openNewChat({ share:{ name:name }, draft:'📍 ' + name + ' ' + (at ? link : '') });
+  }
+  showInbox(false);
+}
+
+/* ---------------- start ---------------- */
+function start(user){
+  ME = user ? user.id : null; setMe();
+  if (!ME) {
+    $('view').innerHTML = '<div class="empty"><h2 style="font:400 26px var(--serif);color:var(--ink);margin:0 0 8px">Messenger</h2>'
+      + 'Chats for your plans, groups, trips, events and Gear deals — end-to-end encrypted, free, no ads.<br/><br/><button class="btn" id="si">Sign in</button></div>';
+    $('si').onclick = openSignIn; return;
+  }
+  ASChat.init(sb(), ME, { bridge:function(){ return bridgeKey(ME); } }).then(function(){
+    THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m.enc) openMsg(m); }); });
+    redraw();
+  });
+  Promise.all([loadFriends(), loadExtras(), loadThreads()]).then(function(){ handleLink(); }, function(){ handleLink(); });
+  clearInterval(_inboxTimer);
+  _inboxTimer = setInterval(function(){ if (!document.hidden && VIEW === 'inbox') refresh().then(drawInbox); }, 20000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden && VIEW === 'inbox') refresh().then(drawInbox); });
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});
+AS.auth.ready().then(function(r){ start(r && r.user); }, function(){ start(null); });
+</script>
+</body>
+</html>
