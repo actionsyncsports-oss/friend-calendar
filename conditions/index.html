@@ -35,24 +35,16 @@
   a{color:var(--accent)}
   .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
   header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
-  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
-  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;cursor:pointer}
-  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
-  .brand{white-space:nowrap;min-width:0}
-  .bmark{display:inline-block;height:26px;aspect-ratio:240 / 130;background:url(/actionsync-mark.png) center / contain no-repeat;flex-shrink:0}
+  header .ash{border-bottom:0}
+  header .hl{white-space:nowrap}
+  header .ash .hl{color:inherit;border-color:var(--ash-border)}
   .wordmark{display:inline-block;height:20px;aspect-ratio:1920 / 420;background:url(/actionsync-logo-light.png) left center / contain no-repeat;vertical-align:middle}
-  .tabox{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--rule);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:30;max-height:60vh;overflow:auto;display:none}
-  .tah{font:700 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);padding:8px 12px 2px}
-  .tai{display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer}
-  .tai:hover,.tai.on{background:var(--accent-bg)}
-  .tai .ic{width:22px;text-align:center}
-  .tai .gr{min-width:0;flex:1}.tai b{display:block;font-weight:700}.tai small{display:block;color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rad{display:flex;align-items:center;gap:10px;margin:10px 0 2px;font-size:14px}
   .rad input{flex:1;accent-color:var(--accent)}
   .rad b{min-width:58px;text-align:right}
   .v-bc{background:var(--accent-bg);color:var(--ink)}
-  :root[data-theme="dark"] .bmark{background-image:url(/actionsync-mark-dark.png)} :root[data-theme="dark"] .wordmark{background-image:url(/actionsync-logo-dark.png)}
-  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bmark{background-image:url(/actionsync-mark-dark.png)} :root:not([data-theme="light"]) .wordmark{background-image:url(/actionsync-logo-dark.png)} }
+  :root[data-theme="dark"] .wordmark{background-image:url(/actionsync-logo-dark.png)}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .wordmark{background-image:url(/actionsync-logo-dark.png)} }
   .avy{background:var(--larch-bg);border-radius:12px;padding:12px 14px;margin:8px 0;font-size:14px;line-height:1.45}
   table.asp td,table.asp th{padding:6px 2px;font-size:13px}
   .me,.hl{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer;text-decoration:none}
@@ -143,17 +135,13 @@
 </style>
 </head>
 <body>
-<header>
-  <div class="hrow">
-    <a class="brand" id="home" aria-label="ActionSync Conditions"><span class="bmark" role="img" aria-label="ActionSync"></span>Conditions</a>
-    <a class="hl" href="/outdoors/" id="maplink">Map</a>
-    <button class="me" id="me">Sign in</button>
-  </div>
-</header>
+<header id="as-header"><a class="hl" href="/outdoors/" id="maplink" style="margin-left:auto">🗺 Map</a></header>
 <div class="wrap" id="app"><div class="empty"><span class="spin"></span></div></div>
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"></div>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
 <script>
 'use strict';
 /* ActionSync Conditions — "is it good out there right now?"
@@ -528,7 +516,10 @@ window.addEventListener('popstate', route);
 document.addEventListener('click', function(e){
   var a = e.target.closest('a[data-go]'); if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.getAttribute('href')); }
 });
-$('#home').onclick = function(e){ e.preventDefault(); go('/conditions/'); };
+// The shared ActionSync bar: logo + app switcher, our Map link in its slot, your photo → profile (signed out: our sign-in sheet).
+function isDark(){ var t = document.documentElement.getAttribute('data-theme'); return t ? t === 'dark' : !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
+if (window.ASHeader) ASHeader.mount('#as-header', { app:'conditions', slot:[$('#maplink')], theme:'auto', onSignIn:function(){ signInSheet(); } });
+else $('#as-header').insertAdjacentHTML('afterbegin', '<a class="hl" href="/conditions/" style="font-weight:700">🌤 Conditions</a>');
 function route(){
   var q = new URLSearchParams(location.search), id = q.get('place'), lat = parseFloat(q.get('lat')), lng = parseFloat(q.get('lng'));
   var at = (q.get('at') || '').split(',').map(Number);
@@ -540,66 +531,6 @@ function route(){
   if (id) { var st = stars().filter(function(x){ return x.id === id; })[0]; if (st) return openSpot(st); }
   renderHome();
 }
-
-// ---------------- place search: a dropdown as you type ----------------
-// Self-contained so the shared ActionSync search (coming from the map) can replace it: attach(input, { local(q) → items,
-// near() → {lat,lng}, onPick(item) }). Items: { label, sub, ic, lat, lng, ... }.
-var PlaceSearch = {
-  attach:function(input, opt){
-    var wrap = input.parentNode; wrap.style.position = 'relative';
-    var box = document.createElement('div'); box.className = 'tabox'; wrap.appendChild(box);
-    var seq = 0, tm, items = [], act = -1;
-    function close(){ box.style.display = 'none'; act = -1; }
-    function draw(){
-      box.innerHTML = items.map(function(it, i){ return (it.head ? '<div class="tah">' + esc(it.head) + '</div>' : '') + '<div class="tai' + (i === act ? ' on' : '') + '" data-i="' + i + '"><span class="ic">' + (it.ic || '📍') + '</span><span class="gr"><b>' + esc(it.label) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></div>'; }).join('')
-        + (items.loading ? '<div class="tah"><span class="spin"></span></div>' : '');
-      box.style.display = items.length || items.loading ? 'block' : 'none';
-      box.querySelectorAll('[data-i]').forEach(function(el){ el.onmousedown = function(e){ e.preventDefault(); pick(+el.dataset.i); }; });
-    }
-    function pick(i){ var it = items[i]; if (!it) return; close(); input.blur(); opt.onPick(it); }
-    function run(){
-      var q = input.value.trim(), my = ++seq;
-      clearTimeout(tm);
-      if (q.length < 2) { items = []; draw(); return; }
-      var loc = (opt.local ? opt.local(q) : []).slice(0, 5); loc.forEach(function(x, i){ x.head = i ? '' : 'Spots'; });
-      items = loc.slice(); items.loading = true; draw();
-      tm = setTimeout(function(){
-        PlaceSearch.places(q, opt.near && opt.near()).then(function(pl){ if (my !== seq) return; pl.forEach(function(x, i){ x.head = i ? '' : 'Places'; }); items = loc.concat(pl); act = -1; draw(); });
-      }, 250);
-    }
-    input.setAttribute('autocomplete', 'off');
-    input.addEventListener('input', run);
-    input.addEventListener('focus', function(){ if (input.value.trim().length >= 2) run(); });
-    input.addEventListener('blur', function(){ setTimeout(close, 150); });
-    input.addEventListener('keydown', function(e){
-      if (box.style.display !== 'block') return;
-      if (e.key === 'ArrowDown') { act = Math.min(items.length - 1, act + 1); draw(); e.preventDefault(); }
-      else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); draw(); e.preventDefault(); }
-      else if (e.key === 'Enter') { pick(act >= 0 ? act : 0); e.preventDefault(); }
-      else if (e.key === 'Escape') close();
-    });
-  },
-  // Photon (OpenStreetMap). Same-named places: cities before towns before villages and counties, then nearest first
-  // (Ottawa ON before Ottawa, Kansas; Nelson BC before Nelson NZ from a western Canada start).
-  places:function(q, near){
-    return fetch('https://photon.komoot.io/api/?limit=10&lang=en&q=' + encodeURIComponent(q) + (near ? '&lat=' + near.lat.toFixed(2) + '&lon=' + near.lng.toFixed(2) : '')).then(function(r){ return r.json(); }).then(function(j){
-      var groups = {}, order = [];
-      (j.features || []).forEach(function(f){
-        if (!f.geometry || !f.geometry.coordinates) return;
-        var p = f.properties || {}, c = f.geometry.coordinates; if (!p.name) return;
-        var it = { kind:'place', label:p.name, sub:[p.osm_value && p.osm_value !== 'yes' ? String(p.osm_value).replace(/_/g, ' ') : '', p.state, p.country].filter(Boolean).join(' · '),
-          ic:p.osm_key === 'place' ? '🏘️' : p.osm_key === 'natural' ? '⛰️' : p.osm_key === 'leisure' || p.osm_key === 'boundary' ? '🌲' : '📍', lat:c[1], lng:c[0] };
-        it.d = near ? dist(near.lat, near.lng, it.lat, it.lng) : 0;
-        it.w = { city:0, town:1, village:2, hamlet:3, suburb:3, locality:3, county:4, state:5, district:4 }[p.osm_value]; if (it.w == null) it.w = 2;
-        if (!groups[p.name]) { groups[p.name] = []; order.push(p.name); }
-        groups[p.name].push(it);
-      });
-      var out = [], seen = {};
-      order.forEach(function(n){ groups[n].sort(function(a, b){ return (a.w - b.w) || (a.d - b.d); }).forEach(function(it){ var k = it.label + '|' + it.sub; if (!seen[k]) { seen[k] = 1; out.push(it); } }); });
-      return out.slice(0, 7);
-    }).catch(function(){ return []; });
-  }
-};
 
 // ---------------- home ----------------
 var HOME = { kind:'all', r:lsGet('cond_radius', 30), limit:60 }, NEAR = [];
@@ -625,10 +556,10 @@ function renderHome(){
   var rg = $('#rad');
   rg.oninput = function(){ $('#radv').textContent = rg.value + ' km'; };
   rg.onchange = function(){ HOME.r = +rg.value; HOME.limit = 60; lsSet('cond_radius', HOME.r); drawNear(); };
-  PlaceSearch.attach($('#q'), {
-    near:centre,
-    local:function(q){ q = q.toLowerCase(); return NEAR.filter(function(p){ return p.name && kindOf(p) !== 'any' && p.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 5).map(function(p){ return { kind:'spot', p:p, label:p.name, sub:catLabel(p) + ' · ' + km(p._d), ic:icOf(p) }; }); },
-    onPick:function(it){ if (it.kind === 'spot') go(spotUrl(it.p)); else { lsSet('cond_centre', { lat:it.lat, lng:it.lng, name:it.label }); HOME.limit = 60; renderHome(); } }
+  if (window.ASPlaceSearch) ASPlaceSearch.attach($('#q'), {   // the shared ActionSync search: our spots in range first, then towns and places
+    near:centre, light:!isDark(),
+    local:function(q){ q = q.toLowerCase(); return NEAR.filter(function(p){ return p.name && kindOf(p) !== 'any' && p.name.toLowerCase().indexOf(q) >= 0; }).sort(function(a, b){ return a._d - b._d; }).slice(0, 5).map(function(p){ return { name:p.name, sub:catLabel(p) + ' · ' + km(p._d), lat:p.lat, lng:p.lng, id:p.id, icon:icOf(p), data:p }; }); },
+    onPick:function(it){ if (it.source === 'local' && it.data) go(spotUrl(it.data)); else { lsSet('cond_centre', { lat:it.lat, lng:it.lng, name:it.name }); HOME.limit = 60; renderHome(); } }
   });
   $('#loc').onclick = function(){
     if (!navigator.geolocation) return;
@@ -1304,10 +1235,8 @@ function accountSheet(){
 function setMe(u){
   ME = u || null;
   var p = AS.auth.profile && AS.auth.profile();
-  $('#me').textContent = ME ? ((p && (p.first_name || (p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
   if (VIEW === 'spot' && SPOT) loadLogs(SPOT.s);
 }
-$('#me').onclick = function(){ if (ME) accountSheet(); else signInSheet(); };
 
 pruneCache();
 var started = false;
