@@ -664,6 +664,7 @@
 <div class="sheet-bg" id="sheet-bg"><div class="sheet-card" id="sheet-card"></div></div>
 
 <script src="actionsync-auth.js"></script>
+<script src="/actionsync-units.js"></script>
 <script src="/actionsync-header.js"></script>
 <script src="/actionsync-place-search.js"></script>
 <script src="/catalog.js"></script>
@@ -701,6 +702,12 @@ var WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','S
 function pad(n){ return (n < 10 ? '0' : '') + n; }
 function dstrFromDate(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
 function parseDate(s){ var p = s.split('-'); return new Date(Number(p[0]), Number(p[1])-1, Number(p[2])); }
+// Distances follow the ActionSync units switch (km or miles; /actionsync-units.js). Input is always km.
+if (window.ASUnits) ASUnits.onChange(function(){ try { renderAll(); if (document.getElementById('osm-km')) renderDaySheet(); } catch (e) {} });
+function fmtKm(km){
+  if (window.ASUnits) return ASUnits.dist(km * 1000);
+  return km < 1 ? Math.round(km * 1000) + ' m' : (Math.round(km * 10) / 10) + ' km';
+}
 function addDaysStr(s, n){ var d = parseDate(s); d.setDate(d.getDate() + n); return dstrFromDate(d); }
 function wdMon0(s){ return (parseDate(s).getDay() + 6) % 7; }   // Monday = 0
 function hourLabel(h){ if (h === 24 || h === 0) return '12am'; if (h === 12) return '12pm'; return h < 12 ? h + 'am' : (h-12) + 'pm'; }
@@ -2176,7 +2183,7 @@ function renderDaySheet(){
           return '<div class="bar' + (g.lvl === 1 ? ' open' : '') + '" style="--c:' + p.color + ';left:' + ((g.s - HMIN) / span * 100) + '%;width:' + ((g.e - g.s) / span * 100) + '%"></div>';
         }).join('')
       + pb.map(function(b){
-          if (b.walk) return '<div class="bar planbar walkb" data-walk-open="' + esc(b.walk.id) + '" title="' + esc((b.walk.pets || []).join(' & ') + ' walked' + (b.walk.place_name ? ' at ' + b.walk.place_name : '') + (b.walk.i_walked ? '' : ' with ' + b.walk.walker_name) + ', ' + walkTime(b.a) + '–' + walkTime(b.b) + ' · ' + (+b.walk.km).toFixed(1) + ' km')
+          if (b.walk) return '<div class="bar planbar walkb" data-walk-open="' + esc(b.walk.id) + '" title="' + esc((b.walk.pets || []).join(' & ') + ' walked' + (b.walk.place_name ? ' at ' + b.walk.place_name : '') + (b.walk.i_walked ? '' : ' with ' + b.walk.walker_name) + ', ' + walkTime(b.a) + '–' + walkTime(b.b) + ' · ' + fmtKm(+b.walk.km))
             + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">🐕 ' + esc((b.walk.pets || []).join(' & ')) + '</div>';
           return '<div class="bar planbar' + (b.st === 'maybe' ? ' maybe' : '') + '"' + (b.mine ? ' data-dp-chat="' + esc(b.p.id) + '"' : '') + ' title="' + esc(b.p.title) + ', ' + shortRange(b.s, b.e) + (b.st === 'maybe' ? ' (maybe)' : '')
             + '" style="left:' + ((b.s - HMIN) / span * 100) + '%;width:' + ((b.e - b.s) / span * 100) + '%">' + esc(b.p.title) + '</div>';
@@ -7794,11 +7801,11 @@ function osmHtml(picks, area){
   if (!keys.length) return '<div style="color:var(--soft);margin-top:6px">OpenStreetMap has nothing to search for these picks. Use the map links.</div>';
   var rk = osmKeyFor(area, OSM.radiusKm, keys), r = OSM.res[rk];
   var h = '<div class="osm"><div style="margin-top:8px">'
-    + '<select id="osm-km" aria-label="Search distance">' + [5, 15, 40].map(function(k){ return '<option value="' + k + '"' + (k === OSM.radiusKm ? ' selected' : '') + '>within ' + k + ' km</option>'; }).join('') + '</select> '
+    + '<select id="osm-km" aria-label="Search distance">' + [5, 15, 40].map(function(k){ return '<option value="' + k + '"' + (k === OSM.radiusKm ? ' selected' : '') + '>within ' + fmtKm(k) + '</option>'; }).join('') + '</select> '
     + '<button class="btn small" id="osm-go" data-osm-keys="' + esc(keys.join(',')) + '"' + (r && r.status === 'loading' ? ' disabled' : '') + '>' + (r && r.status === 'loading' ? 'Searching…' : r ? 'Search again' : 'Search OpenStreetMap') + '</button></div>';
   if (r && r.status === 'error') h += '<div class="form-error" role="status">' + esc(r.msg) + '</div>';
   if (r && r.status === 'done') {
-    h += '<div style="color:var(--soft);margin-top:4px">Around ' + esc(r.place.split(',').slice(0, 3).join(',')) + ', within ' + r.km + ' km.</div>';
+    h += '<div style="color:var(--soft);margin-top:4px">Around ' + esc(r.place.split(',').slice(0, 3).join(',')) + ', within ' + fmtKm(r.km) + '.</div>';
     var any = false;
     keys.forEach(function(k){
       var list = r.byKey[k] || [];
@@ -7806,13 +7813,13 @@ function osmHtml(picks, area){
       h += '<div class="spot"><span class="sn">' + esc(catLabel(k)) + '</span>';
       list.slice(0, 5).forEach(function(it, i){
         h += '<div class="osmitem">' + (it.url ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.name) + '</a>' : esc(it.name))
-          + ' <span style="color:var(--soft)">' + (it.dist < 1 ? Math.round(it.dist * 1000) + ' m' : it.dist.toFixed(1) + ' km') + (it.addr ? ', ' + esc(it.addr) : '') + '</span> '
+          + ' <span style="color:var(--soft)">' + fmtKm(it.dist) + (it.addr ? ', ' + esc(it.addr) : '') + '</span> '
           + '<a href="' + esc(mapsLink(it.name + ' ' + area)) + '" target="_blank" rel="noopener noreferrer">map</a> '
           + '<button class="btn small ghost" data-osm-save="' + esc(k) + '|' + i + '">Save</button></div>';
       });
       h += '</div>';
     });
-    if (!any) h += '<div style="color:var(--soft);margin-top:6px">Nothing mapped for these within ' + r.km + ' km. OpenStreetMap is thinner in small towns: try a wider distance, or the map links.</div>';
+    if (!any) h += '<div style="color:var(--soft);margin-top:6px">Nothing mapped for these within ' + fmtKm(r.km) + '. OpenStreetMap is thinner in small towns: try a wider distance, or the map links.</div>';
   }
   h += '<div style="font-size:11px;color:var(--soft);margin-top:6px">Places from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>. Hours and details can be out of date: check before you go.</div></div>';
   return h;
@@ -9165,7 +9172,7 @@ function renderProfileSection(card, me){
   var t = profileTop, d = PDATA, h = '';
   if (t === 'activity') {
     h = visRowHtml('activity') + (!d ? profileLoadingHtml() : d.sessions.length ? d.sessions.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 100).map(function(s){
-      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
+      var bits = [s.distance_km ? fmtKm(+s.distance_km) : '', s.duration_min ? (s.duration_min >= 60 ? Math.floor(s.duration_min / 60) + ' h ' + (s.duration_min % 60) + ' min' : s.duration_min + ' min') : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean);
       var ci = s.source === 'checkin';
       return '<div class="pitem" style="display:flex;gap:8px;align-items:flex-start"' + (s.walk_id ? ' data-walk-open="' + esc(s.walk_id) + '"' : '') + '><div style="flex:1"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
         + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
@@ -9205,7 +9212,7 @@ function renderProfileSection(card, me){
         return '<div class="petcard"><div style="display:flex;gap:8px;align-items:center"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div style="flex:1"><b>' + esc(pt.name || '') + '</b>'
           + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>'
           + '<button class="btn danger small" data-pet-del="' + i + '" aria-label="Remove">×</button></div>'
-          + (stt ? '<div class="ps">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + (+stt.km).toFixed(1) + ' km'
+          + (stt ? '<div class="ps">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + fmtKm(+stt.km)
               + (stt.last_walk ? ' · last walk ' + esc(prettyDay(dstrFromDate(new Date(stt.last_walk)))) : '') + '</div>' : '')
           + (pt.id && PETX.ready ? '<div class="pchips">' + cs.map(function(c){ return '<button data-carer-off="' + esc(pt.id) + '|' + esc(c.carer_id) + '" title="Stop them walking ' + esc(pt.name) + '">🦮 ' + esc(c.name) + ' ×</button>'; }).join('')
               + '<button class="add" data-carer-pick="' + esc(pt.id) + '">+ Add a walker</button></div>'
@@ -9215,7 +9222,7 @@ function renderProfileSection(card, me){
       + (PET_WALKS.length ? '<div class="sec">Recent walks</div>' + PET_WALKS.slice(0, 12).map(function(w){
           var a = new Date(w.started_at);
           return '<div class="pitem" data-walk-open="' + esc(w.id) + '" style="cursor:pointer"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b><div class="s">' + esc(prettyDay(dstrFromDate(a))) + ' · ' + walkTime(a) + ' · '
-            + (w.minutes >= 60 ? Math.floor(w.minutes / 60) + ' h ' + (w.minutes % 60) + ' min' : w.minutes + ' min') + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + (+w.km).toFixed(1) + ' km' : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
+            + (w.minutes >= 60 ? Math.floor(w.minutes / 60) + ' h ' + (w.minutes % 60) + ' min' : w.minutes + ' min') + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + fmtKm(+w.km) : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
         }).join('') : '')
       + (pets.length && PETX.ready ? '<div class="pempty" style="padding-top:8px">Log a walk on the <a href="/outdoors/" style="color:inherit">Outdoors map</a>: open the trail or park and tap <b>🐕 Log a dog walk here</b> — the km come from the trail. Walkers you add get the same button for your pets, and you get a notification when they log one.</div>' : '')
       + '<div class="sec">Add a pet</div>'
