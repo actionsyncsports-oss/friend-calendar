@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-units.js"></script>
 <script src="/actionsync-header.js"></script>
 <script src="/actionsync-place-search.js"></script>
 <style>
@@ -252,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05i · outdoors</div>
+<div class="stamp">V05j · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -271,7 +272,7 @@ button{font-family:inherit}
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 function safeUrl(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^\/+/, ''); try { var x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } }
 function haversine(a, b, c, d){ var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r, h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
-function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
+function km(m){ if (window.ASUnits) return ASUnits.dist(m); return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
 // Updates / Hometown feed state (used by render(), which can run early). See the Updates section below.
 var NONPLACE = { logs:1, pics:1, news:1, spots:1 };
 var NEWS = {}, NEWS_ERR = null, _newsBox = null, NEWS_WHO = 'all';
@@ -555,7 +556,7 @@ function rating(p){
   return '';
 }
 var DOGKIND = { park:'Off-leash dog park', off:'Off-leash area', beach:'Dog beach', leash:'Park — dogs on leash', hike:'Dog hiking area' };
-function lenKm(m){ return m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'; }
+function lenKm(m){ if (window.ASUnits) return ASUnits.dist(m); return m >= 1000 ? (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km' : Math.max(10, Math.round(m / 10) * 10) + ' m'; }
 
 // ---- Map + the circle (as on the main ActionSync map) ----
 var map = L.map('map', { zoomControl:false, preferCanvas:false }).setView([49.70, -123.15], 11);   // until we know where you are
@@ -594,6 +595,8 @@ function drawCircle(){
 // fetched from both and merged, and the same OSM place on both sides is one place (Canada's copy wins).
 // Until R2 is up the US index simply fails to load and the map is Canada-only, as before.
 // Testing on localhost: localStorage.aso_usdata = 'http://localhost:PORT/path/to/us/out/' points the US source at a copy.
+// Miles/feet or km/m (the header's Units switch, shared by every app): redraw what's showing.
+if (window.ASUnits) ASUnits.onChange(function(){ try { render(); if (SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('sheet').classList.contains('on')) openPlace(SEL_SHEET, true); } catch (e) {} });
 var DATA = '/outdoors/data/', US_DATA = 'https://data.actionsync.com/us/', TILE = 0.5, MAX_FETCH_R = 60000;
 try { if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('aso_usdata')) US_DATA = localStorage.getItem('aso_usdata'); } catch (e) {}
 var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, MAJORS = {}, DOGRULES = null;
@@ -821,7 +824,7 @@ function render(){
       if (p.t.fee === 'yes') tags.push('<span class="tg">Fee</span>'); else if (p.t.fee === 'no') tags.push('<span class="tg">Free</span>');
       if (p.cat === 'trail' && isBike(p)) { var bk = bikeKinds(p); ['dh', 'mtb', 'gravel', 'road'].some(function(x){ if (bk[x]) { tags.push('<span class="tg">🚲 ' + BIKET[x] + '</span>'); return true; } }); }
       if (p.cat !== 'wc' && p.t.toilets === 'yes') tags.push('<span class="tg">Washroom</span>');
-      if (p.t.ele) tags.push('<span class="tg">' + esc(Math.round(parseFloat(p.t.ele)) || p.t.ele) + ' m</span>');
+      if (p.t.ele) tags.push('<span class="tg">' + esc(window.ASUnits && isFinite(parseFloat(p.t.ele)) ? ASUnits.height(Math.round(parseFloat(p.t.ele))) : (Math.round(parseFloat(p.t.ele)) || p.t.ele) + ' m') + '</span>');
       return '<div class="row' + (SEL === p.id ? ' sel' : '') + '" data-id="' + esc(p.id) + '"><div class="dot" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div><div style="min-width:0;flex:1">'
         + '<div class="nm">' + esc(p.name || c.label) + '</div><div class="mt">' + (sub && sub !== (p.name || c.label) ? esc(sub) + ' · ' : '') + km(x.d) + ' away</div>'
         + (tags.length ? '<div class="tags">' + tags.join('') + '</div>' : '') + '</div></div>';
@@ -999,7 +1002,7 @@ function openPlace(id, fromMap){
   if (p.cat === 'wc') add('Washroom', esc([t.fee === 'yes' ? 'Pay' : '', t.unisex === 'yes' ? 'Unisex' : '', t.wheelchair === 'yes' ? 'Wheelchair accessible' : ''].filter(Boolean).join(', ') || 'Public'));
   if (t.sac_scale) add('Difficulty', esc(SAC[t.sac_scale] || t.sac_scale));
   if (t.distance && !p.len) add('Length', esc(t.distance) + (/[a-z]/i.test(t.distance) ? '' : ' km'));
-  if (t.ele) add('Elevation', esc(t.ele) + ' m');
+  if (t.ele) add('Elevation', esc(window.ASUnits && isFinite(+t.ele) ? ASUnits.height(+t.ele) : t.ele + ' m'));
   if (t.surface) add('Surface', esc(t.surface.replace(/_/g, ' ')));
   if (t.fs_fee) add('Fee', esc(t.fs_fee));
   else if (t.fee || t.charge) add('Fee', esc(t.charge || (t.fee === 'yes' ? 'Yes' : t.fee === 'no' ? 'Free' : t.fee)));
@@ -2594,7 +2597,7 @@ function openAccount(){
     if (list === null) { box.innerHTML = '<div class="note" style="margin-top:0">' + (wide() ? 'Zoom in to see them.' : 'Couldn’t load them right now.') + '</div>'; return; }
     box.innerHTML = list.length ? list.slice(0, 20).map(function(a){
         var d = new Date(a.date + 'T12:00:00'), bits = [];
-        if (+a.distance_km) bits.push((+a.distance_km).toFixed(1) + ' km'); if (+a.duration_min) bits.push(fmtMins(+a.duration_min)); if (+a.trace_total) bits.push('+' + a.trace_total + ' Trace');
+        if (+a.distance_km) bits.push(km(+a.distance_km * 1000)); if (+a.duration_min) bits.push(fmtMins(+a.duration_min)); if (+a.trace_total) bits.push('+' + a.trace_total + ' Trace');
         return '<div class="logrow" data-act="' + esc(a.id) + '"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:13.5px;flex:1;min-width:0">' + esc(a.area_name || SPORT_LABEL[a.sport] || 'Activity') + '</b>'
           + '<span style="font-size:12px;color:var(--soft);flex:none">' + esc(isNaN(d) ? a.date : d.toLocaleDateString('en', { month:'short', day:'numeric' })) + '</span></div>'
           + '<div class="who">' + esc(SPORT_LABEL[a.sport] || String(a.sport || '').replace(/_/g, ' ')) + (a.source === 'walk' ? ' · 🐕 dog walk' : a.source === 'checkin' || a.place_id ? ' · ✅ I did this' : '') + (bits.length ? ' · ' + esc(bits.join(' · ')) : '') + '</div></div>';
@@ -3571,7 +3574,7 @@ function openWalks(){
             var st = new Date(w.started_at);
             return '<div data-walk="' + esc(w.id) + '" style="cursor:pointer;padding:9px 0;border-bottom:1px solid var(--border)"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b>'
               + '<div style="font-size:12.5px;color:var(--soft)">' + esc(st.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' })) + (w.place_name ? ' · ' + esc(w.place_name) : '') + ' · ' + fmtMins(w.minutes)
-              + (+w.km ? ' · ' + (+w.km).toFixed(1) + ' km' : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
+              + (+w.km ? ' · ' + km(+w.km * 1000) : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div>';
           }).join('') : '<div class="note">No walks yet.</div>'));
     document.getElementById('wk-log').onclick = function(){ openWalkLog(null); };
     sh.querySelectorAll('[data-walk]').forEach(function(x){ x.addEventListener('click', function(){ openWalk(x.dataset.walk); }); });

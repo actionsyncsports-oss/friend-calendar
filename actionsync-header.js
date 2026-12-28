@@ -77,6 +77,9 @@ window.ASHeader = (function () {
     + '.ash-app:hover,.ash-app:focus{background:rgba(127,127,127,.12);outline:none}'
     + '.ash-app.on{background:rgba(34,211,238,.14);color:var(--ash-accent)}'
     + '.ash-extra{display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;padding:9px 10px;border-radius:10px;border:1px solid var(--ash-border);background:none;color:var(--ash-text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left}'
+    + '.ash-units{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--ash-soft)}'
+    + '.ash-units button{flex:1;padding:7px 6px;border-radius:9px;border:1px solid var(--ash-border);background:none;color:var(--ash-text);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}'
+    + '.ash-units button.on{background:rgba(34,211,238,.14);border-color:var(--ash-accent);color:var(--ash-accent)}'
     + '.ash-foot{font-size:11px;color:var(--ash-soft);text-align:center;margin-top:8px}'
     + '@media (min-width:700px){.ash-mark{display:none}.ash-word{display:block}}'
     + '@media (max-width:360px){.ash-title{display:none}}';
@@ -122,8 +125,14 @@ window.ASHeader = (function () {
           return '<a class="ash-app' + (a.k === cur.k ? ' on' : '') + '" role="menuitem" href="' + esc(url(a.k)) + '"><span>' + a.icon + '</span>' + esc(a.label) + '</a>';
         }).join('') + '</div>'
         + (opts.menu || []).map(function (m, i) { return '<button class="ash-extra" type="button" data-ash-x="' + i + '">' + (m.icon ? '<span>' + esc(m.icon) + '</span>' : '') + esc(m.label) + '</button>'; }).join('')
+        + (window.ASUnits ? '<div class="ash-units" role="group" aria-label="Units"><span>Units</span>'
+          + [['metric', 'km · °C'], ['imperial', 'mi · °F']].map(function (u) { return '<button type="button" data-ash-u="' + u[0] + '" aria-pressed="' + (ASUnits.get() === u[0]) + '"' + (ASUnits.get() === u[0] ? ' class="on"' : '') + '>' + u[1] + '</button>'; }).join('') + '</div>' : '')
         + '<div class="ash-foot">ActionSync · one sign-in for every app</div>';
     }
+    // The units switch (miles/feet or km/m, for every app): the header loads the shared units file if the page didn't.
+    function unitsReady() { ASUnits.onChange(drawMenu); drawMenu(); }
+    if (window.ASUnits) setTimeout(unitsReady, 0);
+    else { var us = document.createElement('script'); us.src = '/actionsync-units.js'; us.onload = unitsReady; document.head.appendChild(us); }
     APPS.forEach(function (a) {
       if (!a.check) return;
       hidden[a.k] = 1;
@@ -133,6 +142,7 @@ window.ASHeader = (function () {
     function open(on) { menu.classList.toggle('on', on); logo.setAttribute('aria-expanded', on ? 'true' : 'false'); }
     logo.addEventListener('click', function (e) { e.stopPropagation(); open(!menu.classList.contains('on')); });
     menu.addEventListener('click', function (e) {
+      var u = e.target.closest('[data-ash-u]'); if (u) { e.stopPropagation(); ASUnits.set(u.dataset.ashU); drawMenu(); return; }
       var x = e.target.closest('[data-ash-x]'); if (!x) return;
       open(false); var m = (opts.menu || [])[+x.dataset.ashX]; if (m && m.onClick) m.onClick();
     });
