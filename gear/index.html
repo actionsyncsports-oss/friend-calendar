@@ -1046,7 +1046,7 @@ function start(){
   else go('browse');
   if (qs.get('l')) openListing(qs.get('l'));
   if (qs.get('offers') && ME) openOffers(qs.get('offers'));
-  if (qs.get('deal') && ME) openDeal(qs.get('deal'));
+  if (qs.get('deal')) { if (ME) openDeal(qs.get('deal')); else openSignIn(function(){ openDeal(qs.get('deal')); }); }
   if (qs.get('sizes')) openSizes();   // "My sizes" on the ActionSync profile page
 }
 if (window.AS && AS.auth) {
