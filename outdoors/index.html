@@ -226,7 +226,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V04y · outdoors</div>
+<div class="stamp">V04z · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -3164,6 +3164,9 @@ map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv);
   if (at.length >= 2 && isFinite(at[0]) && isFinite(at[1]) && Math.abs(at[0]) <= 90 && Math.abs(at[1]) <= 180) {
     map.setView([at[0], at[1]], at[2] > 0 && at[2] < 20 ? at[2] : 15);
     if (want) { var tries = 0, iv = setInterval(function(){ if (PLACES[want]) { clearInterval(iv); openPlace(want, false); } else if (++tries > 40) clearInterval(iv); }, 250); }
+    // ?media=<id> (from a photo on the ActionSync profile page): open that photo once the area's photos have loaded.
+    var wantM = q.get('media');
+    if (wantM) { var mt = 0, mv = setInterval(function(){ if (MEDIA[wantM]) { clearInterval(mv); openMedia(wantM); } else if (++mt > 60) clearInterval(mv); }, 300); }
   } else if (s && s.lat) map.setView([s.lat, s.lng], s.z); else if (USE_GPS) locate(true);
   map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('aso_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
   drawCircle(); render(); ensureCells();
