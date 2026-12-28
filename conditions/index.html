@@ -141,6 +141,7 @@
 <div class="scrim" id="scrim"></div>
 <div class="sheet" id="sheet"></div>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-units.js"></script>
 <script src="/actionsync-header.js"></script>
 <script src="/actionsync-place-search.js"></script>
 <script>
@@ -161,8 +162,9 @@ function deg(r){ return r * 180 / Math.PI; }
 function dist(a, b, c, d){ var R = 6371000, x = rad(c - a), y = rad(d - b), h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
 function r1(x){ return Math.round(x * 10) / 10; }
 // ---- units: everything is fetched, cached and worked out in metric; US units are applied only when shown ----
-// Your choice here wins; otherwise the shared ActionSync setting (window.ASUnits) if the page has it; otherwise US units
-// for spots (and, on the home list, places) in the US.
+// The shared ActionSync setting (window.ASUnits, switched in the header menu, same in every app) wins once the person
+// has picked; otherwise US units for spots (and, on the home list, places) in the US. Until /actionsync-units.js is
+// live, a switch in our footer does the same job.
 function inUS(lat, lng){
   if (lat == null || lng == null) return false;
   if (lng < -141 && lat > 51) return true;                       // Alaska
@@ -175,11 +177,13 @@ function inUS(lat, lng){
 }
 function unitsPlace(){ return VIEW === 'spot' && SPOT ? SPOT.s : centre(); }
 function IMP(){
-  var o = lsGet('cond_units', null); if (o === 'imperial' || o === 'metric') return o === 'imperial';
-  if (window.ASUnits && ASUnits.imperial) { try { return !!ASUnits.imperial(); } catch (e) {} }
+  if (window.ASUnits) { try { if (ASUnits.chosen()) return ASUnits.get() === 'imperial'; } catch (e) {} }
+  else { var o = lsGet('cond_units', null); if (o === 'imperial' || o === 'metric') return o === 'imperial'; }
   var p = unitsPlace(); return !!(p && inUS(p.lat, p.lng));
 }
-function setUnits(u){ lsSet('cond_units', u); if (VIEW === 'spot' && SPOT) drawSpot(); else renderHome(); }
+function redrawUnits(){ if (VIEW === 'spot' && SPOT) drawSpot(); else if (VIEW === 'home') renderHome(); }
+function setUnits(u){ lsSet('cond_units', u); redrawUnits(); }
+if (window.ASUnits && ASUnits.onChange) ASUnits.onChange(function(){ redrawUnits(); });
 function tN(c){ return Math.round(IMP() ? c * 9 / 5 + 32 : c); }                       // temperature, no sign
 function wN(k){ return Math.round(IMP() ? k * 0.621371 : k); }                        // wind speed number
 function wU(){ return IMP() ? 'mph' : 'km/h'; }
@@ -196,7 +200,7 @@ function km(m){
   if (IMP()) { var mi = m / 1609.344; return mi < 0.1 ? Math.round(m * 3.28084) + ' ft' : (mi < 10 ? r1(mi) : Math.round(mi)) + ' mi'; }
   return m < 1000 ? Math.round(m) + ' m' : (m < 10000 ? r1(m / 1000) : Math.round(m / 1000)) + ' km';
 }
-function unitsHtml(){ var i = IMP(); return '<div class="units">Units: <button class="' + (i ? '' : 'on') + '" onclick="setUnits(\'metric\')">°C · km · cm</button><button class="' + (i ? 'on' : '') + '" onclick="setUnits(\'imperial\')">°F · mi · in</button></div>'; }
+function unitsHtml(){ if (window.ASUnits) return ''; var i = IMP(); return '<div class="units">Units: <button class="' + (i ? '' : 'on') + '" onclick="setUnits(\'metric\')">°C · km · cm</button><button class="' + (i ? 'on' : '') + '" onclick="setUnits(\'imperial\')">°F · mi · in</button></div>'; }
 var DIRS = ['N','NE','E','SE','S','SW','W','NW'];
 var DIRS_LONG = ['north','northeast','east','southeast','south','southwest','west','northwest'];
 function sector(d){ return Math.round((((d % 360) + 360) % 360) / 45) % 8; }
