@@ -118,9 +118,16 @@ window.ASHeader = (function () {
     var slot = hdr.querySelector('.ash-slot'), menu = hdr.querySelector('.ash-menu'), logo = hdr.querySelector('.ash-logo'), me = hdr.querySelector('.ash-me');
     (opts.slot || []).forEach(function (n) { if (n) slot.appendChild(n); });
 
-    var hidden = {};
+    var hidden = {}, checked = {};
+    // An app that may not be deployed yet stays hidden until its page answers. Business-only ones are only
+    // checked for business accounts, so nobody else's console shows a 404 for them.
+    function check(a) {
+      if (checked[a.k]) return; checked[a.k] = 1;
+      fetch(a.path + 'index.html', { method:'HEAD', cache:'no-store' }).then(function (r) { if (r.ok) { delete hidden[a.k]; drawMenu(); } }, function () {});
+    }
     function drawMenu() {
       var A = window.AS && AS.auth, pr = A && A.profile && A.profile(), biz = !!(pr && pr.kind === 'business');
+      APPS.forEach(function (a) { if (a.check && hidden[a.k] && (!a.bizOnly || biz || a.k === cur.k)) check(a); });
       menu.innerHTML = '<div class="ash-grid">' + APPS.filter(function (a) { return !hidden[a.k] && (!a.bizOnly || biz || a.k === cur.k); }).map(function (a) {
           return '<a class="ash-app' + (a.k === cur.k ? ' on' : '') + '" role="menuitem" href="' + esc(url(a.k)) + '"><span>' + a.icon + '</span>' + esc(a.label) + '</a>';
         }).join('') + '</div>'
@@ -133,11 +140,7 @@ window.ASHeader = (function () {
     function unitsReady() { ASUnits.onChange(drawMenu); drawMenu(); }
     if (window.ASUnits) setTimeout(unitsReady, 0);
     else { var us = document.createElement('script'); us.src = '/actionsync-units.js'; us.onload = unitsReady; document.head.appendChild(us); }
-    APPS.forEach(function (a) {
-      if (!a.check) return;
-      hidden[a.k] = 1;
-      fetch(a.path + 'index.html', { method:'HEAD', cache:'no-store' }).then(function (r) { if (r.ok) { delete hidden[a.k]; drawMenu(); } }, function () {});
-    });
+    APPS.forEach(function (a) { if (a.check) hidden[a.k] = 1; });
     drawMenu();
     function open(on) { menu.classList.toggle('on', on); logo.setAttribute('aria-expanded', on ? 'true' : 'false'); }
     logo.addEventListener('click', function (e) { e.stopPropagation(); open(!menu.classList.contains('on')); });
