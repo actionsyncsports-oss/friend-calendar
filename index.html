@@ -906,8 +906,8 @@ function bindTypeAhead(inputId, boxId, fetchOptions, onPick){
   var mode = fetchOptions === areaOptions ? 'town' : fetchOptions === whereOptions ? 'where' : null;
   if (mode && window.ASPlaceSearch && !input._asps) {
     var th = document.documentElement.getAttribute('data-theme'), dark = th === 'dark' || (!th && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
-    ASPlaceSearch.attach(input, { mode:mode, light:!dark,
-      near:function(){ var c = ownCoords(); return c ? { lat:c.lat, lng:c.lon } : null; },
+    ASPlaceSearch.attach(input, { mode:mode, light:!dark, country:homeCountry() || undefined,
+      near:function(){ var c = ownCoords(); return c ? { lat:c.lat, lng:c.lon } : null; },   // your town: "Nelson" → Nelson, BC first
       onPick:function(p){ notePicked(p); onPick(p.label); } });
     return;
   }
@@ -1112,6 +1112,13 @@ function townLabel(p, town){
   var bits = [town];
   if (abbr) bits.push(abbr); else if (p.country) bits.push(p.country);
   return bits.join(', ');
+}
+// Your home country from your town ("Nelson, BC" → CA, "Bellingham, WA" → US), so its towns rank first.
+function homeCountry(){
+  var me = viewerId && personById(viewerId), code = String((me && me.area) || '').split('·')[0].split(',').slice(1).pop() || '';
+  code = code.trim().toUpperCase(); if (!code) return null;
+  if (/^(BC|AB|SK|MB|ON|QC|NB|NS|PE|NL|YT|NT|NU)$/.test(code)) return 'CA';
+  return Object.keys(REGION_ABBR).some(function(k){ return REGION_ABBR[k] === code; }) ? 'US' : null;
 }
 // The same bookkeeping for a pick from the shared search: where the town is, and its zone.
 function notePicked(p){
