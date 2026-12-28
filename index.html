@@ -2786,6 +2786,14 @@ function joinPlan(plan, who){
 }
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
 function openPlanChat(plan){ var t = threadForPlan(plan); if (!t) return; renderThread(t.id); openSheet(); renderBadges(); }
+// A Gear pickup (section 112 makes the plan, id 'gear-<deal id>'): its chat lives in Gear, with the deal.
+function gearDealId(plan){ var m = /^gear-([A-Za-z0-9-]{1,64})$/.exec(String(plan.id || '')); return m ? m[1] : null; }
+// The plan's chat button: the calendar thread, or the Gear deal for a pickup, or nothing (no dead button).
+function planChatBtn(plan, attr){
+  if (threadForPlan(plan)) return '<button class="btn small ghost" ' + attr + '="' + plan.id + '">Open chat</button>';
+  var d = gearDealId(plan);
+  return d ? '<a class="btn small ghost" href="/gear/?deal=' + encodeURIComponent(d) + '">Open the Gear chat</a>' : '';
+}
 function renderPlanSent(plan){
   var names = Object.keys(plan.rsvps).filter(function(i){ return i !== viewerId; }).map(function(i){ return esc(memberInfo(i).name); });
   document.getElementById('sheet-card').innerHTML = '<h4>Invites sent</h4>'
@@ -2944,7 +2952,7 @@ function renderPlans(){
         return '<button class="rsvp-btn' + (p.rsvps[viewerId] === st ? ' on' : '') + '" data-plan="' + p.id + '" data-rsvp="' + st + '">' + RSVP_LABEL[st] + '</button>';
       }).join('') + '</div>';
     }
-    html += '<div class="acts"><button class="btn small ghost" data-plan-chat="' + p.id + '">Open chat</button><button class="btn small ghost" data-plan-day="' + p.id + '">See the day</button><button class="btn small ghost" data-plan-ics="' + p.id + '">Add to calendar</button>'
+    html += '<div class="acts">' + planChatBtn(p, 'data-plan-chat') + '<button class="btn small ghost" data-plan-day="' + p.id + '">See the day</button><button class="btn small ghost" data-plan-ics="' + p.id + '">Add to calendar</button>'
       + (p.creatorId === viewerId ? '<button class="btn small ghost" data-plan-edit="' + p.id + '">Edit</button><button class="btn small danger" data-plan-cancel="' + p.id + '">Cancel plan</button>' : '') + '</div>';
     html += '</div>';
   });
@@ -3004,7 +3012,7 @@ function renderPlanArchive(){
         return '<div class="plan-card"' + (p.rsvps[viewerId] === 'no' ? ' style="opacity:.6"' : '') + '><div class="t">' + esc(p.title) + '</div>'
           + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '</div>'
           + '<div class="m">' + (went.length ? 'Went: ' + went.join(', ') : 'Nobody marked going') + (p.rsvps[viewerId] === 'no' ? ' · you couldn’t make it' : '') + '</div>'
-          + '<div class="acts"><button class="btn small ghost" data-arc-chat="' + p.id + '">Open chat</button></div></div>';
+          + '<div class="acts">' + planChatBtn(p, 'data-arc-chat') + '</div></div>';
       }).join('') : '<div style="color:var(--soft)">No past plans.</div>')
     + '<button class="btn ghost" id="arc-close" style="width:100%;margin-top:12px">Done</button>';
   card.querySelectorAll('[data-arc-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(PLANS.filter(function(x){ return x.id === b.dataset.arcChat; })[0]); }); });
@@ -3215,7 +3223,7 @@ function dayPlansHtml(date){
       + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>' + planMapLine(p) + planBBHtml(p)
       + (x.mine && !mineMade ? '<div class="rsvp-row">' + ['going','maybe','no'].map(function(k){
           return '<button class="rsvp-btn' + (st === k ? ' on' : '') + '" data-dp-rsvp="' + k + '" data-dp="' + p.id + '">' + RSVP_LABEL[k] + '</button>'; }).join('') + '</div>' : '')
-      + '<div class="acts">' + (x.mine ? '<button class="btn small ghost" data-dp-chat="' + p.id + '">Open chat</button>' : '<button class="btn small" data-dp-join="' + p.id + '">I’m in</button>')
+      + '<div class="acts">' + (x.mine ? planChatBtn(p, 'data-dp-chat') : '<button class="btn small" data-dp-join="' + p.id + '">I’m in</button>')
       + (mineMade ? '<button class="btn small ghost" data-dp-edit="' + p.id + '">Edit</button>' : '') + '</div></div>';
   }).join('');
 }
@@ -4363,7 +4371,8 @@ function loadGroupConsent(sb, myId){
 }
 function memberInfo(id){
   var p = personById(id) || GROUP_PEOPLE[id];
-  return { id:id, name:(p && p.name) || nickFor(id) || 'New friend', photo:(p && p.photo) || '', color:(p && p.color) || '#68757a', area:(p && p.area) || '' };
+  // Not a friend and no name loaded yet (e.g. the other person on a Gear pickup): "Someone", never "New friend".
+  return { id:id, name:(p && p.name) || nickFor(id) || (personById(id) ? 'New friend' : 'Someone'), photo:(p && p.photo) || '', color:(p && p.color) || '#68757a', area:(p && p.area) || '' };
 }
 // Names + photos for anyone who shows up (group members, chat members, plan guests) who isn't a friend yet, and for
 // friends whose profile has no name. fc_people (database) can also read the name they typed when they signed up.
@@ -7420,7 +7429,11 @@ function refreshAlertsData(){
   if (!(window.AS && AS.auth)) return Promise.resolve();
   var sb = AS.auth.client();
   if (!sb) return Promise.resolve();
-  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb), loadPlanBackby(sb) ]).then(function(){ renderBadges(); })
+  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb), loadPlanBackby(sb) ]).then(function(){
+    renderBadges();
+    // Someone new on a plan (a Gear pickup with a non-friend, say): fetch their name once, then redraw.
+    resolveNames().then(function(ch){ if (ch) { renderPlans(); renderBadges(); } });
+  })
     .catch(function(e){ console.warn('[friend-calendar] alerts refresh failed:', e && e.message); });
 }
 function renderNotifsList(){
