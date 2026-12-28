@@ -154,8 +154,8 @@ var CAL = ON_AS ? 'https://calendar.actionsync.com' : '', MAP = ON_AS ? 'https:/
 function appUrl(sub, path){ return ON_AS ? 'https://' + sub + '.actionsync.com/' : path; }
 var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:appUrl('gear', '/gear/'), admin:CAL + '/admin/',
   conditions:appUrl('conditions', '/conditions/'), spots:appUrl('spots', '/spots/'),
-  // messenger.actionsync.com isn't routed yet, so ask for the folder there; the tile shows once /messenger/ is deployed.
-  messenger:ON_AS ? 'https://messenger.actionsync.com/messenger/' : '/messenger/' };
+  // Messenger lives on the calendar's address until messenger.actionsync.com is routed; the tile shows once /messenger/ answers.
+  messenger:CAL + '/messenger/' };
 var LIVE = {};   // apps whose folder might not be deployed yet: { messenger:true } once it answers
 ['messenger'].forEach(function(k){
   try { fetch('/' + k + '/', { method:'HEAD', cache:'no-store' }).then(function(r){ if (r.ok) { LIVE[k] = true; if (FR && FR.found) drawFriend(); else if (typeof redraw === 'function' && ME && TAB === 'me') redraw(); else if (!ME && document.querySelector('.apps')) renderSignIn(); } }, function(){}); } catch (e) {}
@@ -242,7 +242,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P16</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P17</div>';
   bind();
 }
 function go(tab){
@@ -1123,7 +1123,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P16</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P17</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1275,7 +1275,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P16</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P17</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
