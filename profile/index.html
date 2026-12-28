@@ -232,7 +232,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:petsHtml,
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P05</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P12</div>';
   bind();
 }
 function go(tab){
@@ -474,9 +474,9 @@ function gearHtml(){
 
 // ---- Friends ----
 function friendsHtml(){
-  return '<div class="sec">Friends</div>' + visRow('friends') + (!CREW ? loading() : '<div class="note" style="margin-top:0">' + CREW.length + (CREW.length === 1 ? ' friend' : ' friends') + '.</div>'
+  return groupsHtml() + '<div class="sec">Friends</div>' + visRow('friends') + (!CREW ? loading() : '<div class="note" style="margin-top:0">' + CREW.length + (CREW.length === 1 ? ' friend' : ' friends') + '.</div>'
       + CREW.map(function(p){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(p.id) + '">' + avatar(p) + '<div class="f"><b>' + esc(nameOf(p) || 'Friend') + '</b>' + (p.location ? '<div class="s">' + esc(p.location) + '</div>' : '') + '</div><span class="s">Profile ›</span></a>'; }).join(''))
-    + '<div class="acts"><a class="btn" href="' + calOpen('addfriend') + '">+ Add a friend (QR or link)</a><a class="btn ghost" href="' + calOpen('friends') + '">Friends & groups in the calendar</a></div>';
+    + '<div class="acts"><a class="btn" href="' + calOpen('addfriend') + '">+ Add a friend (QR or link)</a><a class="btn ghost" href="' + calOpen('friends') + '">Friends in the calendar</a></div>';
 }
 
 // ---- Settings ----
@@ -535,6 +535,7 @@ function bind(){
         if (r.error || !r.data || !r.data.length) { toast('Couldn’t delete: ' + ((r.error && r.error.message) || 'not allowed')); return; }
         UPDS = (UPDS || []).filter(function(u){ return u.id !== d.updDel; }); draw(); toast('Deleted'); }, function(){ toast('Couldn’t delete — check your connection'); }); return; }
     if (d.ph != null && PHOTOS) { e.preventDefault(); openViewer(PHOTOS, +d.ph); return; }
+    if (groupClick(t, d)) return;
     if (d.goSub) { e.preventDefault(); SET_SUB = d.goSub; go('settings'); return; }
     if (d.lcat) { LCAT = d.lcat; draw(); return; }
     if (d.rate) { rate(d.rate, +d.lvl); return; }
@@ -573,9 +574,12 @@ function bind(){
   };
   main.onchange = function(e){
     var s = e.target;
+    if (s.dataset && s.dataset.grpM && GRP_ED) { GRP_ED.ids[s.dataset.grpM] = s.checked; return; }
     if (s.dataset && s.dataset.vis) { var p = {}; p[s.dataset.vis] = s.value; saveProf(p, 'Saved'); return; }
     if (s.id === 'ph-file' && s.files[0]) uploadPhoto(s.files[0]);
   };
+  var gn = document.getElementById('grp-name'); if (gn) gn.oninput = function(){ GRP_ED.name = gn.value; document.getElementById('grp-save').disabled = !gn.value.trim(); };
+  groupQr();
   var nmEl = document.getElementById('pf-name');
   if (nmEl) {
     nmEl.oninput = function(){ NAME_DRAFT = nmEl.value; document.getElementById('pf-save').disabled = !nmEl.value.trim() || nmEl.value.trim() === nameOf(PROF); };
@@ -868,6 +872,173 @@ function loadCrew(){
   }, function(){ CREW = []; });
 }
 
+// ---- Groups (crew_groups + crew_group_members, the same tables Friend Calendar uses) --------------------------
+// Bike crew, dog-walk crew, family, remote friends… Make, rename, re-member or delete your groups here; the
+// calendar picks them up as they are. Owner-only edits are enforced by RLS, not just hidden here. Who sees your
+// free time inside a group is still each person's own choice (fc_group_share), set in Friend Calendar.
+var GROUPS = null, GRP_ED = null, GRP_NAMES = {}, GRP_INV = null;
+var GRP_IDEAS = ['🚵 Bike crew', '🐕 Dog walks', '👪 Family', '🌍 Remote friends', '⛷️ Ski crew', '🧗 Climbing', '🛶 Paddling', '🏃 Run club'];
+function loadGroups(){
+  var c = sb();
+  var owned = c.from('crew_groups').select('*').eq('owner_id', ME.id);
+  var memberOf = c.from('crew_group_members').select('group_id').eq('member_id', ME.id).then(function(r){
+    var ids = (r.data || []).map(function(x){ return x.group_id; });
+    return ids.length ? c.from('crew_groups').select('*').in('id', ids) : { data:[] };
+  });
+  return Promise.all([owned, memberOf]).then(function(res){
+    var byId = {}; (res[0].data || []).concat(res[1].data || []).forEach(function(g){ byId[g.id] = g; });
+    var gs = Object.keys(byId).map(function(k){ return byId[k]; });
+    if (!gs.length) { GROUPS = []; return; }
+    return c.from('crew_group_members').select('group_id,member_id').in('group_id', gs.map(function(g){ return g.id; })).then(function(mr){
+      var by = {}; (mr.data || []).forEach(function(x){ (by[x.group_id] = by[x.group_id] || []).push(x.member_id); });
+      GROUPS = gs.map(function(g){
+        var ids = [g.owner_id].concat(by[g.id] || []).filter(function(x, i, a){ return a.indexOf(x) === i; });
+        return { id:g.id, name:g.name, ownerId:g.owner_id, memberIds:ids, token:g.invite_token || '', expires:g.invite_expires_at || '' };
+      }).sort(function(a, b){ return String(a.name).localeCompare(String(b.name)); });
+      return groupNames();
+    });
+  }).then(null, function(){ GROUPS = GROUPS || []; });
+}
+// Names/photos for group members who aren't your friends (yet).
+function groupNames(){
+  var known = {}; (CREW || []).forEach(function(p){ known[p.id] = 1; }); known[ME.id] = 1;
+  var miss = []; (GROUPS || []).forEach(function(g){ g.memberIds.forEach(function(id){ if (!known[id] && !GRP_NAMES[id] && miss.indexOf(id) === -1) miss.push(id); }); });
+  if (!miss.length) return Promise.resolve();
+  var c = sb();
+  return c.from('profiles').select('id,display_name,name,first_name,last_name,photo_url').in('id', miss).then(function(r){
+    (r.data || []).forEach(function(p){ if (nameOf(p)) GRP_NAMES[p.id] = p; });
+    var still = miss.filter(function(id){ return !GRP_NAMES[id]; });
+    if (still.length) return c.rpc('fc_people', { ids:still }).then(function(q){ (q.data || []).forEach(function(p){ GRP_NAMES[p.id] = { id:p.id, name:p.name, photo_url:p.photo_url }; }); }, function(){});
+  }, function(){});
+}
+function grpPerson(id){
+  if (id === ME.id) return Object.assign({ id:id }, PROF, { display_name:'You' });
+  return (CREW || []).filter(function(p){ return p.id === id; })[0] || GRP_NAMES[id] || { id:id, name:'Someone' };
+}
+function groupsHtml(){
+  if (GROUPS === null || CREW === null) return '<div class="sec">Groups</div>' + loading();
+  var h = '<div class="sec">Groups</div><div class="note" style="margin-top:0">Your bike crew, dog-walk crew, family, friends far away. Pick a group in Friend Calendar to see when they’re all free, plan with all of them at once, and chat as a group.</div>';
+  if (GRP_ED) return h + groupEditHtml();
+  h += GROUPS.length ? GROUPS.map(groupCardHtml).join('') : '<div class="empty">No groups yet.</div>';
+  return h + '<div class="acts"><button class="btn small" data-grp-new="1">+ New group</button></div>';
+}
+function groupCardHtml(g){
+  var mine = g.ownerId === ME.id, others = g.memberIds.filter(function(id){ return id !== ME.id && id !== g.ownerId; });
+  var faces = g.memberIds.slice(0, 7).map(function(id){ return avatar(grpPerson(id)); }).join('');
+  var by = mine ? 'You made it' : 'Made by ' + esc(nameOf(grpPerson(g.ownerId)) || 'a friend');
+  var inv = GRP_INV && GRP_INV.id === g.id ? groupInviteHtml(g) : '';
+  return '<div class="card" style="padding:12px 14px;margin-top:10px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;font-size:16px">' + esc(g.name) + '</b><span class="s" style="font-size:13px;color:var(--soft)">' + g.memberIds.length + (g.memberIds.length === 1 ? ' person' : ' people') + '</span></div>'
+    + '<div style="display:flex;gap:4px;margin:8px 0 4px;flex-wrap:wrap">' + faces + (g.memberIds.length > 7 ? '<span class="mini">+' + (g.memberIds.length - 7) + '</span>' : '') + '</div>'
+    + '<div class="note" style="margin-top:2px">' + by + (others.length ? ' · ' + esc(others.slice(0, 4).map(function(id){ return (nameOf(grpPerson(id)) || 'Someone').split(' ')[0]; }).join(', ')) + (others.length > 4 ? ' and ' + (others.length - 4) + ' more' : '') : ' · just you so far') + '</div>'
+    + '<div class="acts">' + (mine ? '<button class="btn small" data-grp-edit="' + esc(g.id) + '">Edit</button><button class="btn small ghost" data-grp-inv="' + esc(g.id) + '">Invite link</button>' : '')
+    + '<a class="btn small ghost" href="' + calOpen('group:' + encodeURIComponent(g.id)) + '">Who sees your free time</a></div>' + inv + '</div>';
+}
+function groupEditHtml(){
+  var e = GRP_ED, g = e.id ? GROUPS.filter(function(x){ return x.id === e.id; })[0] : null;
+  var extra = g ? g.memberIds.filter(function(id){ return id !== ME.id && !(CREW || []).some(function(p){ return p.id === id; }); }) : [];
+  return '<div class="card"><b>' + (g ? 'Edit “' + esc(g.name) + '”' : 'New group') + '</b>'
+    + '<div class="field" style="margin-top:10px"><label>Name</label><input type="text" id="grp-name" maxlength="60" placeholder="e.g. Tuesday night riders" value="' + esc(e.name) + '"/></div>'
+    + (g ? '' : '<div style="display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px">' + GRP_IDEAS.map(function(x){ return '<button type="button" class="chip" data-grp-idea="' + esc(x) + '">' + esc(x) + '</button>'; }).join('') + '</div>')
+    + '<div class="field"><label>Who’s in it</label>' + ((CREW || []).length ? CREW.map(function(p){
+        return '<label class="item" style="align-items:center;cursor:pointer;padding:8px 0"><input type="checkbox" data-grp-m="' + esc(p.id) + '"' + (e.ids[p.id] ? ' checked' : '') + ' style="width:20px;height:20px"/>' + avatar(p) + '<div class="f"><b>' + esc(nameOf(p) || 'Friend') + '</b>' + (p.location ? '<div class="s">' + esc(p.location) + '</div>' : '') + '</div></label>';
+      }).join('') : '<div class="note" style="margin-top:0">No friends to add yet. That’s fine: make the group, then share its invite link.</div>')
+    + (extra.length ? '<div class="note">Also in it (joined by link): ' + esc(extra.map(function(id){ return nameOf(grpPerson(id)) || 'Someone'; }).join(', ')) + '.</div>' : '') + '</div>'
+    + '<div class="note" style="margin-top:0">Being in a group doesn’t show anyone your free time on its own. Each person ticks who can see theirs in Friend Calendar.</div>'
+    + '<div class="acts"><button class="btn" id="grp-save"' + (e.name.trim() ? '' : ' disabled') + '>' + (g ? 'Save' : 'Make the group') + '</button><button class="btn ghost" id="grp-cancel">Cancel</button>'
+    + (g ? '<button class="btn danger" id="grp-del">Delete group</button>' : '') + '</div></div>';
+}
+function groupOpenEdit(id){
+  var g = id ? GROUPS.filter(function(x){ return x.id === id; })[0] : null, ids = {};
+  if (g) g.memberIds.forEach(function(m){ if (m !== ME.id) ids[m] = true; });
+  GRP_ED = { id:g ? g.id : null, name:g ? g.name : '', ids:ids }; GRP_INV = null; draw();
+  var n = document.getElementById('grp-name'); if (n && !g) n.focus();
+}
+function groupSave(btn){
+  var e = GRP_ED, name = e.name.trim(); if (!name) return;
+  var c = sb(), crewIds = (CREW || []).map(function(p){ return p.id; });
+  var picked = crewIds.filter(function(id){ return e.ids[id]; });
+  btn.disabled = true; btn.textContent = 'Saving…';
+  var done;
+  if (!e.id) {
+    done = c.from('crew_groups').insert({ owner_id:ME.id, name:name }).select().single().then(function(r){
+      if (r.error) throw r.error;
+      return (picked.length ? c.from('crew_group_members').insert(picked.map(function(id){ return { group_id:r.data.id, member_id:id }; })).then(function(m){ if (m.error) throw m.error; }) : Promise.resolve()).then(function(){
+        // You ticked these friends, so you share with them; they still choose for themselves.
+        if (picked.length) c.rpc('fc_group_share', { gid:r.data.id, yes:picked, no:[] }).then(function(){}, function(){});
+        return r.data;
+      });
+    });
+  } else {
+    var g = GROUPS.filter(function(x){ return x.id === e.id; })[0];
+    var before = g.memberIds.filter(function(id){ return crewIds.indexOf(id) !== -1; });   // people joined by link stay put
+    var add = picked.filter(function(id){ return before.indexOf(id) === -1; }), rem = before.filter(function(id){ return picked.indexOf(id) === -1; });
+    done = c.from('crew_groups').update({ name:name }).eq('id', g.id).select('id').then(function(r){
+      if (r.error) throw r.error; if (!r.data || !r.data.length) throw new Error('only the person who made the group can change it');
+      return Promise.all([
+        add.length ? c.from('crew_group_members').insert(add.map(function(id){ return { group_id:g.id, member_id:id }; })).then(function(m){ if (m.error) throw m.error; }) : null,
+        rem.length ? c.from('crew_group_members').delete().eq('group_id', g.id).in('member_id', rem).then(function(m){ if (m.error) throw m.error; }) : null
+      ]).then(function(){ if (add.length) c.rpc('fc_group_share', { gid:g.id, yes:add, no:[] }).then(function(){}, function(){}); });
+    });
+  }
+  done.then(function(row){
+    var newId = row && row.id; GRP_ED = null; toast(e.id ? 'Group saved' : name + ' is ready');
+    return loadGroups().then(function(){ if (newId) GRP_INV = { id:newId }; draw(); });
+  }).catch(function(err){ btn.disabled = false; btn.textContent = e.id ? 'Save' : 'Make the group'; toast('Couldn’t save: ' + ((err && err.message) || 'check your connection')); });
+}
+function groupDelete(btn){
+  var g = GROUPS.filter(function(x){ return x.id === GRP_ED.id; })[0]; if (!g) return;
+  if (!confirm('Delete “' + g.name + '”? It goes away for everyone in it, along with its group chat. Your friends stay your friends.')) return;
+  btn.disabled = true;
+  sb().from('crew_groups').delete().eq('id', g.id).select('id').then(function(r){
+    if (r.error || !r.data || !r.data.length) { btn.disabled = false; toast('Couldn’t delete: ' + ((r.error && r.error.message) || 'not allowed')); return; }
+    GRP_ED = null; GROUPS = GROUPS.filter(function(x){ return x.id !== g.id; }); draw(); toast('Group deleted');
+  }, function(){ btn.disabled = false; toast('Couldn’t delete — check your connection'); });
+}
+// Invite link: same 24-hour / 50-people link Friend Calendar makes (fc_group_new_invite); it opens the calendar's join screen.
+function grpLink(g){ return (CAL || location.origin) + '/?join=' + g.id + '.' + g.token; }
+function grpLive(g){ return !!(g.token && g.expires && Date.parse(g.expires) > Date.now()); }
+function groupInviteHtml(g){
+  if (!grpLive(g)) return '<div class="note">' + (g.token ? 'The last link has expired.' : 'No invite link yet.') + ' Links work for 24 hours and up to 50 people, so one that gets passed around can’t keep adding people.</div><div class="acts"><button class="btn small" data-grp-mk="' + esc(g.id) + '">Make a 24-hour link</button></div>';
+  var left = Math.max(1, Math.ceil((Date.parse(g.expires) - Date.now()) / 3600000));
+  return '<div class="note">Anyone who opens this joins the group and picks who sees their free time. Works for ' + left + ' more hour' + (left === 1 ? '' : 's') + '.</div>'
+    + '<div id="grp-qr" style="display:flex;justify-content:center;margin:10px 0;background:#fff;border-radius:12px;padding:12px"></div>'
+    + '<div style="font-size:12px;word-break:break-all;color:var(--soft)">' + esc(grpLink(g)) + '</div>'
+    + '<div class="acts"><button class="btn small" data-grp-copy="' + esc(g.id) + '">Copy link</button>' + (navigator.share ? '<button class="btn small ghost" data-grp-share="' + esc(g.id) + '">Share…</button>' : '') + '<button class="btn small ghost" data-grp-mk="' + esc(g.id) + '">New link</button></div>';
+}
+function groupQr(){
+  var box = document.getElementById('grp-qr'), g = GRP_INV && (GROUPS || []).filter(function(x){ return x.id === GRP_INV.id; })[0];
+  if (!box || !g || !grpLive(g)) return;
+  function make(){ try { box.innerHTML = ''; new QRCode(box, { text:grpLink(g), width:180, height:180 }); } catch (e) {} }
+  if (window.QRCode) return make();
+  var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'; s.onload = make; document.head.appendChild(s);
+}
+function groupMakeLink(id, btn){
+  var g = GROUPS.filter(function(x){ return x.id === id; })[0]; if (!g) return;
+  if (grpLive(g) && !confirm('Make a new link? The current link and QR code stop working.')) return;
+  btn.disabled = true;
+  sb().rpc('fc_group_new_invite', { gid:id }).then(function(r){
+    if (r.error || !r.data || !r.data.ok) { btn.disabled = false; toast((r.data && r.data.error) || 'Couldn’t make a link — try again'); return; }
+    g.token = r.data.token; g.expires = r.data.expires_at; draw();
+  }, function(){ btn.disabled = false; toast('Couldn’t make a link — check your connection'); });
+}
+function groupClick(t, d){
+  if (d.grpNew) { groupOpenEdit(null); return true; }
+  if (d.grpEdit) { groupOpenEdit(d.grpEdit); return true; }
+  if (d.grpIdea) { GRP_ED.name = d.grpIdea.replace(/^\S+\s/, ''); draw(); return true; }
+  if (d.grpInv) { GRP_INV = GRP_INV && GRP_INV.id === d.grpInv ? null : { id:d.grpInv }; draw(); return true; }
+  if (d.grpMk) { groupMakeLink(d.grpMk, t); return true; }
+  if (d.grpCopy || d.grpShare) {
+    var g = GROUPS.filter(function(x){ return x.id === (d.grpCopy || d.grpShare); })[0]; if (!g) return true; var url = grpLink(g);
+    if (d.grpShare) navigator.share({ title:'Join “' + g.name + '”', text:'Join “' + g.name + '” on Friend Calendar so we can see when we’re all free (link works for 24 hours):', url:url }).catch(function(){});
+    else (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(url) : Promise.reject()).then(function(){ toast('Link copied'); }, function(){ toast('Press and hold the link to copy it'); });
+    return true;
+  }
+  if (t.id === 'grp-save') { groupSave(t); return true; }
+  if (t.id === 'grp-cancel') { GRP_ED = null; draw(); return true; }
+  if (t.id === 'grp-del') { groupDelete(t); return true; }
+  return false;
+}
+
 // ---- Back by (SQL 108) ---------------------------------------------------------------------------------------
 // Your running outing and anyone you're watching, on the Me page; /profile/?backby=<id> is the screen an alert opens.
 var BBME = null, BBW = [], BBV = null;
@@ -946,7 +1117,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P11</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P12</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1096,7 +1267,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P11</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P12</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1148,7 +1319,7 @@ function load(){
       (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
       draw();
       c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
-      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; }), loadBackByMine()].forEach(function(p){ p.then(redraw, redraw); });
+      [loadActivity(), loadPhotos(), loadCrew().then(loadGroups), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; }), loadBackByMine()].forEach(function(p){ p.then(redraw, redraw); });
     });
   });
 }
