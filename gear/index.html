@@ -62,6 +62,7 @@
   .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
   .hint{font-size:12px;color:var(--soft);margin-top:4px}
   .lock{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px}
+  .pg{background:var(--good-bg);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}
   .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
   .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
   @media (min-width:620px){ .grid{grid-template-columns:repeat(3,1fr)} }
@@ -343,6 +344,32 @@ function fetchListing(id){
     var l = rs[0].data; if (!l) return null; l.seller = rs[1].data || {}; l.km = kmBetween(PREFS.lat, PREFS.lng, l.lat, l.lng); return l;
   });
 }
+// "Similar sold for" price guide (SQL gear_price_guide). Built only from sold prices across at least 3 sales by 3
+// different sellers, rounded, and never with names. Narrowest match first: same model, then same brand, then the item.
+var PG = {};
+function priceGuide(item, brand, model, cond, exclude){
+  var c = sb(); if (!c || !item) return Promise.resolve(null);
+  var key = [item, (brand || '').trim().toLowerCase(), (model || '').trim().toLowerCase(), cond || '', exclude || ''].join('|');
+  if (!PG[key]) PG[key] = c.rpc('gear_price_guide', { p_item:item, p_brand:brand || null, p_model:model || null, p_condition:cond || null, p_exclude:exclude || null })
+    .then(function(r){ return r.error ? null : r.data; }, function(){ return null; });
+  return PG[key];
+}
+function guideHtml(g, item, price){
+  if (!g || !g.n) return '';
+  var it = G.item(item) || {}, nm = (it.name || 'gear').toLowerCase();
+  var what = g.match === 'model' ? 'this model' : g.match === 'brand' ? 'this brand’s ' + nm : nm;
+  var h = '<div class="pg">💸 <b>Similar sold for ' + (g.low != null && g.high != null && g.low !== g.high ? money(g.low) + '–' + money(g.high) : 'about ' + money(g.mid)) + '</b>'
+    + (g.low != null && g.low !== g.high ? ' · typically ' + money(g.mid) : '')
+    + '<div class="hint" style="margin:2px 0 0">From ' + g.n + ' sales of ' + esc(what) + ' on Gear in the last 2 years'
+    + (g.cond_mid != null ? ' · in ' + esc(condName(g.cond).toLowerCase()) + ' shape, typically ' + money(g.cond_mid) : '') + '.';
+  var ref = g.cond_mid != null ? g.cond_mid : g.mid, p = Number(price);
+  if (p > 0 && ref > 0) { var d = (p - ref) / ref; h += ' This one’s asking ' + (d > 0.15 ? 'more than' : d < -0.15 ? 'less than' : 'about') + ' the usual.'; }
+  return h + ' No names, no single sales — just the spread.</div></div>';
+}
+function fillGuide(el, item, brand, model, cond, exclude, price){
+  if (!el) return;
+  priceGuide(item, brand, model, cond, exclude).then(function(g){ if (el.isConnected) el.innerHTML = guideHtml(g, item, typeof price === 'function' ? price() : price); });
+}
 function lookUpUrl(l){ var it = G.ITEMS[l.item]; return 'https://www.google.com/search?q=' + encodeURIComponent([l.brand, l.model, l.year_made, it ? it[0] : ''].filter(Boolean).join(' ')); }
 function openListing(id){
   openSheet('<div class="empty">Loading…</div>');
@@ -365,6 +392,7 @@ function openListing(id){
       + '<b>Delivery</b><span>' + (l.delivery === 'no' ? 'Pickup only' : (l.delivery === 'yes' ? 'Yes' : 'Maybe — ask') + (l.delivery_price != null ? ' · ' + (Number(l.delivery_price) ? money(l.delivery_price) : 'free') : '')) + '</span>'
       + '<b>Seller</b><span>' + esc(l.seller.name || 'Someone') + (l.seller.since ? ' · on ActionSync since ' + esc(l.seller.since) : '') + (l.seller.sold ? ' · ' + l.seller.sold + ' sold' : '') + '</span>'
       + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
+      + '<div id="l-pg"></div>'
       + (l.description ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(l.description) + '</div>' : '')
       + (it.safety ? '<details class="safety"><summary>⚠️ ' + esc(it.safety.t) + ' — read before buying</summary><div style="margin-top:6px">' + esc(it.safety.b) + '</div></details>' : '')
       + (l.brand || l.model ? '<a href="' + esc(lookUpUrl(l)) + '" target="_blank" rel="noopener">🔎 Look up this model online</a>' : '')
@@ -376,6 +404,7 @@ function openListing(id){
       if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
     var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
       sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
+    fillGuide(s.querySelector('#l-pg'), l.item, l.brand, l.model, l.condition, l.id, l.price);
     drawOfferArea(l);
   });
 }
@@ -512,6 +541,7 @@ function renderSell(){
     + '<div class="thumbs" id="s-ph">' + S.photos.map(function(p, i){ return '<div class="t" style="background-image:url(\'' + esc(photoUrl(p.t || p.p)) + '\')">' + (i === 0 ? '<span class="cov">Cover</span>' : '') + '<button data-rm="' + i + '" aria-label="Remove">×</button></div>'; }).join('')
     + (S.photos.length < 10 ? '<label class="addph">＋<input type="file" id="s-file" accept="image/*" multiple style="display:none"/></label>' : '') + '</div><div class="hint" id="s-phst">' + (S.photos.length ? S.photos.length + ' of 10' : 'Up to 10 photos. The first one is the cover.') + '</div></div>'
     + '<div class="step' + (ready1 ? '' : ' dim') + '"><h4>5. Price and offers</h4>'
+    + (ready1 ? '<div id="s-pg"></div>' : '')
     + '<div class="row2"><div class="field"><label>Price (everyone sees)</label><input type="number" id="s-price" inputmode="decimal" min="1" value="' + esc(S.price) + '"/></div>'
     + '<div class="field"><label>🔒 Lowest you’ll take</label><input type="number" id="s-floor" inputmode="decimal" min="1" value="' + esc(S.floor) + '" placeholder="' + (S.price ? Math.round(S.price * 0.85) : '') + '"/></div></div>'
     + '<div class="lock">🔒 <b>Only you see your lowest price.</b> Offers under it are turned down automatically without telling the buyer the number. Leave it empty to only hear about offers at your full price.</div>'
@@ -531,6 +561,7 @@ function renderSell(){
     + '<div class="err" id="s-err"></div><button class="btn wide" id="s-post"' + (ready1 ? '' : ' disabled') + '>' + (S.id ? 'Save changes' : 'Post it') + '</button>'
     + (S.id ? '<button class="btn ghost wide" id="s-cancel" style="margin-top:8px">Cancel editing</button>' : (S.grp ? '<button class="btn ghost wide" id="s-reset" style="margin-top:8px">Start over</button>' : ''));
   m.innerHTML = h;
+  if (ready1) fillGuide(m.querySelector('#s-pg'), S.item, S.brand, S.model, S.condition, S.id, null);
   bindSell(m);
 }
 function bindSell(m){
@@ -693,7 +724,7 @@ function mineSelling(){
       else if (a === 'edit') editListing(l);
       else if (a === 'renew') setStatus(l, { status:'active', expires_at:new Date(Date.now() + 30 * 86400000).toISOString() }, 'Renewed for 30 days');
       else if (a === 'relist') setStatus(l, { status:'active' }, 'Back on the market');
-      else if (a === 'sold') { var v = window.prompt('Sold for how much? (Only used for price guides later — never shown with your name.)', Math.round(l.price)); if (v === null) return; setStatus(l, { status:'sold', sold_price:Number(v) > 0 ? Number(v) : null }, 'Marked sold 🎉'); }
+      else if (a === 'sold') { var v = window.prompt('Sold for how much? (Only goes into the “similar sold for” guide, mixed with other sales — never shown with your name.)', Math.round(l.price)); if (v === null) return; setStatus(l, { status:'sold', sold_price:Number(v) > 0 ? Number(v) : null }, 'Marked sold 🎉'); }
       else if (a === 'remove') { if (window.confirm('Remove “' + l.title + '”? Anyone with an open offer will be told it sold or was taken down.')) setStatus(l, { status:'removed' }, 'Removed'); }
     }; }); });
   });
