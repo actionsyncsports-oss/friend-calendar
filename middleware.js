@@ -15,7 +15,7 @@ const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/pro
 const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com', spots:'spots.actionsync.com', messenger:'chat.actionsync.com' };
 // An app whose folder may not be deployed yet: until /conditions/ exists, its address opens the map instead of a 404.
 // (/messenger/link.html isn't matched: the same-phone key bridge keeps serving on calendar.actionsync.com, and on chat. too.)
-const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/', '/messenger/':'https://calendar.actionsync.com/' };
+const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/' };
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

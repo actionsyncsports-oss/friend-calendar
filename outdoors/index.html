@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05j · outdoors</div>
+<div class="stamp">V05k · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1086,7 +1086,7 @@ function openPlace(id, fromMap){
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + (COND_OK && !/^(wc|water|parking)$/.test(p.cat) ? '<a class="btn" id="pl-good" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + esc(condUrl(p)) + '">🌤 Is it good? <span style="font-weight:500">· weather, dry or not, snow, swell, river</span></a>' : '')
-    + (MSG_OK ? '<a class="btn" id="pl-chat" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + esc(chatUrl(p)) + '">💬 Chat about this spot</a>' : '')
+    + ('<a class="btn" id="pl-chat" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + esc(chatUrl(p)) + '">💬 Chat about this spot</a>')
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
     + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
     + (plansAt(p).length ? '<div class="fsec">📅 Plans here</div><div id="pl-plans">' + plansAt(p).map(planRowHtml).join('') + '</div>' : '') + bizAtHtml(p)
@@ -2509,12 +2509,8 @@ fetch('/conditions/index.html', { method:'HEAD', cache:'no-store' }).then(functi
   // A spot sheet already open (e.g. from a ?place= link) gets its button now.
   if (COND_OK && SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('pl-logs') && !document.getElementById('pl-good')) openPlace(SEL_SHEET, true);
 }, function(){});
-// Messenger: "💬 Chat about this spot" waits until /messenger/ is deployed, like the Conditions button.
-var MSG_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://chat.actionsync.com/messenger/' : CAL + '/messenger/', MSG_OK = false;
-fetch('/messenger/index.html', { method:'HEAD', cache:'no-store' }).then(function(r){
-  MSG_OK = r.ok;
-  if (MSG_OK && SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('pl-logs') && !document.getElementById('pl-chat')) openPlace(SEL_SHEET, true);
-}, function(){});
+// Messenger: "💬 Chat about this spot" opens a chat for this place.
+var MSG_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://chat.actionsync.com/messenger/' : CAL + '/messenger/';
 function chatUrl(p){ return MSG_BASE + '?spot=' + encodeURIComponent(p.id) + '&name=' + encodeURIComponent(String(p.name || CATS[p.cat].label).slice(0, 80)) + '&at=' + (+p.lat).toFixed(5) + ',' + (+p.lng).toFixed(5) + '&from=map'; }
 function condUrl(p){ return COND_BASE + '?place=' + encodeURIComponent(p.id) + '&lat=' + (+p.lat).toFixed(5) + '&lng=' + (+p.lng).toFixed(5) + (p.name ? '&pn=' + encodeURIComponent(String(p.name).slice(0, 80)) : ''); }
 var GEAR_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://gear.actionsync.com/gear/' : CAL + '/gear/';
