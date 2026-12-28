@@ -662,6 +662,7 @@
 
 <script src="actionsync-auth.js"></script>
 <script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
 <script src="/catalog.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
@@ -899,6 +900,17 @@ var ALL_TIMEZONES = (function(){
 function bindTypeAhead(inputId, boxId, fetchOptions, onPick){
   var input = document.getElementById(inputId), box = document.getElementById(boxId);
   if (!input || !box) return;
+  // Town and place boxes use the shared ActionSync search (Map's /actionsync-place-search.js, same "Squamish, BC" /
+  // "Rossland, BC · Gyro Park" labels as before), so every app's town boxes behave the same. Our own list below
+  // is only the fallback if that file didn't load.
+  var mode = fetchOptions === areaOptions ? 'town' : fetchOptions === whereOptions ? 'where' : null;
+  if (mode && window.ASPlaceSearch && !input._asps) {
+    var th = document.documentElement.getAttribute('data-theme'), dark = th === 'dark' || (!th && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    ASPlaceSearch.attach(input, { mode:mode, light:!dark,
+      near:function(){ var c = ownCoords(); return c ? { lat:c.lat, lng:c.lon } : null; },
+      onPick:function(p){ notePicked(p); onPick(p.label); } });
+    return;
+  }
   var timer = null, seq = 0;
   function render(options){
     if (!options.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
@@ -1100,6 +1112,13 @@ function townLabel(p, town){
   var bits = [town];
   if (abbr) bits.push(abbr); else if (p.country) bits.push(p.country);
   return bits.join(', ');
+}
+// The same bookkeeping for a pick from the shared search: where the town is, and its zone.
+function notePicked(p){
+  if (!p || !p.label) return;
+  if (isFinite(p.lat) && isFinite(p.lng)) _placeCoords[areaKey(p.label)] = { lat:p.lat, lon:p.lng };
+  var tz = REGION_TZ[String(p.state || '').toLowerCase()] || COUNTRY_TZ[String(p.countrycode || '').toLowerCase()];
+  if (tz) _areaTzByLabel[p.label] = tz; else if (!(p.label in _areaTzByLabel)) _areaTzByLabel[p.label] = null;
 }
 function notePlace(label, f){
   _placeCoords[areaKey(label)] = { lat:f.geometry.coordinates[1], lon:f.geometry.coordinates[0] };
