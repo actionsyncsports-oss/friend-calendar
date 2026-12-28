@@ -159,7 +159,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S01';
+var STAMP = 'S02';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -169,6 +169,7 @@ var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
 var MAP_BASE = ON_AS ? 'https://map.actionsync.com/outdoors/' : '/outdoors/';
 var CAL_BASE = ON_AS ? 'https://calendar.actionsync.com/' : '/';
 var PROFILE_URL = ON_AS ? 'https://profile.actionsync.com/' : '/profile/';
+var SPOTS_BASE = ON_AS ? 'https://spots.actionsync.com/spots/' : location.origin + '/spots/';   // shared links use the Spots address
 document.getElementById('map-link').href = MAP_BASE;
 document.getElementById('prof-link').href = PROFILE_URL + '?from=spots';
 
@@ -977,7 +978,7 @@ function itemInfo(it){
   var b = s.querySelector('#ii-bb'); if (b) b.onclick = function(){ closeSheet(); backBySheet(VW.spot, it, VW.items); };
 }
 function shareLink(sp){
-  var url = location.origin + '/spots/?s=' + sp.id;
+  var url = SPOTS_BASE + '?s=' + sp.id;
   var note = sp.privacy === 'private' ? 'This spot is just you right now, so the link only works for you. Change who sees it in ✏️ Edit, then tap the name.'
     : sp.privacy === 'public' ? 'Anyone with this link can see it, signed in or not.' : 'Only people it’s shared with can open it. Others see “can’t open this spot”.';
   var s = openSheet('<button class="x" id="x">×</button><h3>Link to this spot</h3><div class="hint">' + esc(note) + '</div><input type="text" readonly value="' + esc(url) + '" id="sh-u" style="margin-top:10px"/>'
@@ -1038,7 +1039,7 @@ function backBySheet(sp, route, items){
     var parts = ['Route: ' + (rt.name || 'unnamed') + (rt.length_m ? ' (' + fmtLen(rt.length_m) + ')' : '')];
     if (bails.length) parts.push('Bail-outs: ' + bails.map(function(b){ return (b.name || 'bail-out') + ((b.props || {}).out ? ' → ' + b.props.out : ''); }).join('; '));
     var mine = s.querySelector('#bb-note').value.trim(); if (mine) parts.push(mine);
-    if (sp.privacy !== 'private') parts.push('Map: ' + location.origin + '/spots/?s=' + sp.id);
+    if (sp.privacy !== 'private') parts.push('Map: ' + SPOTS_BASE + '?s=' + sp.id);
     var note = parts.join('\n').slice(0, 500), start = rt.pts[0], sport = (rt.props || {}).sport || (sp.sports || [])[0] || null;
     var b = this; b.disabled = true;
     sb().from('as_backby').insert({ where_text:(sp.name + ' · ' + (rt.name || KINDS[rt.kind].label)).slice(0, 200), sport:sport ? String(sport).slice(0, 40) : null, lat:start[0], lng:start[1],
