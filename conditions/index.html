@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>ActionSync Conditions</title>
+<meta name="description" content="Is it good out there right now? Rock drying, new snow by elevation and wind loading for your spots."/>
+<meta property="og:title" content="ActionSync Conditions"/>
+<meta property="og:description" content="Is it good out there right now? Rock drying, new snow by elevation and wind loading for your spots."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --rain:#4a7fb0; --rain-bg:#d6e4f1; --scrim:rgba(31,42,46,.4);
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --rain:#7fb0de; --rain-bg:#1b2c3c; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --rain:#7fb0de; --rain-bg:#1b2c3c; --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--sans)}
+  a{color:var(--accent)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
+  header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
+  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
+  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;cursor:pointer}
+  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .brand{white-space:nowrap;min-width:0}
+  @media (max-width:420px){ .brand small{display:none} }
+  .me,.hl{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer;text-decoration:none}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .btn:disabled{opacity:.5}
+  .wide{width:100%;text-align:center}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:20px 0 6px}
+  input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],select{width:100%;padding:9px 10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font:500 15px var(--sans);color:var(--ink)}
+  .hint{font-size:12.5px;color:var(--soft);margin-top:4px;line-height:1.45}
+  .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
+  .empty{color:var(--soft);text-align:center;padding:26px 10px}
+  .box{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;margin:8px 0}
+  .row{display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--rule);border-radius:12px;margin:6px 0;cursor:pointer}
+  .row .ic{font-size:22px;width:28px;text-align:center}
+  .row .nm{font-weight:700}
+  .row .mt{font-size:12.5px;color:var(--soft)}
+  .row .gr{flex:1;min-width:0}
+  .row .vd{font-size:12.5px;font-weight:700;border-radius:8px;padding:3px 8px;white-space:nowrap}
+  .v-good{background:var(--good-bg);color:var(--good)}
+  .v-mid{background:var(--larch-bg);color:var(--ink)}
+  .v-bad{background:var(--bad-bg);color:var(--bad)}
+  .v-rain{background:var(--rain-bg);color:var(--rain)}
+  .hero{border-radius:14px;padding:16px;margin:12px 0 6px}
+  .hero .big{font:400 26px/1.15 var(--serif)}
+  .hero .sub{font-size:14px;margin-top:6px;line-height:1.45}
+  .spothead{margin-top:14px}
+  .spothead h1{font:400 24px/1.2 var(--serif);margin:0}
+  .spothead .mt{font-size:13px;color:var(--soft);margin-top:2px}
+  .tabs{display:flex;gap:6px;margin:12px 0 4px;flex-wrap:wrap}
+  .day{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;margin:6px 0}
+  .day .top{display:flex;align-items:baseline;gap:8px}
+  .day .dn{font-weight:700;width:86px;flex-shrink:0}
+  .day .dv{flex:1;min-width:0;font-size:14px}
+  .day .dx{font-size:12.5px;color:var(--soft);margin-top:3px}
+  .strip{display:flex;gap:2px;margin-top:7px}
+  .strip span{flex:1;height:14px;border-radius:3px;position:relative}
+  .strip span.sun::after{content:'';position:absolute;left:50%;top:-5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--larch)}
+  .s-dry{background:var(--good)} .s-damp{background:var(--larch)} .s-wet{background:var(--bad)} .s-rain{background:var(--rain)} .s-icy{background:#9fb6c9}
+  .hrs{display:flex;justify-content:space-between;font-size:10.5px;color:var(--soft);margin-top:2px}
+  .plan{font:700 12.5px var(--sans);color:var(--accent);text-decoration:none;white-space:nowrap}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--soft);margin:4px 0}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
+  .compass{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:230px;margin:8px auto}
+  .compass button{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 0;font:700 14px var(--sans);cursor:pointer}
+  .compass button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .compass button.guess{border-color:var(--accent);border-style:dashed}
+  .compass .mid{font-size:11px;color:var(--soft);display:flex;align-items:center;justify-content:center;text-align:center}
+  table.snow{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+  table.snow th,table.snow td{padding:7px 6px;text-align:center;border-bottom:1px solid var(--rule)}
+  table.snow th{font-size:11.5px;color:var(--soft);font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+  table.snow td:first-child,table.snow th:first-child{text-align:left;padding-left:10px}
+  table.snow tr:last-child td{border-bottom:none}
+  .cm{font-weight:700}
+  .cm.z{color:var(--soft);font-weight:500}
+  .rose{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  .rose svg{flex-shrink:0}
+  .bands{display:flex;gap:8px}
+  .bands>div{flex:1;background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px;text-align:center}
+  .bands .bn{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--soft)}
+  .bands .bv{font:400 24px var(--serif);margin:2px 0}
+  .bands .bx{font-size:12px;color:var(--soft)}
+  .alert{background:var(--bad-bg);color:var(--bad);border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
+  .alert b{display:block}
+  .log{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 12px;margin:6px 0}
+  .log .who{font-size:12.5px;color:var(--soft)}
+  .log .tx{font-size:14px;margin-top:4px;white-space:pre-line}
+  .tg{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin:4px 4px 0 0;background:var(--accent-bg);color:var(--accent)}
+  .tg.hz{background:var(--bad-bg);color:var(--bad)}
+  .reported{border-radius:12px;padding:10px 12px;margin:8px 0;font-size:14px}
+  .foot{font-size:12px;color:var(--soft);margin-top:28px;line-height:1.55;border-top:1px solid var(--rule);padding-top:12px}
+  .foot a{color:var(--soft)}
+  .star{border:none;background:none;font-size:24px;cursor:pointer;padding:0 4px;line-height:1}
+  .scrim{position:fixed;inset:0;background:var(--scrim);z-index:50;display:none}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--paper);border-radius:18px 18px 0 0;max-height:88vh;overflow:auto;padding:18px 16px 28px;display:none;max-width:760px;margin:0 auto}
+  .sheet h3{font:400 21px var(--serif);margin:0 0 6px}
+  .sheet .x{position:absolute;right:12px;top:10px;border:none;background:none;font-size:26px;color:var(--soft);cursor:pointer}
+  .opt{display:flex;gap:6px;flex-wrap:wrap}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--rule);border-top-color:var(--ink);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-3px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <a class="brand" id="home">🌤 Conditions <small>ActionSync</small></a>
+    <a class="hl" href="/outdoors/" id="maplink">Map</a>
+    <button class="me" id="me">Sign in</button>
+  </div>
+</header>
+<div class="wrap" id="app"><div class="empty"><span class="spin"></span></div></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<script src="/actionsync-auth.js"></script>
+<script>
+'use strict';
+/* ActionSync Conditions — "is it good out there right now?"
+   Everything here is computed on the phone from open data: Open-Meteo forecasts (CC BY 4.0) and
+   Environment Canada alerts (ECCC Data Server End-use Licence). Spots come from the map's own place
+   tiles (/outdoors/data, read only). People's 🌦 conditions reports come from the map's field logs.
+   Hometown notes are a different thing and stay out of here. */
+
+// ---------------- little helpers ----------------
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function $(s, el){ return (el || document).querySelector(s); }
+function lsGet(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+function lsSet(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function rad(d){ return d * Math.PI / 180; }
+function deg(r){ return r * 180 / Math.PI; }
+function dist(a, b, c, d){ var R = 6371000, x = rad(c - a), y = rad(d - b), h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
+function r1(x){ return Math.round(x * 10) / 10; }
+function km(m){ return m < 1000 ? Math.round(m) + ' m' : (m < 10000 ? r1(m / 1000) : Math.round(m / 1000)) + ' km'; }
+var DIRS = ['N','NE','E','SE','S','SW','W','NW'];
+var DIRS_LONG = ['north','northeast','east','southeast','south','southwest','west','northwest'];
+function sector(d){ return Math.round((((d % 360) + 360) % 360) / 45) % 8; }
+var DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function dayName(ds, todayDs){
+  if (ds === todayDs) return 'Today';
+  var t = Date.UTC(+todayDs.slice(0, 4), +todayDs.slice(5, 7) - 1, +todayDs.slice(8, 10)), d = Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10));
+  if (d - t === 86400000) return 'Tomorrow';
+  if (d - t === -86400000) return 'Yesterday';
+  return DOW[new Date(d).getUTCDay()] + ' ' + (+ds.slice(8, 10));
+}
+function hourTxt(h){ h = ((h % 24) + 24) % 24; return h === 0 ? 'midnight' : h === 12 ? 'noon' : (h > 12 ? h - 12 : h) + (h >= 12 ? ' pm' : ' am'); }
+function hShort(h){ h = ((h % 24) + 24) % 24; return h === 0 ? '12a' : h === 12 ? '12p' : (h > 12 ? h - 12 : h) + (h >= 12 ? 'p' : 'a'); }
+function ago(iso){
+  var s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+  if (s < 86400) return Math.round(s / 3600) + ' h ago';
+  var d = Math.round(s / 86400); return d === 1 ? 'yesterday' : d + ' days ago';
+}
+function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+var ME = null;
+
+// ---------------- spots: the map's place tiles (read only) ----------------
+var DATA = '/outdoors/data/', INDEX = null, TILES = {}, PLACES = {};
+function getIndex(){
+  if (INDEX) return Promise.resolve(INDEX);
+  return fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; INDEX._have = {}; (j.tiles || []).forEach(function(k){ INDEX._have[k] = 1; }); return j; });
+}
+function getJ(path){
+  return fetch(DATA + path + (INDEX && INDEX.gz ? '.gz' : '')).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
+    var u = new Uint8Array(b);
+    if (u[0] === 0x1f && u[1] === 0x8b) return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    return JSON.parse(new TextDecoder().decode(b));
+  });
+}
+function loadTile(k){
+  if (TILES[k]) return TILES[k];
+  TILES[k] = getJ('p/' + k + '.json').then(function(list){ list.forEach(function(p){ PLACES[p.id] = p; }); return list; }, function(){ return []; });
+  return TILES[k];
+}
+// All places within r metres (tiles are 0.5°).
+function placesNear(lat, lng, r){
+  return getIndex().then(function(ix){
+    var T = ix.tile || 0.5, dLa = r / 111320, dLo = r / (111320 * Math.max(0.2, Math.cos(rad(lat)))), ks = [];
+    for (var i = Math.floor((lat - dLa) / T); i <= Math.floor((lat + dLa) / T); i++)
+      for (var j = Math.floor((lng - dLo) / T); j <= Math.floor((lng + dLo) / T); j++) if (ix._have[i + '_' + j]) ks.push(i + '_' + j);
+    return Promise.all(ks.map(loadTile)).then(function(ls){
+      var out = []; ls.forEach(function(l){ l.forEach(function(p){ var d = dist(lat, lng, p.lat, p.lng); if (d <= r) { p._d = d; out.push(p); } }); }); return out;
+    });
+  });
+}
+function isGym(p){ var t = p.t || {}; return t.indoor === 'yes' || t.leisure === 'sports_centre' || !!t.building || (t.cl && /gym/.test(JSON.stringify(t.cl))); }
+function kindOf(p){
+  if (!p || !p.cat) return 'any';
+  if (p.cat === 'climb' && !isGym(p)) return 'rock';
+  if (p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift') return 'snow';
+  return 'any';
+}
+var CAT_IC = { climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
+function icOf(p){ return (p && CAT_IC[p.cat]) || '📍'; }
+function catLabel(p){
+  if (!p || !p.cat) return 'Dropped pin';
+  return { climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
+}
+
+// ---------------- open data, cached on this phone ----------------
+var TTL = 45 * 60 * 1000;
+function cached(key, ttl, fn){
+  var c = lsGet('cond_c_' + key, null);
+  if (c && Date.now() - c.t < ttl) return Promise.resolve(c.d);
+  return fn().then(function(d){ lsSet('cond_c_' + key, { t:Date.now(), d:d }); return d; }, function(e){ if (c) return c.d; throw e; });
+}
+function pruneCache(){
+  try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf('cond_c_') === 0) { var v = JSON.parse(localStorage.getItem(k)); if (!v || Date.now() - v.t > 12 * 3600 * 1000) localStorage.removeItem(k); } } } catch (e) {}
+}
+var HOURLY = 'temperature_2m,relative_humidity_2m,vapour_pressure_deficit,precipitation,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,'
+  + 'shortwave_radiation,direct_normal_irradiance,diffuse_radiation,freezing_level_height,wind_speed_850hPa,wind_direction_850hPa,wind_speed_700hPa,wind_direction_700hPa';
+function forecast(lat, lng){
+  var la = lat.toFixed(3), lo = lng.toFixed(3);
+  return cached('fc_' + la + '_' + lo, TTL, function(){
+    return fetch('https://api.open-meteo.com/v1/forecast?latitude=' + la + '&longitude=' + lo + '&hourly=' + HOURLY + '&daily=sunrise,sunset&past_days=5&forecast_days=8&timezone=auto&wind_speed_unit=kmh')
+      .then(function(r){ if (!r.ok) throw new Error('forecast ' + r.status); return r.json(); });
+  });
+}
+// Elevations (Copernicus 90 m DEM via Open-Meteo) — never change, so kept for good.
+function elevations(pts){
+  var key = 'el_' + pts.map(function(p){ return p[0].toFixed(4) + ',' + p[1].toFixed(4); }).join(';');
+  if (key.length > 120) { var h = 0; for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0; key = 'elh_' + h; }
+  return cached(key, 3650 * 86400000, function(){
+    return fetch('https://api.open-meteo.com/v1/elevation?latitude=' + pts.map(function(p){ return p[0].toFixed(5); }).join(',') + '&longitude=' + pts.map(function(p){ return p[1].toFixed(5); }).join(','))
+      .then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){ return j.elevation || []; });
+  });
+}
+// Environment Canada weather alerts touching the spot (only in Canada; anywhere else this just comes back empty).
+function alertsAt(lat, lng){
+  return cached('al_' + lat.toFixed(2) + '_' + lng.toFixed(2), 20 * 60 * 1000, function(){
+    var b = [lng - 0.05, lat - 0.05, lng + 0.05, lat + 0.05].map(function(x){ return x.toFixed(3); }).join(',');
+    return fetch('https://api.weather.gc.ca/collections/weather-alerts/items?f=json&lang=en&limit=50&bbox=' + b).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+      var seen = {}, out = [];
+      (j.features || []).forEach(function(f){
+        var p = f.properties || {};
+        if (p.status_en === 'ended' || (p.expiration_datetime && new Date(p.expiration_datetime) < new Date())) return;
+        var k = p.alert_name_en + '|' + p.feature_name_en; if (seen[k]) return; seen[k] = 1;
+        out.push({ name:p.alert_name_en, area:p.feature_name_en, type:p.alert_type, text:(p.alert_text_en || '').slice(0, 600) });
+      });
+      return out;
+    });
+  }).catch(function(){ return []; });
+}
+
+// ---------------- time on the forecast grid ----------------
+function hourMs(fc, i){ var t = fc.hourly.time[i]; return Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13)) - fc.utc_offset_seconds * 1000; }
+function nowIdx(fc){ var n = Date.now(), T = fc.hourly.time; for (var i = 0; i < T.length; i++) if (hourMs(fc, i) > n) return Math.max(0, i - 1); return T.length - 1; }
+function localToday(fc){ var d = new Date(Date.now() + fc.utc_offset_seconds * 1000); return d.toISOString().slice(0, 10); }
+function sunTimes(fc){   // date -> [sunrise hour, sunset hour] (local, decimal)
+  var o = {}; (fc.daily.time || []).forEach(function(d, i){ var a = fc.daily.sunrise[i], b = fc.daily.sunset[i]; o[d] = [+a.slice(11, 13) + a.slice(14, 16) / 60, +b.slice(11, 13) + b.slice(14, 16) / 60]; }); return o;
+}
+
+// ---------------- sun position (NOAA-style, good to a fraction of a degree) ----------------
+function sunPos(ms, lat, lng){
+  var d = ms / 86400000 - 10957.5;   // days since J2000.0
+  var g = rad(357.529 + 0.98560028 * d), q = 280.459 + 0.98564736 * d;
+  var L = rad(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)), e = rad(23.439 - 0.00000036 * d);
+  var ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+  var gmst = (18.697374558 + 24.06570982441908 * d) % 24, H = rad(gmst * 15 + lng) - ra, la = rad(lat);
+  var el = Math.asin(Math.sin(la) * Math.sin(dec) + Math.cos(la) * Math.cos(dec) * Math.cos(H));
+  var az = Math.atan2(-Math.sin(H), Math.tan(dec) * Math.cos(la) - Math.sin(la) * Math.cos(H));
+  return { el:deg(el), az:(deg(az) + 360) % 360 };
+}
+
+// ---------------- rock drying model ----------------
+/* Two buckets of water per wall:
+     surface (S, holds ~1 mm) — what's on the holds; it dries by sun on the wall plus air drying (dryness of the air × wind)
+     soak    (R)              — what got into the rock and cracks; it seeps back out slowly, so a soaked crag stays damp in places.
+   Rain reaching the wall depends on steepness (slabs catch it all, steep walls very little). Sun on the wall comes from
+   the hour's direct beam × the angle between the sun and the wall, plus diffuse sky. No terrain shading or trees —
+   it's an estimate and says so. */
+var TILTS = { slab:{ deg:65, rain:0.9, label:'Slab' }, vertical:{ deg:90, rain:0.5, label:'Vertical' }, steep:{ deg:108, rain:0.12, label:'Steep / overhung' } };
+var ROCKS = { granite:{ soak:0.25, drain:0.045, label:'Granite / gneiss' }, limestone:{ soak:0.35, drain:0.035, label:'Limestone' }, sandstone:{ soak:0.75, drain:0.015, label:'Sandstone' }, other:{ soak:0.35, drain:0.035, label:'Other / not sure' } };
+function rockRun(fc, cfg, lat, lng){
+  var H = fc.hourly, n = H.time.length, tilt = TILTS[cfg.tilt] || TILTS.vertical, rock = ROCKS[cfg.rock] || ROCKS.other;
+  var b = rad(tilt.deg), face = cfg.face, S = 0, R = 0, out = [];
+  for (var i = 0; i < n; i++) {
+    var p = H.precipitation[i] || 0, T = H.temperature_2m[i], vpd = H.vapour_pressure_deficit[i] || 0, ws = H.wind_speed_10m[i] || 0;
+    var dni = H.direct_normal_irradiance[i] || 0, dhi = H.diffuse_radiation[i] || 0, ghi = H.shortwave_radiation[i] || 0;
+    var sp = sunPos(hourMs(fc, i) - 1800000, lat, lng), cosi = 0;   // radiation is the hour before the stamp: use its middle
+    if (face != null && sp.el > 0) cosi = Math.max(0, Math.cos(b) * Math.sin(rad(sp.el)) + Math.sin(b) * Math.cos(rad(sp.el)) * Math.cos(rad(sp.az - face)));
+    var onWall = dni * cosi + dhi * (1 + Math.cos(b)) / 2 + 0.2 * ghi * (1 - Math.cos(b)) / 2;
+    // water in
+    S += p * tilt.rain;
+    if (S > 1) { R = Math.min(12, R + (S - 1) * rock.soak); S = 1; }
+    var seep = R * rock.drain; R -= seep; S = Math.min(1, S + seep * 0.5);
+    // water out (mm/h): radiation share + air drying
+    var E = 0.35 * onWall * 3600 / 2.45e6 + 0.06 * vpd * (1 + 0.06 * ws);
+    if (T < 0) E *= 0.3;
+    S = Math.max(0, S - E);
+    var st = p >= 0.2 ? 'rain' : (S > 0.1 && T < 0.5) ? 'icy' : S > 0.5 ? 'wet' : (S > 0.1 || (cfg.rock === 'sandstone' && R > 1.5)) ? 'damp' : 'dry';
+    out.push({ S:S, R:R, st:st, sun:face != null && sp.el > 2 && cosi > 0.15, onWall:onWall });
+  }
+  return out;
+}
+function rockSummary(fc, run, cfg){
+  var H = fc.hourly, ni = nowIdx(fc), today = localToday(fc), suns = sunTimes(fc), cur = run[ni];
+  var rain72 = 0, lastRain = -1;
+  for (var i = Math.max(0, ni - 72); i <= ni; i++) { rain72 += H.precipitation[i] || 0; if ((H.precipitation[i] || 0) >= 0.2) lastRain = i; }
+  var big, cls, sub = [];
+  function when(j){ var t = H.time[j], ds = t.slice(0, 10); return (ds === today ? '' : dayName(ds, today) + ' ') + hourTxt(+t.slice(11, 13)); }
+  function dryFrom(k){ for (var j = k; j < run.length - 2; j++) if (run[j].st === 'dry' && run[j + 1].st === 'dry' && run[j + 2].st === 'dry') return j; return -1; }
+  if (cur.st === 'dry') {
+    var nr = -1; for (var j = ni + 1; j < Math.min(run.length, ni + 13); j++) if (run[j].st === 'rain') { nr = j; break; }
+    big = 'Dry now'; cls = 'v-good';
+    if (nr > 0) { big = 'Dry now — rain from ' + when(nr); cls = 'v-mid'; }
+  } else {
+    var df = dryFrom(ni + 1);
+    if (cur.st === 'rain') { big = 'Raining'; cls = 'v-rain'; }
+    else if (cur.st === 'icy') { big = 'Wet and near freezing'; cls = 'v-bad'; }
+    else { big = cur.st === 'wet' ? 'Wet' : 'Drying, still damp'; cls = cur.st === 'wet' ? 'v-bad' : 'v-mid'; }
+    big += df > 0 ? ' — dry by ' + when(df) : ' — stays wet this week';
+  }
+  if (lastRain >= 0) sub.push('Last rain ' + (ni - lastRain <= 1 ? 'this hour' : (ni - lastRain) + ' h ago') + ', ' + r1(rain72) + ' mm in 3 days.');
+  else sub.push('No rain in the last 3 days.');
+  if (cur.R > 3) sub.push('Soaked deep — cracks and drainage lines may seep for a while after the face looks dry.');
+  if (cfg.rock === 'sandstone' && cur.R > 1) sub.push('Wet sandstone breaks: holds snap and grooves wear. Give it 24–48 h after a soaking, even if it feels dry.');
+  if (cfg.face == null) sub.push('Which way the wall faces isn’t set, so this assumes no direct sun.');
+  // days
+  var days = [], byDay = {};
+  for (var k = 0; k < H.time.length; k++) { var ds = H.time[k].slice(0, 10); if (ds < today) continue; (byDay[ds] = byDay[ds] || []).push(k); }
+  Object.keys(byDay).sort().slice(0, 7).forEach(function(ds){
+    var st = suns[ds] || [7, 18], from = Math.floor(st[0]), to = Math.ceil(st[1]);
+    var idx = byDay[ds].filter(function(k){ var h = +H.time[k].slice(11, 13); return h >= from && h < to; });
+    var good = idx.filter(function(k){ return run[k].st === 'dry'; }), rainy = idx.filter(function(k){ return run[k].st === 'rain'; }).length;
+    var sunH = idx.filter(function(k){ return run[k].sun; }).map(function(k){ return +H.time[k].slice(11, 13); });
+    var tmax = -99; idx.forEach(function(k){ tmax = Math.max(tmax, H.temperature_2m[k]); });
+    var v, c;
+    if (!idx.length) { v = '—'; c = ''; }
+    else if (good.length === idx.length) { v = 'Dry all day'; c = 'v-good'; }
+    else if (!good.length) { v = rainy ? 'Rain, wet' : 'Damp all day'; c = rainy ? 'v-rain' : 'v-bad'; }
+    else {
+      // the longest dry stretch
+      var bs = -1, bl = 0, s = -1;
+      idx.forEach(function(k, n){ if (run[k].st === 'dry') { if (s < 0) s = n; if (n - s + 1 > bl) { bl = n - s + 1; bs = s; } } else s = -1; });
+      var h0 = +H.time[idx[bs]].slice(11, 13), h1 = +H.time[idx[bs + bl - 1]].slice(11, 13) + 1;
+      v = 'Dry ' + hourTxt(h0) + '–' + hourTxt(h1); c = bl >= 4 ? 'v-good' : 'v-mid';
+    }
+    var sunTxt = cfg.face == null ? '' : sunH.length ? 'Sun on the wall ~' + hShort(sunH[0]) + '–' + hShort(sunH[sunH.length - 1] + 1) + ' (if clear)' : 'In the shade all day';
+    days.push({ ds:ds, idx:idx, v:v, cls:c, good:good.length, tmax:tmax, sun:sunTxt });
+  });
+  return { big:big, cls:cls, sub:sub, days:days, today:today };
+}
+
+// ---------------- snow model ----------------
+/* Snow at three heights. Temperature at each height comes from the forecast's own (about 90 m) elevation using the
+   standard lapse rate (6.5 °C per km); precipitation falls as snow below ~0 °C, mixed to +1.5 °C, rain above.
+   Mountains usually get more precipitation up high than the forecast point shows, so new snow up top is often more. */
+function snowAt(T, p){ return T <= -6 ? p * 1.4 : T <= 0 ? p : T < 1.5 ? p * (1 - T / 1.5) : 0; }
+function snowRun(fc, bands){
+  var H = fc.hourly, g = fc.elevation || 0;
+  return bands.map(function(b){
+    var sn = [], rn = [], tt = [];
+    for (var i = 0; i < H.time.length; i++) { var T = H.temperature_2m[i] + (g - b.ele) * 0.0065, p = H.precipitation[i] || 0, s = snowAt(T, p); sn.push(s); rn.push(Math.max(0, p - (T <= 0 ? p : T < 1.5 ? p * (1 - T / 1.5) : 0))); tt.push(T); }
+    return { b:b, sn:sn, rn:rn, T:tt };
+  });
+}
+function sum(a, i0, i1){ var s = 0; for (var i = Math.max(0, i0); i <= Math.min(a.length - 1, i1); i++) s += a[i]; return s; }
+// Wind loading: wind moves loose snow from the windward side and drops it on lee slopes (the side facing away from
+// the wind). Ridge-top wind from the 850 or 700 hPa level, the last 3 days plus the next day.
+function windLoad(fc, top){
+  var H = fc.hourly, ni = nowIdx(fc), lvl = top.b.ele > 2200 ? '700hPa' : '850hPa', S = [0, 0, 0, 0, 0, 0, 0, 0], vx = 0, vy = 0, wmax = 0;
+  for (var i = Math.max(0, ni - 72); i <= Math.min(H.time.length - 1, ni + 24); i++) {
+    var ws = H['wind_speed_' + lvl][i] || 0, wd = H['wind_direction_' + lvl][i] || 0;
+    wmax = Math.max(wmax, ws); vx += ws * Math.sin(rad(wd)); vy += ws * Math.cos(rad(wd));
+    var loose = sum(top.sn, i - 72, i), tr = Math.max(0, ws - 20) * Math.min(1, loose / 10 + 0.15);
+    var s = sector(wd + 180); S[s] += tr; S[(s + 1) % 8] += tr * 0.35; S[(s + 7) % 8] += tr * 0.35;
+  }
+  var lev = S.map(function(x){ return x > 260 ? 2 : x > 60 ? 1 : 0; });
+  return { lev:lev, from:(deg(Math.atan2(vx, vy)) + 360) % 360, wmax:wmax, lvl:lvl };
+}
+function roseSvg(lev){
+  var c = ['var(--rule)', 'var(--larch)', 'var(--bad)'], s = '<svg width="120" height="120" viewBox="-60 -60 120 120" aria-hidden="true">';
+  for (var k = 0; k < 8; k++) {
+    var a0 = rad(k * 45 - 22.5 - 90), a1 = rad(k * 45 + 22.5 - 90), r = 46, ri = 12;
+    var p = [Math.cos(a0) * ri, Math.sin(a0) * ri, Math.cos(a0) * r, Math.sin(a0) * r, Math.cos(a1) * r, Math.sin(a1) * r, Math.cos(a1) * ri, Math.sin(a1) * ri].map(function(x){ return x.toFixed(1); });
+    s += '<path d="M' + p[0] + ' ' + p[1] + 'L' + p[2] + ' ' + p[3] + 'A' + r + ' ' + r + ' 0 0 1 ' + p[4] + ' ' + p[5] + 'L' + p[6] + ' ' + p[7] + 'A' + ri + ' ' + ri + ' 0 0 0 ' + p[0] + ' ' + p[1] + 'Z" fill="' + c[lev[k]] + '" stroke="var(--paper)" stroke-width="2"/>';
+    var la = rad(k * 45 - 90); s += '<text x="' + (Math.cos(la) * 54).toFixed(1) + '" y="' + (Math.sin(la) * 54 + 3.5).toFixed(1) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--soft)" font-family="Karla,sans-serif">' + DIRS[k] + '</text>';
+  }
+  return s + '</svg>';
+}
+
+// ---------------- terrain: which way a crag faces, ski area base / top ----------------
+// 16 points on a 100 m ring around the spot: the slope faces downhill. Flat ground gives no guess.
+function terrain(p){
+  var lat = p.lat, lng = p.lng, pts = [[lat, lng]], R = 100;
+  for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); pts.push([lat + R * Math.cos(a) / 111320, lng + R * Math.sin(a) / (111320 * Math.cos(rad(lat)))]); }
+  var lifts = [];
+  // Lifts first (they run base to top), then runs, so a big resort's upper mountain isn't missed.
+  var need = p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift' ? placesNear(lat, lng, 6000).then(function(ps){
+    ps.filter(function(q){ return (q.cat === 'lift' || q.cat === 'run') && q.pts && q.pts.length >= 4; }).sort(function(a, b){ return (a.cat === 'lift' ? 0 : 1e6) + a._d - ((b.cat === 'lift' ? 0 : 1e6) + b._d); }).slice(0, 40).forEach(function(q){
+      lifts.push([q.pts[0], q.pts[1]], [q.pts[q.pts.length - 2], q.pts[q.pts.length - 1]]);
+    });
+  }) : Promise.resolve();
+  return need.then(function(){ return elevations(pts.concat(lifts.slice(0, 80))); }).then(function(el){
+    var c = el[0], gx = 0, gy = 0;
+    for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); gx += (el[k + 1] - c) * Math.sin(a); gy += (el[k + 1] - c) * Math.cos(a); }
+    var rise = Math.sqrt(gx * gx + gy * gy) / 8, face = rise > 6 ? Math.round(((deg(Math.atan2(-gx, -gy)) + 360) % 360) / 45) * 45 % 360 : null;
+    var le = el.slice(17).filter(function(x){ return isFinite(x); });
+    return { ele:c, face:face, rise:rise, base:le.length >= 2 ? Math.min.apply(null, le) : null, top:le.length >= 2 ? Math.max.apply(null, le) : null };
+  }).catch(function(){ return { ele:null, face:null }; });
+}
+
+// ---------------- general forecast ----------------
+function wIc(c){ return c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 57 ? '🌦️' : c <= 67 ? '🌧️' : c <= 77 ? '🌨️' : c <= 82 ? '🌦️' : c <= 86 ? '🌨️' : '⛈️'; }
+function dailyWx(fc){
+  var H = fc.hourly, today = localToday(fc), o = {}, out = [];
+  H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds < today) return; var h = +t.slice(11, 13), d = o[ds] || (o[ds] = { ds:ds, hi:-99, lo:99, p:0, sn:0, w:0, g:0, codes:{} });
+    d.hi = Math.max(d.hi, H.temperature_2m[i]); d.lo = Math.min(d.lo, H.temperature_2m[i]); d.p += H.precipitation[i] || 0; d.sn += H.snowfall[i] || 0; d.w = Math.max(d.w, H.wind_speed_10m[i] || 0); d.g = Math.max(d.g, H.wind_gusts_10m[i] || 0);
+    if (h >= 9 && h <= 17) d.codes[H.weather_code[i]] = (d.codes[H.weather_code[i]] || 0) + 1; });
+  Object.keys(o).sort().slice(0, 7).forEach(function(ds){ var d = o[ds], best = 0, bc = 0; Object.keys(d.codes).forEach(function(c){ if (d.codes[c] > best || (d.codes[c] === best && +c > bc)) { best = d.codes[c]; bc = +c; } }); d.code = bc; out.push(d); });
+  return out;
+}
+
+// ---------------- your spots (on this phone) ----------------
+function spotKey(s){ return s.id && s.id !== 'pin' ? s.id : 'pin_' + s.lat.toFixed(4) + '_' + s.lng.toFixed(4); }
+function stars(){ return lsGet('cond_stars', []); }
+function isStar(s){ var k = spotKey(s); return stars().some(function(x){ return spotKey(x) === k; }); }
+function toggleStar(s){
+  var k = spotKey(s), l = stars().filter(function(x){ return spotKey(x) !== k; });
+  if (l.length === stars().length) l.unshift({ id:s.id, name:s.name, lat:s.lat, lng:s.lng, cat:s.cat || null });
+  lsSet('cond_stars', l.slice(0, 40));
+}
+function cfgFor(s){ return lsGet('cond_cfg_' + spotKey(s), {}); }
+function setCfg(s, c){ lsSet('cond_cfg_' + spotKey(s), c); }
+
+// ---------------- routing ----------------
+var VIEW = null;
+function spotUrl(s){ return '/conditions/?' + (s.id && s.id !== 'pin' ? 'place=' + encodeURIComponent(s.id) + '&' : '') + 'lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + (s.name ? '&pn=' + encodeURIComponent(s.name) : ''); }
+function go(url, push){ if (push !== false) history.pushState(null, '', url); route(); window.scrollTo(0, 0); }
+window.addEventListener('popstate', route);
+document.addEventListener('click', function(e){
+  var a = e.target.closest('a[data-go]'); if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.getAttribute('href')); }
+});
+$('#home').onclick = function(e){ e.preventDefault(); go('/conditions/'); };
+function route(){
+  var q = new URLSearchParams(location.search), id = q.get('place'), lat = parseFloat(q.get('lat')), lng = parseFloat(q.get('lng'));
+  var at = (q.get('at') || '').split(',').map(Number);
+  if (!isFinite(lat) && at.length >= 2) { lat = at[0]; lng = at[1]; }
+  if (isFinite(lat) && isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+    if (id && !/^[A-Za-z0-9_-]{1,40}$/.test(id)) id = null;
+    return openSpot({ id:id || 'pin', lat:lat, lng:lng, name:(q.get('pn') || '').slice(0, 80) });
+  }
+  if (id) { var st = stars().filter(function(x){ return x.id === id; })[0]; if (st) return openSpot(st); }
+  renderHome();
+}
+
+// ---------------- home ----------------
+var HOME = { kind:'all', q:'' };
+function centre(){
+  var c = lsGet('cond_centre', null); if (c && isFinite(c.lat)) return c;
+  var v = lsGet('aso_view', null); if (v && isFinite(v.lat)) return { lat:v.lat, lng:v.lng, name:'where your map was' };
+  return null;
+}
+function renderHome(){
+  VIEW = 'home'; $('#maplink').href = '/outdoors/';
+  var app = $('#app'), st = stars(), c = centre();
+  var h = '<div class="hero v-good" style="margin-top:16px"><div class="big">Is it good out there?</div><div class="sub">Rock drying after rain, new snow up high and where the wind is loading it — worked out for your spots from open weather data, next to what people actually found.</div></div>';
+  h += '<div class="sec">Your spots</div>' + (st.length ? '<div id="stars"></div>' : '<div class="hint" style="margin-bottom:6px">Tap ☆ on any spot to keep it here with today’s verdict.</div>');
+  h += '<div class="sec">Spots near ' + (c ? esc(c.name || 'here') : 'you') + '</div>'
+    + '<div style="display:flex;gap:6px"><input type="search" id="q" placeholder="Filter by name, or search a town…" value="' + esc(HOME.q) + '"/><button class="btn ghost small" id="loc" title="Use my location">📍</button></div>'
+    + '<div class="chips" style="margin-top:8px">' + [['all','All'],['rock','🧗 Crags'],['snow','⛷️ Ski']].map(function(k){ return '<button class="chip' + (HOME.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>'
+    + '<div id="near">' + (c ? '<div class="empty"><span class="spin"></span></div>' : '<div class="empty">Tap 📍 to use your location, or search a town. You can also open any spot on the <a href="/outdoors/">map</a>.</div>') + '</div>'
+    + '<div id="towns"></div>'
+    + footHtml();
+  app.innerHTML = h;
+  app.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){ HOME.kind = b.dataset.k; renderHome(); }; });
+  var qi = $('#q'), tm;
+  qi.oninput = function(){ HOME.q = qi.value; clearTimeout(tm); tm = setTimeout(function(){ drawNear(); }, 200); };
+  qi.onkeydown = function(e){ if (e.key === 'Enter') searchTowns(qi.value); };
+  $('#loc').onclick = function(){
+    if (!navigator.geolocation) return;
+    $('#loc').innerHTML = '<span class="spin"></span>';
+    navigator.geolocation.getCurrentPosition(function(p){ lsSet('cond_centre', { lat:p.coords.latitude, lng:p.coords.longitude, name:'you' }); renderHome(); }, function(){ $('#loc').textContent = '📍'; }, { timeout:10000, maximumAge:600000 });
+  };
+  if (st.length) drawStars(st);
+  if (c) drawNear();
+}
+function rowHtml(p, extra){
+  return '<div class="row" data-open="' + esc(JSON.stringify({ id:p.id, name:p.name, lat:p.lat, lng:p.lng, cat:p.cat })) + '"><div class="ic">' + icOf(p) + '</div><div class="gr"><div class="nm">' + esc(p.name || catLabel(p)) + '</div><div class="mt">' + esc(catLabel(p)) + (p._d != null ? ' · ' + km(p._d) : '') + '</div></div>' + (extra || '') + '</div>';
+}
+function bindRows(el){ el.querySelectorAll('[data-open]').forEach(function(r){ r.onclick = function(){ var s = JSON.parse(r.dataset.open); go(spotUrl(s)); }; }); }
+function drawStars(st){
+  var el = $('#stars'); el.innerHTML = st.map(function(s){ return rowHtml(s, '<span class="vd" data-vd="' + esc(spotKey(s)) + '"><span class="spin"></span></span>'); }).join(''); bindRows(el);
+  st.forEach(function(s){
+    quickVerdict(s).then(function(v){ var b = el.querySelector('[data-vd="' + spotKey(s) + '"]'); if (b) { b.className = 'vd ' + v.cls; b.textContent = v.txt; } }, function(){ var b = el.querySelector('[data-vd="' + spotKey(s) + '"]'); if (b) b.textContent = ''; });
+  });
+}
+function quickVerdict(s){
+  var p = PLACES[s.id] || s, kind = kindOf(p), cfg = cfgFor(s);
+  return forecast(s.lat, s.lng).then(function(fc){
+    if (kind === 'rock') { var sm = rockSummary(fc, rockRun(fc, cfg, s.lat, s.lng), cfg); return { cls:sm.cls, txt:sm.big.replace(/ — /, ' · ').replace(/^Dry now · rain from/, 'Rain from') }; }
+    if (kind === 'snow') {
+      var top = cfg.top || cfg.autoTop || ((fc.elevation || 0) + 600), sr = snowRun(fc, [{ ele:top }])[0], ni = nowIdx(fc), n24 = Math.round(sum(sr.sn, ni - 23, ni));
+      return { cls:n24 >= 10 ? 'v-good' : n24 >= 3 ? 'v-mid' : '', txt:n24 + ' cm new up top' };
+    }
+    var d = dailyWx(fc)[0]; return { cls:d.p < 1 ? 'v-good' : 'v-rain', txt:wIc(d.code) + ' ' + Math.round(d.hi) + '° · ' + (d.p < 0.2 ? 'dry' : r1(d.p) + ' mm') };
+  });
+}
+function drawNear(){
+  var c = centre(), el = $('#near'); if (!c || !el) return;
+  placesNear(c.lat, c.lng, 30000).then(function(ps){
+    var q = HOME.q.trim().toLowerCase();
+    var list = ps.filter(function(p){
+      var k = kindOf(p);
+      if (HOME.kind === 'all' ? k === 'any' : k !== HOME.kind) return false;
+      if (p.cat === 'run' || p.cat === 'lift') return false;   // the ski area itself stands for its runs and lifts
+      if (!p.name && p.cat !== 'climb') return false;
+      return !q || (p.name || '').toLowerCase().indexOf(q) >= 0;
+    }).sort(function(a, b){ return a._d - b._d; });
+    // one row per named ski area (OSM often has the same resort as several shapes)
+    var seen = {}; list = list.filter(function(p){ if (p.cat !== 'ski') return true; var k = (p.name || '').toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
+    el.innerHTML = list.length ? list.slice(0, 40).map(function(p){ return rowHtml(p); }).join('') + (list.length > 40 ? '<div class="hint">' + (list.length - 40) + ' more — type part of a name to find them.</div>' : '')
+      : '<div class="empty">' + (q ? 'Nothing called that within 30 km. Press Enter to search towns.' : 'No crags or ski areas on the map within 30 km.') + '</div>';
+    bindRows(el);
+  }, function(){ el.innerHTML = '<div class="empty">Couldn’t load spots — check your connection.</div>'; });
+}
+function searchTowns(q){
+  q = (q || '').trim(); if (q.length < 2) return;
+  var el = $('#towns'); el.innerHTML = '<div class="sec">Towns</div><div class="empty"><span class="spin"></span></div>';
+  var c0 = centre();   // nearer towns first (there's a Nelson in BC and one in New Zealand)
+  fetch('https://photon.komoot.io/api/?limit=6&lang=en&osm_tag=place&q=' + encodeURIComponent(q) + (c0 ? '&lat=' + c0.lat.toFixed(2) + '&lon=' + c0.lng.toFixed(2) : '')).then(function(r){ return r.json(); }).then(function(j){
+    var fs = (j.features || []).filter(function(f){ return f.geometry && f.geometry.coordinates; });
+    if (c0) fs.sort(function(a, b){ var x = a.geometry.coordinates, y = b.geometry.coordinates; return dist(c0.lat, c0.lng, x[1], x[0]) - dist(c0.lat, c0.lng, y[1], y[0]); });
+    el.innerHTML = '<div class="sec">Towns</div>' + (fs.length ? fs.map(function(f, i){ var pr = f.properties || {}; return '<div class="row" data-town="' + i + '"><div class="ic">🏘️</div><div class="gr"><div class="nm">' + esc(pr.name) + '</div><div class="mt">' + esc([pr.state, pr.country].filter(Boolean).join(', ')) + '</div></div></div>'; }).join('') : '<div class="empty">No towns found.</div>');
+    el.querySelectorAll('[data-town]').forEach(function(r){ r.onclick = function(){ var f = fs[+r.dataset.town], cc = f.geometry.coordinates; lsSet('cond_centre', { lat:cc[1], lng:cc[0], name:f.properties.name }); HOME.q = ''; renderHome(); }; });
+  }, function(){ el.innerHTML = ''; });
+}
+
+// ---------------- a spot ----------------
+var SPOT = null;
+function openSpot(s){
+  VIEW = 'spot';
+  var app = $('#app');
+  app.innerHTML = '<div class="empty"><span class="spin"></span></div>';
+  var findP = s.id && s.id !== 'pin' ? placesNear(s.lat, s.lng, 1500).then(function(){ return PLACES[s.id] || null; }, function(){ return null; }) : Promise.resolve(null);
+  findP.then(function(p){
+    var spot = { id:s.id, lat:p ? p.lat : s.lat, lng:p ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), p:p };
+    if (!spot.name) spot.name = p ? catLabel(p) : 'Dropped pin';
+    var cfg = cfgFor(spot), kind = kindOf(p || spot);
+    SPOT = { s:spot, cfg:cfg, kind:kind, tab:cfg.tab || (kind === 'any' ? 'wx' : kind), fc:null, terr:null, logs:null, alerts:[] };
+    $('#maplink').href = '/outdoors/?at=' + spot.lat.toFixed(5) + ',' + spot.lng.toFixed(5) + ',15' + (spot.id !== 'pin' ? '&place=' + encodeURIComponent(spot.id) : '');
+    drawSpot();
+    Promise.all([
+      forecast(spot.lat, spot.lng).then(function(fc){ SPOT.fc = fc; }, function(e){ SPOT.fcErr = true; }),
+      terrain(spot).then(function(t){ SPOT.terr = t; })
+    ]).then(function(){ if (SPOT && SPOT.s === spot) drawSpot(); });
+    alertsAt(spot.lat, spot.lng).then(function(a){ if (SPOT && SPOT.s === spot) { SPOT.alerts = a; drawAlerts(); } });
+    loadLogs(spot);
+  });
+}
+function drawSpot(){
+  var S = SPOT, s = S.s, app = $('#app');
+  var h = '<div class="spothead" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><h1>' + icOf(s) + ' ' + esc(s.name) + '</h1><div class="mt">' + esc(catLabel(s)) + (S.terr && S.terr.ele != null ? ' · ' + Math.round(S.terr.ele) + ' m' : '') + ' · <a href="' + esc($('#maplink').href) + '">on the map</a></div></div>'
+    + '<button class="star" id="star" title="Keep in Your spots">' + (isStar(s) ? '★' : '☆') + '</button></div>';
+  h += '<div id="alerts"></div>';
+  h += '<div class="tabs">' + [['rock','🧗 Rock drying'],['snow','❄️ Snow'],['wx','🌤 Forecast']].map(function(t){ return '<button class="chip' + (S.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  h += '<div id="body">';
+  if (S.fcErr) h += '<div class="empty">Couldn’t get the forecast — check your connection and try again.</div>';
+  else if (!S.fc || !S.terr) h += '<div class="empty"><span class="spin"></span> Getting the forecast…</div>';
+  else h += S.tab === 'rock' ? rockHtml() : S.tab === 'snow' ? snowHtml() : wxHtml();
+  h += '</div>';
+  h += '<div class="sec">🌦 What people found here</div><div id="logs">' + logsHtml() + '</div>'
+    + '<a class="btn ghost wide" style="margin-top:6px" href="' + esc($('#maplink').href) + '">Report conditions on the map</a>';
+  h += footHtml();
+  app.innerHTML = h;
+  $('#star').onclick = function(){ toggleStar(s); this.textContent = isStar(s) ? '★' : '☆'; };
+  app.querySelectorAll('[data-tab]').forEach(function(b){ b.onclick = function(){ S.tab = b.dataset.tab; S.cfg.tab = S.tab; setCfg(s, S.cfg); drawSpot(); }; });
+  drawAlerts();
+  var w = $('#setwall'); if (w) w.onclick = wallSheet;
+  var hb = $('#setbands'); if (hb) hb.onclick = bandsSheet;
+}
+function drawAlerts(){
+  var el = $('#alerts'); if (!el || !SPOT) return;
+  el.innerHTML = SPOT.alerts.map(function(a){ return '<div class="alert"><b>⚠ ' + esc(a.name.charAt(0).toUpperCase() + a.name.slice(1)) + '</b>' + esc(a.area) + ' · Environment Canada' + (a.text ? '<div style="color:var(--ink);font-size:13px;margin-top:4px">' + esc(a.text.length > 160 ? a.text.slice(0, 160) + '…' : a.text) + '</div>' : '') + '</div>'; }).join('');
+}
+function planLink(ds){
+  var s = SPOT.s, pid = s.id && /^[a-z]{1,3}\d{1,14}$/.test(s.id) ? s.id : 'pin';
+  return '/?open=planat&pid=' + pid + '&lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + '&pn=' + encodeURIComponent(s.name) + '&d=' + ds;
+}
+function planA(ds, txt){ return '<a class="plan" href="' + esc(planLink(ds)) + '">' + esc(txt || 'Plan it →') + '</a>'; }
+
+// ---- rock tab ----
+function rockCfg(){
+  var c = SPOT.cfg;
+  return { face:c.face != null ? c.face : (c.faceSet ? null : SPOT.terr.face), tilt:c.tilt || 'vertical', rock:c.rock || 'other' };
+}
+function rockHtml(){
+  var S = SPOT, fc = S.fc, cfg = rockCfg(), run = rockRun(fc, cfg, S.s.lat, S.s.lng), sm = rockSummary(fc, run, cfg), H = fc.hourly;
+  var guessed = S.cfg.face == null && !S.cfg.faceSet && cfg.face != null;
+  var h = latestReportHtml('rock');
+  h += '<div class="hero ' + sm.cls + '"><div class="big">' + esc(sm.big) + '</div><div class="sub">' + sm.sub.map(esc).join(' ') + '</div></div>';
+  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (cfg.face == null ? 'Wall direction not set' : 'Faces ' + DIRS_LONG[cfg.face / 45]) + '</b>' + (guessed ? ' <span class="hint">(guessed from the terrain)</span>' : '')
+    + '<div class="hint" style="margin-top:2px">' + esc(TILTS[cfg.tilt].label) + ' · ' + esc(ROCKS[cfg.rock].label) + '</div></div><button class="btn ghost small" id="setwall">' + (cfg.face == null || guessed ? 'Set the wall' : 'Change') + '</button></div>';
+  h += '<div class="sec">Next 7 days · daylight</div>';
+  h += '<div class="legend"><span><i class="s-dry"></i>Dry</span><span><i class="s-damp"></i>Damp</span><span><i class="s-wet"></i>Wet</span><span><i class="s-rain"></i>Rain</span><span><i class="s-icy"></i>Wet & freezing</span><span><i style="background:var(--larch);border-radius:50%;width:6px;height:6px;vertical-align:4px"></i>Sun on the wall</span></div>';
+  sm.days.forEach(function(d){
+    var first = d.idx.length ? +H.time[d.idx[0]].slice(11, 13) : 0, last = d.idx.length ? +H.time[d.idx[d.idx.length - 1]].slice(11, 13) + 1 : 0;
+    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, sm.today)) + '</span><span class="dv"><span class="vd ' + d.cls + '" style="border-radius:8px;padding:2px 8px;font-weight:700;font-size:13px">' + esc(d.v) + '</span></span>'
+      + (d.good >= 4 ? planA(d.ds) : '') + '</div>'
+      + '<div class="strip">' + d.idx.map(function(k){ return '<span class="s-' + run[k].st + (run[k].sun ? ' sun' : '') + '" title="' + esc(hourTxt(+H.time[k].slice(11, 13)) + ': ' + run[k].st) + '"></span>'; }).join('') + '</div>'
+      + '<div class="hrs"><span>' + hShort(first) + '</span><span>' + hShort(last) + '</span></div>'
+      + '<div class="dx">' + Math.round(d.tmax) + '° high' + (d.sun ? ' · ' + esc(d.sun) : '') + '</div></div>';
+  });
+  h += '<div class="hint" style="margin-top:8px">An estimate from rain, hourly sun on the wall, temperature, humidity and wind. It doesn’t know about trees, the ridge across the valley, or seeps that run all spring — trust a fresh report and your own hands over it.</div>';
+  return h;
+}
+function wallSheet(){
+  var S = SPOT, c = rockCfg(), g = S.terr.face, sel = { face:c.face, tilt:c.tilt, rock:c.rock };
+  function draw(){
+    var order = [7, 0, 1, 6, -1, 2, 5, 4, 3];
+    var sh = openSheet('<button class="x" id="x">×</button><h3>Which way does the wall face?</h3><div class="hint">The direction you look when your back is to the wall. ' + (g != null ? 'The terrain suggests <b>' + DIRS_LONG[g / 45] + '</b> (dashed).' : 'The terrain here is too flat to guess.') + '</div>'
+      + '<div class="compass">' + order.map(function(k){ return k < 0 ? '<div class="mid">' + (sel.face == null ? 'not set' : 'faces<br>' + DIRS[sel.face / 45]) + '</div>' : '<button data-f="' + (k * 45) + '" class="' + (sel.face === k * 45 ? 'on' : '') + (g === k * 45 ? ' guess' : '') + '">' + DIRS[k] + '</button>'; }).join('') + '</div>'
+      + '<div style="text-align:center"><button class="chip' + (sel.face == null ? ' on' : '') + '" data-f="none">Not sure — assume shade</button></div>'
+      + '<div class="sec">Steepness</div><div class="opt">' + Object.keys(TILTS).map(function(k){ return '<button class="chip' + (sel.tilt === k ? ' on' : '') + '" data-t="' + k + '">' + TILTS[k].label + '</button>'; }).join('') + '</div>'
+      + '<div class="hint">Steep and overhung walls stay drier in rain but get less sun up high.</div>'
+      + '<div class="sec">Rock</div><div class="opt">' + Object.keys(ROCKS).map(function(k){ return '<button class="chip' + (sel.rock === k ? ' on' : '') + '" data-r="' + k + '">' + ROCKS[k].label + '</button>'; }).join('') + '</div>'
+      + '<div class="hint">Saved on this phone for this crag.</div>'
+      + '<button class="btn wide" id="ok" style="margin-top:14px">Save</button>');
+    sh.querySelector('#x').onclick = closeSheet;
+    sh.querySelectorAll('[data-f]').forEach(function(b){ b.onclick = function(){ sel.face = b.dataset.f === 'none' ? null : +b.dataset.f; draw(); }; });
+    sh.querySelectorAll('[data-t]').forEach(function(b){ b.onclick = function(){ sel.tilt = b.dataset.t; draw(); }; });
+    sh.querySelectorAll('[data-r]').forEach(function(b){ b.onclick = function(){ sel.rock = b.dataset.r; draw(); }; });
+    sh.querySelector('#ok').onclick = function(){ S.cfg.face = sel.face; S.cfg.faceSet = true; S.cfg.tilt = sel.tilt; S.cfg.rock = sel.rock; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  }
+  draw();
+}
+
+// ---- snow tab ----
+function bandsFor(){
+  var S = SPOT, t = S.terr, ele = t.ele != null ? t.ele : (S.fc.elevation || 0);
+  var base = S.cfg.base || (t.base != null ? t.base : ele), top = S.cfg.top || (t.top != null && t.top - base > 150 ? t.top : base + 600);
+  if (top < base + 100) top = base + 100;
+  if (!S.cfg.top && S.cfg.autoTop !== Math.round(top)) { S.cfg.autoTop = Math.round(top); setCfg(S.s, S.cfg); }   // so Your spots uses the same top
+  return [{ name:'Top', ele:Math.round(top) }, { name:'Mid', ele:Math.round((top + base) / 2) }, { name:'Base', ele:Math.round(base) }];
+}
+function snowHtml(){
+  var S = SPOT, fc = S.fc, H = fc.hourly, ni = nowIdx(fc), bands = bandsFor(), runs = snowRun(fc, bands), today = localToday(fc), wl = windLoad(fc, runs[0]);
+  var fromLift = S.terr.top != null && !S.cfg.top;
+  var h = latestReportHtml('snow');
+  var t24 = sum(runs[0].sn, ni - 23, ni), t72 = sum(runs[0].sn, ni - 71, ni), n24 = sum(runs[0].sn, ni + 1, ni + 24), n72 = sum(runs[0].sn, ni + 1, ni + 72);
+  var fl = H.freezing_level_height[ni] || 0, rainTop = sum(runs[0].rn, ni - 23, ni);
+  var big = t24 >= 15 ? Math.round(t24) + ' cm new up top — get out there' : t24 >= 5 ? Math.round(t24) + ' cm new up top in 24 h' : n24 >= 10 ? 'Snow on the way — ' + Math.round(n24) + ' cm by this time tomorrow' : t72 >= 10 ? Math.round(t72) + ' cm up top in the last 3 days' : 'No real new snow lately';
+  var cls = t24 >= 5 || n24 >= 10 ? 'v-good' : t72 >= 10 ? 'v-mid' : '';
+  var lee = []; wl.lev.forEach(function(l, k){ if (l) lee.push(DIRS[k]); });
+  var sub = 'Freezing level ' + (fl < 50 ? 'at valley bottom' : 'about ' + Math.round(fl / 50) * 50 + ' m') + ' now.'
+    + (rainTop > 1 ? ' Rain up to the top in the last day — expect a crust.' : '')
+    + (lee.length ? ' Ridge winds from the ' + DIRS_LONG[sector(wl.from)] + ' are loading ' + lee.join(', ') + '-facing slopes.' : ' Not much wind loading.');
+  h += '<div class="hero ' + cls + '"><div class="big">' + esc(big) + '</div><div class="sub">' + esc(sub) + '</div></div>';
+  h += '<div class="sec">New snow · last 24 h</div><div class="bands">' + runs.map(function(r){
+    var a = sum(r.sn, ni - 23, ni), rn = sum(r.rn, ni - 23, ni);
+    return '<div><div class="bn">' + r.b.name + '</div><div class="bv">' + Math.round(a) + '<span style="font-size:14px"> cm</span></div><div class="bx">' + r.b.ele + ' m · ' + Math.round(r.T[ni]) + '°' + (rn > 0.5 ? ' · ' + r1(rn) + ' mm rain' : '') + '</div></div>';
+  }).join('') + '</div>';
+  h += '<div class="hint" style="display:flex;gap:8px;align-items:center"><span style="flex:1">' + (fromLift ? 'Top and base from the lifts and runs on the map. ' : 'Heights are a guess. ') + 'Last 3 days up top: ' + Math.round(t72) + ' cm · next 3 days: ' + Math.round(n72) + ' cm.</span><button class="btn ghost small" id="setbands">Heights</button></div>';
+  // days
+  h += '<div class="sec">Next 7 days · new snow (cm)</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + r.b.ele + ' m</span></th>'; }).join('') + '<th>Freezing<br>level</th><th></th></tr>';
+  var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
+  Object.keys(days).sort().slice(0, 7).forEach(function(ds){
+    var ix = days[ds], flMax = 0; ix.forEach(function(i){ flMax = Math.max(flMax, H.freezing_level_height[i] || 0); });
+    var top = 0; ix.forEach(function(i){ top += runs[0].sn[i]; });
+    // the day after a dump is the one to plan
+    var prev = sum(runs[0].sn, ix[0] - 24, ix[0] - 1) + sum(runs[0].sn, ix[0], ix[0] + 9);
+    h += '<tr><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = Math.round(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + Math.round(rn) + ' mm rain</div>' : '') + '</td>'; }).join('')
+      + '<td>' + (flMax < 50 ? 'valley' : Math.round(flMax / 50) * 50 + ' m') + '</td><td>' + (prev >= 10 ? planA(ds, 'Plan →') : '') + '</td></tr>';
+  });
+  h += '</table>';
+  // wind loading
+  h += '<div class="sec">Wind loading · last 3 days + tomorrow</div><div class="box rose">' + roseSvg(wl.lev) + '<div style="flex:1;min-width:180px;font-size:14px">'
+    + '<b>Mostly from the ' + DIRS_LONG[sector(wl.from)] + '</b>, up to ' + Math.round(wl.wmax) + ' km/h at ridge height (' + (wl.lvl === '700hPa' ? '~3000 m' : '~1500 m') + ').'
+    + '<div class="hint" style="margin-top:6px">Coloured slices are the aspects (the way a slope faces) where blown snow is likely piling up: <span style="color:var(--larch);font-weight:700">some</span> or <span style="color:var(--bad);font-weight:700">a lot</span>. Wind slabs form there.</div></div></div>';
+  h += '<div class="box" style="font-size:14px;line-height:1.5"><b>This isn’t an avalanche forecast.</b> Before you go into avalanche terrain, read the bulletin at <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>' + (S.s.lat < 49 ? ' or your local avalanche centre' : '') + ', and carry beacon, shovel, probe and a partner who knows how to use them.</div>';
+  return h;
+}
+function bandsSheet(){
+  var S = SPOT, b = bandsFor();
+  var sh = openSheet('<button class="x" id="x">×</button><h3>Heights for this spot</h3><div class="hint">Base and top in metres — the snow numbers work out each height’s temperature from these.</div>'
+    + '<div style="display:flex;gap:10px;margin-top:12px"><div style="flex:1"><div class="hint">Base (m)</div><input type="number" id="b-base" value="' + b[2].ele + '"/></div><div style="flex:1"><div class="hint">Top (m)</div><input type="number" id="b-top" value="' + b[0].ele + '"/></div></div>'
+    + '<div class="err" id="b-err"></div><button class="btn wide" id="ok">Save</button><button class="btn ghost wide" id="rs" style="margin-top:8px">Reset to the map’s guess</button>');
+  sh.querySelector('#x').onclick = closeSheet;
+  sh.querySelector('#rs').onclick = function(){ delete S.cfg.base; delete S.cfg.top; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  sh.querySelector('#ok').onclick = function(){
+    var ba = parseFloat(sh.querySelector('#b-base').value), tp = parseFloat(sh.querySelector('#b-top').value);
+    if (!isFinite(ba) || !isFinite(tp) || tp <= ba || tp > 6000 || ba < -100) { sh.querySelector('#b-err').textContent = 'Top has to be higher than base.'; return; }
+    S.cfg.base = ba; S.cfg.top = tp; setCfg(S.s, S.cfg); closeSheet(); drawSpot();
+  };
+}
+
+// ---- forecast tab ----
+function wxHtml(){
+  var fc = SPOT.fc, H = fc.hourly, ni = nowIdx(fc), today = localToday(fc), ds = dailyWx(fc);
+  var p3 = sum(H.precipitation, ni + 1, ni + 3), T = H.temperature_2m[ni], w = H.wind_speed_10m[ni], g = H.wind_gusts_10m[ni];
+  var cls = p3 >= 1 ? 'v-rain' : w > 35 ? 'v-mid' : 'v-good';
+  var h = '<div class="hero ' + cls + '"><div class="big">' + wIc(H.weather_code[ni]) + ' ' + Math.round(T) + '° · ' + (p3 >= 0.2 ? r1(p3) + ' mm in the next 3 h' : 'dry next few hours') + '</div>'
+    + '<div class="sub">Wind ' + Math.round(w) + ' km/h from the ' + DIRS_LONG[sector(H.wind_direction_10m[ni])] + (g > w + 10 ? ', gusts ' + Math.round(g) : '') + ' · humidity ' + Math.round(H.relative_humidity_2m[ni]) + '%</div></div>';
+  h += '<div class="sec">Next 7 days</div>';
+  ds.forEach(function(d){
+    var good = d.p < 1 && d.g < 50;
+    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, today)) + '</span><span class="dv">' + wIc(d.code) + ' <b>' + Math.round(d.hi) + '°</b> / ' + Math.round(d.lo) + '° · ' + (d.p < 0.2 ? 'dry' : r1(d.p) + ' mm' + (d.sn >= 1 ? ' (' + Math.round(d.sn) + ' cm snow)' : '')) + ' · wind ' + Math.round(d.w) + (d.g > d.w + 10 ? '–' + Math.round(d.g) : '') + ' km/h</span>'
+      + (good ? planA(d.ds) : '') + '</div></div>';
+  });
+  h += '<div class="hint" style="margin-top:8px">Swell and wind for paddling and surf spots are next.</div>';
+  return h;
+}
+
+// ---------------- people's conditions reports (the map's 🌦 field logs) ----------------
+function loadLogs(spot){
+  var c = sb(); if (!c || !ME) { SPOT.logs = null; var el0 = $('#logs'); if (el0) el0.innerHTML = logsHtml(); return; }
+  var d = 0.02, dLng = d / Math.max(0.2, Math.cos(rad(spot.lat)));
+  c.rpc('fc_outdoor_logs', { s:spot.lat - d, w:spot.lng - dLng, n:spot.lat + d, e:spot.lng + dLng }).then(function(r){
+    if (!SPOT || SPOT.s !== spot) return;
+    SPOT.logs = (r.data || []).filter(function(l){ return (spot.id !== 'pin' && l.place_id === spot.id) || (!l.place_id || spot.id === 'pin') && dist(spot.lat, spot.lng, l.lat, l.lng) < 300; })
+      .sort(function(a, b){ return a.created_at < b.created_at ? 1 : -1; });
+    drawSpot();
+  });
+}
+function arr(x){ return Array.isArray(x) ? x : x ? [x] : []; }
+function logsHtml(){
+  if (!ME) return '<div class="hint">Sign in to see conditions reports from people who were just here. <a href="#" onclick="signInSheet();return false">Sign in</a></div>';
+  var L = SPOT.logs;
+  if (!L) return '<div class="empty" style="padding:12px"><span class="spin"></span></div>';
+  if (!L.length) return '<div class="hint">Nobody’s reported conditions here yet. Been lately? Report what you found on the map.</div>';
+  return L.slice(0, 6).map(function(l){
+    var tags = arr(l.conditions).slice(0, 5).map(function(c){ return '<span class="tg">' + esc(c) + '</span>'; }).concat(arr(l.hazards).map(function(z){ return '<span class="tg hz">⚠ ' + esc(String(z).replace(/_/g, ' ')) + '</span>'; }));
+    return '<div class="log"><div class="who"><b>' + esc(ago(l.created_at)) + '</b> · ' + esc(l.mine ? 'You' : (l.who || 'Someone')) + (l.sport ? ' · ' + esc(String(l.sport).replace(/_/g, ' ')) : '') + (l.rating ? ' · ' + '★'.repeat(Math.max(0, Math.min(5, l.rating))) : '') + '</div>'
+      + (l.conditions_note ? '<div class="tx">' + esc(l.conditions_note.length > 300 ? l.conditions_note.slice(0, 300) + '…' : l.conditions_note) + '</div>' : '')
+      + (tags.length ? '<div>' + tags.join('') + '</div>' : '') + '</div>';
+  }).join('') + (L.length > 6 ? '<div class="hint">' + (L.length - 6) + ' older on the map.</div>' : '');
+}
+// A fresh report beats the model: show it above the estimate.
+var WETWORDS = /^(wet|seeping|icy|snow covered|muddy|wet roots|landings wet|dripping)$/i, DRYWORDS = /^(dry|dry \/ dusty|tacky \/ hero dirt|landings clear)$/i;
+function latestReportHtml(kind){
+  var L = SPOT.logs; if (!L || !L.length) return '';
+  var l = L[0], hrs = (Date.now() - new Date(l.created_at).getTime()) / 3600000;
+  if (hrs > (kind === 'snow' ? 30 : 18)) return '';
+  var cs = arr(l.conditions), wet = cs.some(function(c){ return WETWORDS.test(c); }), dry = cs.some(function(c){ return DRYWORDS.test(c); });
+  var txt = cs.length ? cs.slice(0, 3).join(', ') : (l.conditions_note || '').slice(0, 80);
+  if (!txt) return '';
+  return '<div class="reported ' + (kind === 'rock' ? (wet ? 'v-bad' : dry ? 'v-good' : 'v-mid') : 'v-mid') + '">🌦 <b>Reported ' + esc(ago(l.created_at)) + ':</b> ' + esc(txt) + ' <span style="opacity:.8">— ' + esc(l.mine ? 'you' : (l.who || 'someone')) + '</span></div>';
+}
+
+// ---------------- footer: credits the data licences ask for ----------------
+function footHtml(){
+  return '<div class="foot">Estimates, not promises — conditions change fast and you make the call.<br>'
+    + '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), from national weather services’ models; elevations from Copernicus DEM. '
+    + 'Alerts — Data Source: Environment and Climate Change Canada, under the <a href="https://eccc-msc.github.io/open-data/licence/readme_en/" target="_blank" rel="noopener">ECCC Data Server End-use Licence</a>. '
+    + 'Spots from the ActionSync map (OpenStreetMap contributors and government open data). Reports are from people using ActionSync.<br>'
+    + 'Free, no ads, no algorithm. Your spots and settings stay on this phone.</div>';
+}
+
+// ---------------- sheet + sign in (same account as the map and calendar) ----------------
+function openSheet(html){ var s = $('#sheet'); s.innerHTML = html; s.style.display = 'block'; $('#scrim').style.display = 'block'; return s; }
+function closeSheet(){ $('#sheet').style.display = 'none'; $('#scrim').style.display = 'none'; }
+$('#scrim').onclick = closeSheet;
+function signInSheet(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as the map and Friend Calendar.</div>'
+    + '<div style="margin-top:12px"><input type="email" id="si-e" placeholder="Email" autocomplete="email"/></div><div style="margin-top:8px"><input type="password" id="si-p" placeholder="Password" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button><div class="hint" style="margin-top:10px;text-align:center">New here? <a href="/">Make an account on the calendar</a>.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#si-go').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Signing in…';
+    AS.auth.signIn(s.querySelector('#si-e').value, s.querySelector('#si-p').value).then(function(r){
+      if (!r.ok) { b.disabled = false; b.textContent = 'Sign in'; s.querySelector('#si-err').textContent = r.error || 'Couldn’t sign in'; return; }
+      closeSheet(); setMe(AS.auth.user());
+    });
+  };
+}
+function accountSheet(){
+  var p = AS.auth.profile && AS.auth.profile();
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + esc((p && (p.name || p.display_name)) || 'Signed in') + '</h3><a class="btn ghost wide" href="/profile/" style="margin-top:8px">Your profile</a><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); }); };
+}
+function setMe(u){
+  ME = u || null;
+  var p = AS.auth.profile && AS.auth.profile();
+  $('#me').textContent = ME ? ((p && (p.first_name || (p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
+  if (VIEW === 'spot' && SPOT) loadLogs(SPOT.s);
+}
+$('#me').onclick = function(){ if (ME) accountSheet(); else signInSheet(); };
+
+pruneCache();
+var started = false;
+function start(){ if (started) return; started = true; route(); }
+if (window.AS && AS.auth) {
+  AS.auth.ready().then(function(r){ ME = (r && r.user) || AS.auth.user() || null; setMe(ME); start(); }, function(){ start(); });
+  AS.auth.onChange(function(u){ if (!!u !== !!ME) setMe(u); });
+  setTimeout(start, 4000);   // don't hold the weather hostage to a slow sign-in
+} else start();
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});</script>
+</body>
+</html>
