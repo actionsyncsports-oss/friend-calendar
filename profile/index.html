@@ -134,6 +134,7 @@
 <div id="lb" role="dialog" aria-modal="true" aria-label="Photo"></div>
 <div class="toast" id="toast"></div>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-units.js"></script>
 <script src="/actionsync-header.js"></script>
 <script src="/actionsync-place-search.js"></script>
 <script src="/catalog.js"></script>
@@ -198,6 +199,11 @@ function dstr(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slic
 function addDays(ds, n){ var d = new Date(ds + 'T12:00:00'); d.setDate(d.getDate() + n); return dstr(d); }
 function prettyDay(ds){ if (!ds) return ''; var d = new Date(ds.slice(0, 10) + 'T12:00:00'); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric', year: ds.slice(0, 4) === TODAY.slice(0, 4) ? undefined : 'numeric' }); }
 function sessDay(s){ return /^\d{4}-\d\d-\d\d/.test(s.date || '') ? s.date.slice(0, 10) : s.created_at ? dstr(new Date(s.created_at)) : ''; }
+// Distances follow the shared Units switch (km or miles, ASUnits). Data is always stored in km.
+function kmTxt(k){ return window.ASUnits ? ASUnits.dist(+k * 1000) : (Math.round(+k * 10) / 10) + ' km'; }
+function kmNum(k){ k = +k || 0; return window.ASUnits && ASUnits.imperial() ? Math.round(k / 1.609344) : Math.round(k); }
+function kmUnit(){ return window.ASUnits ? ASUnits.distUnit() : 'km'; }
+if (window.ASUnits) ASUnits.onChange(function(){ if (FR && FR.found) drawFriend(); else if (typeof redraw === 'function' && ME) redraw(); });
 function mins(m){ return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
 function sportLabel(x){ return ({ mtb:'Biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing', snowboarding:'Snowboarding', trail_running:'Running', dog_walking:'Dog walk', soaking:'Hot spring soak', fat_biking:'Fat biking', sup:'Paddleboarding', whitewater_kayaking:'Whitewater kayaking' })[x]
   || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
@@ -242,7 +248,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P17</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P18</div>';
   bind();
 }
 function go(tab){
@@ -257,7 +263,7 @@ function stats(){
   SESS.forEach(function(s){ var d = sessDay(s); days[d] = 1; tr += s.trace_total || 0; km += s.distance_km || 0; if (d >= wk) week += s.trace_total || 0; });
   POINTS.forEach(function(x){ tr += x.points || 0; if (dstr(new Date(x.created_at)) >= wk) week += x.points || 0; });
   var streak = 0; for (var i = 0; i < 366; i++) { if (days[addDays(TODAY, -i)]) streak++; else if (i > 0) break; }
-  return { trace:tr, trips:SESS.length, km:Math.round(km), week:week, streak:streak, days:days };
+  return { trace:tr, trips:SESS.length, km:km, week:week, streak:streak, days:days };
 }
 function appsHtml(){
   var a = [['📅', 'Friend Calendar', 'See when friends are free, make plans', URLS.cal], ['🗺️', 'Outdoors map', 'Trails, spots, conditions, photos', URLS.map],
@@ -280,7 +286,7 @@ function meHtml(){
       + '<div style="min-width:0"><div class="nm">' + esc(nm || 'Add your name') + '</div>'
       + '<div class="sub">' + [p.username ? '@' + p.username : '', p.location || ''].filter(Boolean).map(esc).join(' · ') + '</div></div></div>'
       + '<div class="stats"><div><b>' + v(st && st.trace.toLocaleString()) + '</b><span>Trace</span></div><div><b>' + v(st && st.trips) + '</b><span>Trips</span></div>'
-      + '<div><b>' + v(st && st.km) + '</b><span>km</span></div><div><b>' + (CREW ? CREW.length : '–') + '</b><span>Friends</span></div></div>'
+      + '<div><b>' + v(st && kmNum(st.km)) + '</b><span>' + kmUnit() + '</span></div><div><b>' + (CREW ? CREW.length : '–') + '</b><span>Friends</span></div></div>'
       + '<div class="err" id="ph-err"></div>'
       + '<div class="field" style="margin-top:6px"><label>Your name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(NAME_DRAFT !== null ? NAME_DRAFT : nm) + '" placeholder="Your name"/></div>'
       + '<button class="btn" id="pf-save"' + (NAME_DRAFT !== null && NAME_DRAFT.trim() && NAME_DRAFT.trim() !== nm ? '' : ' disabled') + '>Save name</button> <span class="note">Your town is in <a href="#" data-go="settings">Settings</a>.</span>'
@@ -387,7 +393,7 @@ function withText(s){
 function activityHtml(){
   return (UPDS && UPDS.length ? updatesHtml(UPDS, true, 'myupd') + '<div class="note" style="margin-top:4px">Post Hometown notes from the Outdoors map: the 💬 Hometown chip, or a spot’s page.</div>' : '')
     + '<div class="sec">Activity</div>' + visRow('activity') + (!SESS ? loading() : SESS.length ? SESS.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 150).map(function(s){
-      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? '+' + Math.round(+s.trace_total).toLocaleString() + ' Trace' : ''].filter(Boolean), ci = s.source === 'checkin';
+      var bits = [s.distance_km ? kmTxt(s.distance_km) : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? '+' + Math.round(+s.trace_total).toLocaleString() + ' Trace' : ''].filter(Boolean), ci = s.source === 'checkin';
       return '<div class="item"' + (s.walk_id ? ' data-walk="' + esc(s.walk_id) + '" style="cursor:pointer"' : '') + '><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
         + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
         + (withText(s) ? '<div class="s">with ' + esc(withText(s)) + '</div>' : '') + '</div>'
@@ -437,7 +443,7 @@ function petsHtml(){
       return '<div class="pet"><div style="display:flex;gap:8px;align-items:center"><span style="font-size:24px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div style="flex:1"><b>' + esc(pt.name || '') + '</b>'
         + (pt.kind || pt.note ? '<div class="s" style="font-size:13px;color:var(--soft)">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>'
         + '<button class="btn danger small" data-pet-del="' + i + '" aria-label="Remove">×</button></div>'
-        + (stt ? '<div class="note" style="margin-top:6px">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + (+stt.km).toFixed(1) + ' km'
+        + (stt ? '<div class="note" style="margin-top:6px">🏅 <b>' + (stt.trace || 0).toLocaleString() + '</b> Trace · ' + stt.walks + (stt.walks === 1 ? ' walk' : ' walks') + ' · ' + kmTxt(stt.km)
             + (stt.last_walk ? ' · last walk ' + esc(prettyDay(dstr(new Date(stt.last_walk)))) : '') + '</div>' : '')
         + (pt.id && PETX.ready ? '<div class="pchips">' + cs.map(function(c){ return '<button data-carer-off="' + esc(pt.id) + '|' + esc(c.carer_id) + '" title="Stop them walking ' + esc(pt.name) + '">🦮 ' + esc(c.name) + ' ×</button>'; }).join('')
             + '<button class="add" data-carer-pick="' + esc(pt.id) + '">+ Add a walker</button></div>' + (PETX.pick === pt.id ? petPickHtml(pt) : '') : '')
@@ -446,7 +452,7 @@ function petsHtml(){
     + (PETX.walks.length ? '<div class="sec">Recent walks</div>' + PETX.walks.slice(0, 12).map(function(w){
         var a = new Date(w.started_at);
         return '<div class="item" data-walk="' + esc(w.id) + '" style="cursor:pointer"><div class="f"><b>🐕 ' + esc((w.pets || []).join(' & ')) + '</b><div class="s">' + esc(prettyDay(dstr(a))) + ' · '
-          + mins(w.minutes || 0) + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + (+w.km).toFixed(1) + ' km' : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div></div>';
+          + mins(w.minutes || 0) + (w.place_name ? ' · ' + esc(w.place_name) : '') + (+w.km ? ' · ' + kmTxt(w.km) : '') + ' · ' + (w.i_walked ? 'you walked' : 'with ' + esc(w.walker_name)) + (w.trace ? ' · +' + w.trace + ' Trace' : '') + '</div></div></div>';
       }).join('') : '')
     + (pets.length ? '<div class="note">Log a walk on the <a href="' + URLS.map + '">Outdoors map</a>: open the trail or park and tap <b>🐕 Log a dog walk here</b>. Walkers you add get the same button for your pets, and you get a notification when they log one.</div>' : '')
     + '<div class="sec">Add a pet</div><div class="row2"><div class="field"><input type="text" id="pet-name" maxlength="40" placeholder="Name (e.g. Max)"/></div>'
@@ -1123,7 +1129,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P17</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P18</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1245,7 +1251,7 @@ function drawFriend(){
   h += '<div class="card"><div class="who">' + avatar(f, 'av') + '<div style="min-width:0"><div class="nm">' + esc(f.name || 'ActionSync member') + '</div>'
     + '<div class="sub">' + [f.username ? '@' + f.username : '', f.location || ''].filter(Boolean).map(esc).join(' · ') + '</div>'
     + '<div class="sub">' + (f.rel === 'crew' ? '👥 Friends' : '') + '</div></div></div>'
-    + (st ? '<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>' + (+st.trace || 0).toLocaleString() + '</b><span>Trace</span></div><div><b>' + (st.trips || 0) + '</b><span>Trips</span></div><div><b>' + (st.km || 0) + '</b><span>km</span></div></div>' : '')
+    + (st ? '<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>' + (+st.trace || 0).toLocaleString() + '</b><span>Trace</span></div><div><b>' + (st.trips || 0) + '</b><span>Trips</span></div><div><b>' + kmNum(st.km) + '</b><span>' + kmUnit() + '</span></div></div>' : '')
     + (f.rel === 'crew' && !FR_PREVIEW ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a>'
       + (LIVE.messenger ? '<a class="btn small ghost" href="' + URLS.messenger + '?dm=' + encodeURIComponent(f.id) + '&from=profile">💬 Message</a>' : '') + '</div>' : '')
     + '</div>';
@@ -1254,7 +1260,7 @@ function drawFriend(){
       var u = safeImg(m.url); return '<button data-fph="' + i + '" aria-label="' + esc(m.caption || m.place_name || 'Open photo') + '" style="' + (u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (m.kind === 'gif' ? '<b>GIF</b>' : '') + (m.plan ? '<b style="left:auto;right:5px">📅</b>' : '') + '</button>';
     }).join('') + '</div>' + (f.photos.length > 9 ? '<div class="acts"><button class="btn small ghost" data-fmore="photos">' + (FR_OPEN.photos ? 'Show fewer' : 'Show all ' + f.photos.length) + '</button></div>' : '');
   if (f.activity && f.activity.length) h += '<div class="sec">Activity</div>' + f.activity.slice(0, FR_OPEN.activity ? 40 : 6).map(function(s){
-      var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
+      var bits = [s.distance_km ? kmTxt(s.distance_km) : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
       return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (s.source === 'checkin' ? ' · check-in' : '') + '</div></div>'
         + (+s.trace_total ? '<b style="white-space:nowrap;color:var(--good)">+' + Math.round(+s.trace_total).toLocaleString() + ' Trace</b>' : '') + '</div>';   // trace_total: fc_friend_profile, SQL section 116
     }).join('') + (f.activity.length > 6 ? '<div class="acts"><button class="btn small ghost" data-fmore="activity">' + (FR_OPEN.activity ? 'Show less' : 'Show all ' + f.activity.length) + '</button></div>' : '');
@@ -1275,7 +1281,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P17</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P18</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
