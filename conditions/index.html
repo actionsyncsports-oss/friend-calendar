@@ -892,8 +892,9 @@ function beachSheet(){
 }
 
 // ---- river tab: Water Survey of Canada (ECCC) and USGS real-time gauges ----
+var USGS = 'https://api.waterdata.usgs.gov/ogcapi/v0/collections/';
 function gaugesNear(lat, lng){
-  return cached('gn_' + lat.toFixed(2) + '_' + lng.toFixed(2), 86400000, function(){
+  return cached('gn2_' + lat.toFixed(2) + '_' + lng.toFixed(2), 86400000, function(){
     var dLa = 0.3, dLo = 0.3 / Math.max(0.3, Math.cos(rad(lat)));
     var bb = [lng - dLo, lat - dLa, lng + dLo, lat + dLa].map(function(x){ return x.toFixed(4); });
     var ec = fetch('https://api.weather.gc.ca/collections/hydrometric-stations/items?f=json&limit=200&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
@@ -901,10 +902,17 @@ function gaugesNear(lat, lng){
         var p = f.properties, c = f.geometry.coordinates; return { src:'eccc', id:p.STATION_NUMBER, name:p.STATION_NAME, lat:c[1], lng:c[0] };
       });
     }).catch(function(){ return []; });
-    var us = fetch('https://waterservices.usgs.gov/nwis/iv/?format=json&siteStatus=active&parameterCd=00060,00065&period=PT3H&bBox=' + bb.map(function(x){ return (+x).toFixed(5); }).join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
-      var o = {};
-      ((j.value && j.value.timeSeries) || []).forEach(function(t){ var si = t.sourceInfo, id = si.siteCode[0].value, g = si.geoLocation.geogLocation; o[id] = { src:'usgs', id:id, name:si.siteName, lat:g.latitude, lng:g.longitude }; });
-      return Object.keys(o).map(function(k){ return o[k]; });
+    // USGS Water Data OGC API (waterservices.usgs.gov shuts down Feb 2027): gauges in the box that reported flow or
+    // stage in the last 2 days, then their names in one more call.
+    var us = fetch(USGS + 'latest-continuous/items?f=json&limit=500&parameter_code=00060,00065&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+      var o = {}, cut = Date.now() - 2 * 86400000;
+      (j.features || []).forEach(function(f){ var p = f.properties || {}, c = f.geometry && f.geometry.coordinates; if (!c || !p.monitoring_location_id || Date.parse(p.time) < cut) return;
+        o[p.monitoring_location_id] = { src:'usgs', id:p.monitoring_location_id.replace(/^USGS-/, ''), name:'', lat:c[1], lng:c[0] }; });
+      var ids = Object.keys(o); if (!ids.length) return [];
+      return fetch(USGS + 'monitoring-locations/items?f=json&skipGeometry=true&properties=monitoring_location_name&limit=' + ids.length + '&id=' + ids.map(encodeURIComponent).join(',')).then(function(r){ return r.ok ? r.json() : {}; }, function(){ return {}; }).then(function(m){
+        (m.features || []).forEach(function(f){ if (o[f.id]) o[f.id].name = (f.properties || {}).monitoring_location_name || ''; });
+        return ids.map(function(k){ o[k].name = o[k].name || 'USGS gauge ' + o[k].id; return o[k]; });
+      });
     }).catch(function(){ return []; });
     return Promise.all([ec, us]).then(function(r){
       return r[0].concat(r[1]).map(function(g){ g.d = dist(lat, lng, g.lat, g.lng); return g; }).sort(function(a, b){ return a.d - b.d; }).slice(0, 6);
@@ -913,7 +921,7 @@ function gaugesNear(lat, lng){
 }
 function titleCase(s){ return String(s || '').toLowerCase().replace(/\b([a-z])/g, function(m){ return m.toUpperCase(); }).replace(/, ([A-Z][a-z])$/, function(m, st){ return ', ' + st.toUpperCase(); }).replace(/\b(Nr|Ab|Bl|Blw|Abv)\b/g, function(m){ return { Nr:'near', Ab:'above', Bl:'below', Blw:'below', Abv:'above' }[m]; }); }
 function gaugeSeries(g){
-  return cached('gs_' + g.src + '_' + g.id, 20 * 60 * 1000, function(){
+  return cached('gs2_' + g.src + '_' + g.id, 20 * 60 * 1000, function(){
     if (g.src === 'eccc') {
       var since = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 19) + 'Z';
       return fetch('https://api.weather.gc.ca/collections/hydrometric-realtime/items?f=json&skipGeometry=true&limit=4000&properties=DATETIME,LEVEL,DISCHARGE&STATION_NUMBER=' + encodeURIComponent(g.id) + '&datetime=' + since + '/..')
@@ -921,11 +929,11 @@ function gaugeSeries(g){
           return hourly((j.features || []).map(function(f){ var p = f.properties; return [Date.parse(p.DATETIME), p.DISCHARGE, p.LEVEL]; }));
         });
     }
-    return fetch('https://waterservices.usgs.gov/nwis/iv/?format=json&parameterCd=00060,00065&period=P7D&sites=' + encodeURIComponent(g.id)).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+    return fetch(USGS + 'continuous/items?f=json&skipGeometry=true&limit=10000&time=P7D&parameter_code=00060,00065&properties=time,value,parameter_code&monitoring_location_id=USGS-' + encodeURIComponent(g.id)).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
       var rows = {};
-      ((j.value && j.value.timeSeries) || []).forEach(function(t){
-        var code = t.variable.variableCode[0].value, nd = t.variable.noDataValue;
-        (t.values[0] ? t.values[0].value : []).forEach(function(v){ var x = parseFloat(v.value); if (!isFinite(x) || x === nd) return; var ms = Date.parse(v.dateTime), r = rows[ms] || (rows[ms] = [ms, null, null]); if (code === '00060') r[1] = x * 0.0283168; else r[2] = x * 0.3048; });
+      (j.features || []).forEach(function(f){   // flow in ft³/s → m³/s, stage in ft → m
+        var p = f.properties || {}, x = parseFloat(p.value); if (!isFinite(x) || x <= -999) return;
+        var ms = Date.parse(p.time), r = rows[ms] || (rows[ms] = [ms, null, null]); if (p.parameter_code === '00060') r[1] = x * 0.0283168; else if (p.parameter_code === '00065') r[2] = x * 0.3048;
       });
       return hourly(Object.keys(rows).map(function(k){ return rows[k]; }));
     });
