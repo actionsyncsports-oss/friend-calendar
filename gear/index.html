@@ -193,6 +193,7 @@ function savePrefs(){
 function imperial(){ return !!(window.ASUnits && ASUnits.imperial()); }
 function distTxt(km){ return window.ASUnits ? ASUnits.dist(km * 1000) : (km < 10 ? (Math.round(km * 10) / 10) : Math.round(km)) + ' km'; }
 function radTxt(km){ return imperial() ? Math.round(km / 1.609344) + ' mi' : km + ' km'; }
+function defRad(){ if (!F.kmPicked) F.km = imperial() ? radChoices()[2] : 100; } // untouched radius: 100 km, or the 60 mi chip on miles
 function radChoices(){ return imperial() ? [15, 30, 60, 150, 300].map(function(m){ return Math.round(m * 1.609344); }) : [25, 50, 100, 250, 500]; }
 function kmBetween(a, b, c, d){ if (a == null || c == null) return null; return 111.32 * Math.sqrt(Math.pow(a - c, 2) + Math.pow((b - d) * Math.cos(a * Math.PI / 180), 2)); }
 
@@ -269,7 +270,7 @@ function hasSizes(){ var z = PREFS.sizes || {}; return ['foot', 'height', 'weigh
 // ---------------- views ----------------
 document.querySelectorAll('nav.tabs button').forEach(function(b){ b.addEventListener('click', function(){ go(b.dataset.view); }); });
 function go(v){
-  VIEW = v; document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.view === v); });
+  defRad(); VIEW = v; document.querySelectorAll('nav.tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.view === v); });
   window.scrollTo(0, 0);
   if (v === 'browse') renderBrowse(); else if (v === 'makers') renderMakers(); else if (v === 'sell') { if (!S) S = newSell(); renderSell(); } else renderMine();
 }
@@ -361,7 +362,7 @@ function openWhere(){
   var picked = null;
   bindTown('w-town', 'w-box', function(x){ picked = x; });
   s.querySelector('#x').onclick = closeSheet;
-  s.querySelector('#w-km').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; F.km = Number(b.dataset.k); this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); });
+  s.querySelector('#w-km').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; F.km = Number(b.dataset.k); F.kmPicked = true; this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); });
   var wh = s.querySelector('#w-home'); if (wh) wh.onclick = function(e){ e.preventDefault(); picked = HOME; s.querySelector('#w-town').value = HOME.label; };
   s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; if (!HOME) savePrefs(); } closeSheet(); go(VIEW === 'makers' ? 'makers' : 'browse'); };
 }
