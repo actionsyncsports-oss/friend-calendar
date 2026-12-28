@@ -3042,6 +3042,9 @@ function plansOnDay(date){
 // A plan placed on the Outdoors map: where, who can see it there, and a link to it.
 function planMapLine(p){
   if (!p.placeId) return '';
+  var sp = /^sp:([0-9a-f-]{36})$/.exec(p.placeId);
+  if (sp) return '<div class="m">📍 <a href="/spots/?s=' + sp[1] + '" style="color:var(--accent);font-weight:700">' + esc(p.placeName || 'The spot') + '</a>'
+    + ' <span style="color:var(--soft)">· <a href="/outdoors/?at=' + p.lat + ',' + p.lng + ',15" style="color:inherit">on the map</a>' + (p.visibleTo === 'public' ? ', public' : '') + '</span></div>';
   return '<div class="m">📍 <a href="/outdoors/?at=' + p.lat + ',' + p.lng + ',15&place=' + encodeURIComponent(p.placeId) + '" style="color:var(--accent);font-weight:700">' + esc(p.placeName || 'On the map') + '</a>'
     + (p.visibleTo === 'public' ? ' <span style="color:var(--soft)">· public on the map</span>' : '') + '</div>';
 }
@@ -3177,8 +3180,14 @@ function openPlanBackBy(p){
   };
 }
 // "Plan something here" from the map: pick a day (each shows who's free), then the usual plan form with the spot set.
-function openPlanAt(place){
+function openPlanAt(place, day){
   var ids = activeIds(), card = document.getElementById('sheet-card'), rows = '';
+  function pickDay(d){
+    var an = dayAnalysis(d, ids); openDate = d;
+    if (an.best.size >= 2) return renderPlanForm(d, an.best.start, an.best.end, an.best.who, an.best.openWho, an.best.area, { mapPlace:place });
+    renderPlanForm(d, 18, 21, ids.filter(function(id){ return id !== viewerId && windowsFor(id, d).length; }), [], '', { mapPlace:place });
+  }
+  if (day) { pickDay(day); openSheet(); return; }   // a link that already knows the day (Conditions' "Plan it →")
   for (var i = 0; i < 14; i++) {
     var d = addDaysStr(TODAY, i), an = dayAnalysis(d, ids), free = freeList(ids, d).filter(function(id){ return id !== viewerId; });
     rows += '<button class="pa-day" data-pa="' + d + '"><span class="d"><b>' + (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : longDate(d).split(',')[0]) + '</b> ' + esc(longDate(d).replace(/^[^,]*,\s*/, '')) + '</span>'
@@ -3199,11 +3208,7 @@ function openPlanAt(place){
     renderAll(); openPlanAt(place);
   });
   document.getElementById('pa-x').addEventListener('click', closeSheet);
-  card.querySelectorAll('[data-pa]').forEach(function(b){ b.addEventListener('click', function(){
-    var d = b.dataset.pa, an = dayAnalysis(d, ids); openDate = d;
-    if (an.best.size >= 2) return renderPlanForm(d, an.best.start, an.best.end, an.best.who, an.best.openWho, an.best.area, { mapPlace:place });
-    renderPlanForm(d, 18, 21, ids.filter(function(id){ return id !== viewerId && windowsFor(id, d).length; }), [], '', { mapPlace:place });
-  }); });
+  card.querySelectorAll('[data-pa]').forEach(function(b){ b.addEventListener('click', function(){ pickDay(b.dataset.pa); }); });
 }
 function placeFromQuery(q){
   var id = q && q.get('pid'), lat = q && parseFloat(q.get('lat')), lng = q && parseFloat(q.get('lng'));
@@ -5906,7 +5911,16 @@ function openTarget(target, q){
     if (target === 'bizevresume') renderBizEventForm({ draft:dr, spot:sp1 }); else renderBountyForm({ draft:dr, spot:sp1 });
     openSheet(); return;
   }
-  if (target === 'planat') { var pl0 = placeFromQuery(q); if (pl0) openPlanAt(pl0); return; }
+  if (target === 'planat') {
+    // From the map, Conditions ("Plan it →", &d=YYYY-MM-DD opens that day) or Spot setup (&spot=<spot id>: the plan
+    // keeps place_id 'sp:<id>' so its card links back to /spots/?s=<id>; 39 chars, fits Back by's 40).
+    var pl0 = placeFromQuery(q); if (!pl0) return;
+    var sid = String(q.get('spot') || '').toLowerCase();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sid)) pl0.id = 'sp:' + sid;
+    var d1 = String(q.get('d') || '');
+    openPlanAt(pl0, /^\d{4}-\d{2}-\d{2}$/.test(d1) && d1 >= TODAY && d1 <= addDaysStr(TODAY, 180) ? d1 : null);
+    return;
+  }
   if (target === 'planresume') {   // back from picking a spot on the map
     var d0 = null; try { d0 = JSON.parse(localStorage.getItem('fc_plan_draft') || 'null'); } catch (e) {}
     var pl1 = placeFromQuery(q);
