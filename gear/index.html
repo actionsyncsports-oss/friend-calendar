@@ -37,11 +37,7 @@
   button{font-family:var(--sans)}
   .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
   header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
-  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
-  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}
-  .brand .bmark{height:26px;aspect-ratio:240 / 130;background:var(--mark) center / contain no-repeat;flex:none}
   .sheetlogo{height:28px;aspect-ratio:1920 / 420;background:var(--wordmark) left center / contain no-repeat;margin-bottom:10px}
-  .me{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
   nav.tabs{max-width:760px;margin:0 auto;display:flex;padding:0 14px}
   nav.tabs button{flex:1;border:none;background:none;padding:10px 4px;font:700 14px var(--sans);color:var(--soft);border-bottom:3px solid transparent;cursor:pointer}
   nav.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
@@ -142,13 +138,7 @@
 </head>
 <body>
 <header>
-  <div class="hrow">
-    <a class="brand" href="/gear/" aria-label="ActionSync Gear"><span class="bmark" role="img" aria-label="ActionSync"></span>Gear</a>
-    <a id="cal-link" href="/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">📅 Calendar</a>
-    <a id="map-link" href="/outdoors/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🗺️ Map</a>
-    <a id="prof-link" href="/profile/?from=gear" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🧑 Profile</a>
-    <button class="me" id="me">Sign in</button>
-  </div>
+  <div id="as-header"></div>
   <nav class="tabs"><button data-view="browse" class="on">Browse</button><button data-view="makers">Makers</button><button data-view="sell">Sell</button><button data-view="mine">Mine</button></nav>
 </header>
 <div class="wrap" id="main"></div>
@@ -157,9 +147,10 @@
 <script>
 // Gear lives on the calendar's address (its 📅 Calendar link is "/"); opened on the map's, it moves over.
 if (location.hostname === 'map.actionsync.com') location.replace('https://calendar.actionsync.com' + location.pathname + location.search + location.hash);
-document.addEventListener('DOMContentLoaded', function(){ var a = document.getElementById('prof-link'); if (a && /(^|\.)actionsync\.com$/i.test(location.hostname)) a.href = 'https://profile.actionsync.com/?from=gear'; });
 </script>
 <script src="/actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
 <script src="/gear/gear-data.js"></script>
 <script>
 var G = window.GEAR, ME = null, VIEW = 'browse', FEED = [], FEED_AT = 0, MINE_TAB = 'selling';
@@ -172,6 +163,7 @@ var ASCOM = /(^|\.)actionsync\.com$/i.test(location.hostname), CAL = ASCOM ? 'ht
 // HOME: your town from your ActionSync profile (one place to set it for every app). Gear uses it for near-you and pickup;
 // picking another town in 📍 Where is for this visit only.
 var HOME = null;
+function lightUi(){ var t = document.documentElement.getAttribute('data-theme'); return t ? t !== 'dark' : !(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
 try { var _p = JSON.parse(localStorage.getItem('gear_prefs') || 'null'); if (_p) PREFS = _p; PREFS.sizes = PREFS.sizes || {}; } catch (e) {}
 
 function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
@@ -208,6 +200,11 @@ function townSearch(q){
 }
 function bindTown(inputId, boxId, onPick){
   var inp = document.getElementById(inputId), box = document.getElementById(boxId), t;
+  if (window.ASPlaceSearch) {   // shared ActionSync place search: towns only, "Squamish, BC"
+    if (box) box.remove();
+    ASPlaceSearch.attach(inp, { mode:'town', light:lightUi(), near:function(){ return PREFS.lat != null ? { lat:PREFS.lat, lng:PREFS.lng } : null; }, onPick:function(p){ onPick({ label:p.label, lat:p.lat, lng:p.lng }); } });
+    return;
+  }
   inp.addEventListener('input', function(){
     clearTimeout(t); var q = inp.value.trim(); if (q.length < 2) { box.style.display = 'none'; return; }
     t = setTimeout(function(){ townSearch(q).then(function(list){
@@ -1220,7 +1217,11 @@ function pickupForm(box, offerId, p, home){
     $('pu-d').value = o.date; $('pu-s').value = o.s; $('pu-e').value = Math.min(o.s + 1, o.e); sl.querySelectorAll('.chip').forEach(function(x){ x.classList.toggle('on', x === b); }); };
   $('pu-s').onchange = function(){ var a = Number($('pu-s').value); if (Number($('pu-e').value) <= a) $('pu-e').value = a + 1; };
   var q = $('pu-q'), res = $('pu-res'), qt;
-  q.addEventListener('input', function(){ clearTimeout(qt); var v = q.value.trim(); if (v.length < 3) { res.style.display = 'none'; return; }
+  if (window.ASPlaceSearch) {   // shared place search, "Town, PROV · Place"
+    res.remove();
+    ASPlaceSearch.attach(q, { mode:'where', light:lightUi(), keepText:false, near:function(){ var ctr = mp ? mp.getCenter() : null; return ctr ? { lat:ctr.lat, lng:ctr.lng } : home.lat != null ? { lat:home.lat, lng:home.lng } : null; },
+      onPick:function(x){ setPin(x.lat, x.lng, true); if (!$('pu-n').value.trim()) $('pu-n').value = String(x.name || x.label || '').slice(0, 120); q.value = ''; } });
+  } else q.addEventListener('input', function(){ clearTimeout(qt); var v = q.value.trim(); if (v.length < 3) { res.style.display = 'none'; return; }
     qt = setTimeout(function(){ var ctr = mp ? mp.getCenter() : null; spotSearch(v, ctr ? ctr.lat : home.lat, ctr ? ctr.lng : home.lng).then(function(list){
       if (q.value.trim() !== v) return;
       res.style.display = list.length ? 'block' : 'none';
@@ -1337,19 +1338,14 @@ function openSignIn(after){
     });
   };
 }
-document.getElementById('me').addEventListener('click', function(){
-  if (!ME) return openSignIn(function(){ go(VIEW); });
-  var s = openSheet('<button class="x" id="x">×</button><h3>' + esc((AS.auth.profile() && (AS.auth.profile().name || AS.auth.profile().display_name)) || 'Signed in') + '</h3>'
-    + '<button class="btn wide" id="a-mine" style="margin-top:8px">My listings, offers and chats</button><button class="btn ghost wide" id="a-sizes" style="margin-top:8px">My sizes</button><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>');
-  s.querySelector('#x').onclick = closeSheet;
-  s.querySelector('#a-mine').onclick = function(){ closeSheet(); MINE_TAB = 'selling'; go('mine'); };
-  s.querySelector('#a-sizes').onclick = function(){ closeSheet(); MINE_TAB = 'sizes'; go('mine'); };
-  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); go('browse'); }); };
-});
+// Shared ActionSync header: logo + app switcher, your photo → profile (sign out lives there). Gear's own shortcuts sit under the app grid.
+if (window.ASHeader) ASHeader.mount('#as-header', { app:'gear', theme:'auto', onSignIn:function(){ openSignIn(function(){ go(VIEW); }); },
+  menu:[{ icon:'🧾', label:'My listings, offers and chats', onClick:function(){ if (!ME) return openSignIn(function(){ MINE_TAB = 'selling'; go('mine'); }); MINE_TAB = 'selling'; go('mine'); } },
+        { icon:'🧵', label:'My Makers shop', onClick:function(){ if (!ME) return openSignIn(function(){ openShop(ME.id); }); openShop(ME.id); } },
+        { icon:'👟', label:'My sizes', onClick:function(){ MINE_TAB = 'sizes'; if (!ME) return openSignIn(function(){ go('mine'); }); go('mine'); } }] });
 function setMe(u){
   ME = u || null;
   var p = AS.auth.profile && AS.auth.profile();
-  document.getElementById('me').textContent = ME ? ((p && (p.first_name || (p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
   if (ME && sb()) sb().from('gear_prefs').select('*').eq('user_id', ME.id).maybeSingle().then(function(r){
     if (r.data) { PREFS.sizes = r.data.sizes || PREFS.sizes; if (r.data.town && !HOME) { PREFS.town = r.data.town; PREFS.lat = r.data.lat; PREFS.lng = r.data.lng; } try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {} }
     else if (hasSizes() || PREFS.town) savePrefs();
@@ -1377,7 +1373,6 @@ function loadHomeTown(){
 
 // ---------------- start ----------------
 function start(){
-  document.getElementById('cal-link').href = CAL + '/'; document.getElementById('map-link').href = MAP + '/outdoors/';
   var qs = new URLSearchParams(location.search);
   if (qs.get('mine')) { MINE_TAB = qs.get('mine') === 'offers' ? 'buying' : 'selling'; go('mine'); }
   else if (qs.get('sell')) go('sell');
