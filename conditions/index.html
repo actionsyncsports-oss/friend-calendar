@@ -519,6 +519,9 @@ function setCfg(s, c){ lsSet('cond_cfg_' + spotKey(s), c); }
 
 // ---------------- routing ----------------
 var VIEW = null;
+// On *.actionsync.com every app has its own address and '/' on conditions.actionsync.com opens Conditions, so links to the
+// calendar and the map go to their own addresses there; elsewhere (vercel.app, localhost) they stay paths.
+var ASCOM = /(^|\.)actionsync\.com$/i.test(location.hostname), CAL = ASCOM ? 'https://calendar.actionsync.com' : '', MAP = ASCOM ? 'https://map.actionsync.com' : '';
 function spotUrl(s){ return '/conditions/?' + (s.id && s.id !== 'pin' ? 'place=' + encodeURIComponent(s.id) + '&' : '') + 'lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + (s.name ? '&pn=' + encodeURIComponent(s.name) : ''); }
 function go(url, push){ if (push !== false) history.pushState(null, '', url); route(); window.scrollTo(0, 0); }
 window.addEventListener('popstate', route);
@@ -607,7 +610,7 @@ function centre(){
   return null;
 }
 function renderHome(){
-  VIEW = 'home'; $('#maplink').href = '/outdoors/';
+  VIEW = 'home'; $('#maplink').href = MAP + '/outdoors/';
   var app = $('#app'), st = stars(), c = centre();
   var h = '<div class="hero v-good" style="margin-top:16px"><div class="big">Is it good out there?</div><div class="sub">Is the crag dry, the park skateable, the trail hero dirt? New snow up high, the surf, the river — worked out for your spots from open data, next to what people actually found.</div></div>';
   h += '<div class="sec">Your spots</div>' + (st.length ? '<div id="stars"></div>' : '<div class="hint" style="margin-bottom:6px">Tap ☆ on any spot to keep it here with today’s verdict.</div>');
@@ -700,7 +703,7 @@ function openSpot(s){
     if (!spot.name) spot.name = p ? catLabel(p) : 'Dropped pin';
     var cfg = cfgFor(spot), kind = kindOf(p || spot);
     SPOT = { s:spot, cfg:cfg, kind:kind, tab:cfg.tab || (kind === 'any' ? 'wx' : kind), fc:null, terr:null, logs:null, alerts:[] };
-    $('#maplink').href = '/outdoors/?at=' + spot.lat.toFixed(5) + ',' + spot.lng.toFixed(5) + ',15' + (spot.id !== 'pin' ? '&place=' + encodeURIComponent(spot.id) : '');
+    $('#maplink').href = MAP + '/outdoors/?at=' + spot.lat.toFixed(5) + ',' + spot.lng.toFixed(5) + ',15' + (spot.id !== 'pin' ? '&place=' + encodeURIComponent(spot.id) : '');
     drawSpot();
     Promise.all([
       forecast(spot.lat, spot.lng).then(function(fc){ SPOT.fc = fc; }, function(e){ SPOT.fcErr = true; }),
@@ -751,7 +754,7 @@ function drawAlerts(){
 }
 function planLink(ds){
   var s = SPOT.s, pid = s.id && /^[a-z]{1,3}\d{1,14}$/.test(s.id) ? s.id : 'pin';
-  return '/?open=planat&pid=' + pid + '&lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + '&pn=' + encodeURIComponent(s.name) + '&d=' + ds;
+  return CAL + '/?open=planat&pid=' + pid + '&lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + '&pn=' + encodeURIComponent(s.name) + '&d=' + ds;
 }
 function planA(ds, txt){ return '<a class="plan" href="' + esc(planLink(ds)) + '">' + esc(txt || 'Plan it →') + '</a>'; }
 
@@ -1267,7 +1270,7 @@ function latestReportHtml(kind){
 
 // ---------------- footer: credits the data licences ask for ----------------
 function footHtml(){
-  return '<div class="foot"><a href="/" aria-label="ActionSync" style="display:inline-block;margin-bottom:8px"><span class="wordmark"></span></a><br>Estimates, not promises — conditions change fast and you make the call.<br>'
+  return '<div class="foot"><a href="' + CAL + '/" aria-label="ActionSync" style="display:inline-block;margin-bottom:8px"><span class="wordmark"></span></a><br>Estimates, not promises — conditions change fast and you make the call.<br>'
     + '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), from national weather services’ models; elevations from Copernicus DEM. '
     + 'Wave data generated using E.U. Copernicus Marine Service Information. River gauges: Water Survey of Canada (provisional real-time data) and the U.S. Geological Survey. '
     + 'Alerts and gauges — Data Source: Environment and Climate Change Canada, under the <a href="https://eccc-msc.github.io/open-data/licence/readme_en/" target="_blank" rel="noopener">ECCC Data Server End-use Licence</a>. '
