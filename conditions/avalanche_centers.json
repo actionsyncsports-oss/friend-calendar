@@ -1,0 +1,1431 @@
+{
+ "source": "avalanche.org (American Avalanche Association / National Avalanche Center) public map layer: names, links and zone areas only",
+ "note": "Link out only. No danger ratings are stored or shown.",
+ "centers": [
+  {
+   "id": "BAC",
+   "name": "Bridgeport Avalanche Center",
+   "url": "https://bridgeportavalanchecenter.org/",
+   "states": [
+    "CA"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Bridgeport Avalanche Center",
+     "forecast": "https://bridgeportavalanchecenter.org/avalanche-forecast/",
+     "box": [
+      38.03,
+      38.5,
+      -119.651,
+      -119.214
+     ]
+    }
+   ],
+   "box": [
+    38.03,
+    38.5,
+    -119.651,
+    -119.214
+   ]
+  },
+  {
+   "id": "BTAC",
+   "name": "Bridger-Teton Avalanche Center",
+   "url": "http://bridgertetonavalanchecenter.org/",
+   "states": [
+    "WY"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Salt River and Wyoming Ranges",
+     "forecast": "https://bridgertetonavalanchecenter.org/forecasts/#/salt-river-and-wyoming-ranges/",
+     "box": [
+      42.407,
+      43.481,
+      -111.038,
+      -110.314
+     ]
+    },
+    {
+     "name": "Snake River Range",
+     "forecast": "https://bridgertetonavalanchecenter.org/forecasts/#/snake-river-range",
+     "box": [
+      43.176,
+      43.573,
+      -111.352,
+      -110.777
+     ]
+    },
+    {
+     "name": "Tetons",
+     "forecast": "https://bridgertetonavalanchecenter.org/forecasts/#/tetons",
+     "box": [
+      43.42,
+      44.133,
+      -111.118,
+      -110.639
+     ]
+    },
+    {
+     "name": "Togwotee Pass",
+     "forecast": "https://bridgertetonavalanchecenter.org/forecasts/#/togwotee-pass",
+     "box": [
+      43.438,
+      43.873,
+      -110.633,
+      -109.754
+     ]
+    }
+   ],
+   "box": [
+    42.407,
+    44.133,
+    -111.352,
+    -109.754
+   ]
+  },
+  {
+   "id": "CAAC",
+   "name": "Coastal Alaska Avalanche Center",
+   "url": "https://www.coastalakavalanche.org/",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Douglas Island",
+     "forecast": "https://www.coastalakavalanche.org/forecast/#/douglas-island/",
+     "box": [
+      58.189,
+      58.343,
+      -134.688,
+      -134.249
+     ]
+    },
+    {
+     "name": "Juneau",
+     "forecast": "https://www.coastalakavalanche.org/forecast/#/juneau-mainland/",
+     "box": [
+      58.198,
+      58.769,
+      -134.978,
+      -134.14
+     ]
+    }
+   ],
+   "box": [
+    58.189,
+    58.769,
+    -134.978,
+    -134.14
+   ]
+  },
+  {
+   "id": "CAC",
+   "name": "Cordova Avalanche Center",
+   "url": "https://alaskasnow.org/cordova/",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Cordova",
+     "forecast": "https://alaskasnow.org/cordova/",
+     "box": [
+      60.441,
+      60.762,
+      -145.963,
+      -144.754
+     ]
+    }
+   ],
+   "box": [
+    60.441,
+    60.762,
+    -145.963,
+    -144.754
+   ]
+  },
+  {
+   "id": "CAIC",
+   "name": "Colorado Avalanche Information Center",
+   "url": "https://avalanche.state.co.us/",
+   "states": [
+    "CO"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      36.993,
+      38.433,
+      -107.701,
+      -104.891
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      38.87,
+      39.454,
+      -108.252,
+      -107.29
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      38.634,
+      40.998,
+      -106.317,
+      -104.914
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      39.583,
+      41.003,
+      -107.931,
+      -106.016
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      38.36,
+      39.169,
+      -107.023,
+      -106.114
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      38.911,
+      40.072,
+      -107.228,
+      -105.788
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      37.8,
+      38.483,
+      -106.089,
+      -105.402
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      36.993,
+      38.252,
+      -108.436,
+      -106.157
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      38.46,
+      39.357,
+      -107.562,
+      -106.508
+     ]
+    },
+    {
+     "name": "CAIC zone",
+     "forecast": "https://avalanche.state.co.us/",
+     "box": [
+      39.275,
+      41.0,
+      -106.377,
+      -105.628
+     ]
+    }
+   ],
+   "box": [
+    36.993,
+    41.003,
+    -108.436,
+    -104.891
+   ]
+  },
+  {
+   "id": "CNFAIC",
+   "name": "Chugach National Forest Avalanche Center",
+   "url": "http://www.cnfaic.org/",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Chugach State Park",
+     "forecast": "https://www.cnfaic.org/forecast/#/chugach-state-park/",
+     "box": [
+      60.996,
+      61.272,
+      -149.715,
+      -149.339
+     ]
+    },
+    {
+     "name": "Seward and Lost Lake",
+     "forecast": "https://www.cnfaic.org/forecast/#/seward-and-lost-lake/",
+     "box": [
+      60.094,
+      60.408,
+      -149.805,
+      -149.247
+     ]
+    },
+    {
+     "name": "Summit Lake",
+     "forecast": "https://www.cnfaic.org/forecast/#/summit-lake/",
+     "box": [
+      60.392,
+      60.782,
+      -149.715,
+      -149.1
+     ]
+    },
+    {
+     "name": "Turnagain Pass and Girdwood",
+     "forecast": "https://www.cnfaic.org/forecast/#/turnagain-pass-and-girdwood/",
+     "box": [
+      60.558,
+      61.054,
+      -149.424,
+      -148.79
+     ]
+    }
+   ],
+   "box": [
+    60.094,
+    61.272,
+    -149.805,
+    -148.79
+   ]
+  },
+  {
+   "id": "COAA",
+   "name": "Central Oregon Avalanche Center",
+   "url": "http://www.coavalanche.org/",
+   "states": [
+    "OR"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Central Cascades",
+     "forecast": "https://coavalanche.org/pages/forecasts/#/central-cascades",
+     "box": [
+      43.85,
+      44.524,
+      -121.917,
+      -121.59
+     ]
+    },
+    {
+     "name": "Newberry",
+     "forecast": "https://coavalanche.org/pages/forecasts/#/newberry",
+     "box": [
+      43.638,
+      43.796,
+      -121.311,
+      -121.137
+     ]
+    }
+   ],
+   "box": [
+    43.638,
+    44.524,
+    -121.917,
+    -121.137
+   ]
+  },
+  {
+   "id": "EARAC",
+   "name": "Eastern Alaska Range Avalanche Center",
+   "url": "https://alaskasnow.org/eastern-ak-range/#/view/observations",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "North (Castner-Canwell) Eastern Alaska Range",
+     "forecast": "https://alaskasnow.org/eastern-ak-range/#/view/observations",
+     "box": [
+      63.283,
+      63.492,
+      -145.784,
+      -145.275
+     ]
+    },
+    {
+     "name": "South (Summit) Eastern Alaska Range",
+     "forecast": "https://alaskasnow.org/eastern-ak-range/#/view/observations",
+     "box": [
+      63.126,
+      63.309,
+      -145.686,
+      -145.218
+     ]
+    }
+   ],
+   "box": [
+    63.126,
+    63.492,
+    -145.784,
+    -145.218
+   ]
+  },
+  {
+   "id": "ESAC",
+   "name": "Eastern Sierra Avalanche Center",
+   "url": "http://www.esavalanche.org/",
+   "states": [
+    "CA"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Eastside Region",
+     "forecast": "https://www.esavalanche.org/forecasts#/eastside-region",
+     "box": [
+      37.116,
+      38.097,
+      -119.324,
+      -118.368
+     ]
+    }
+   ],
+   "box": [
+    37.116,
+    38.097,
+    -119.324,
+    -118.368
+   ]
+  },
+  {
+   "id": "EWYAIX",
+   "name": "Eastern Wyoming Avalanche Information Center",
+   "url": "https://ewyoavalanche.org",
+   "states": [
+    "WY"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Big Horns",
+     "forecast": "https://ewyoavalanche.org/forecasts/avalanche/big-horns",
+     "box": [
+      44.032,
+      44.986,
+      -108.006,
+      -106.813
+     ]
+    },
+    {
+     "name": "Sierra Madre",
+     "forecast": "https://ewyoavalanche.org/forecasts/avalanche/sierra-madre",
+     "box": [
+      41.004,
+      41.323,
+      -107.329,
+      -106.454
+     ]
+    },
+    {
+     "name": "Snowy Range",
+     "forecast": "https://ewyoavalanche.org/forecasts/avalanche/snowy-range",
+     "box": [
+      41.004,
+      41.579,
+      -106.583,
+      -106.01
+     ]
+    }
+   ],
+   "box": [
+    41.004,
+    44.986,
+    -108.006,
+    -106.01
+   ]
+  },
+  {
+   "id": "FAC",
+   "name": "Flathead Avalanche Center",
+   "url": "http://www.flatheadavalanche.org/",
+   "states": [
+    "MT"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Flathead Range & Glacier NP",
+     "forecast": "https://www.flatheadavalanche.org/avalanche-forecast/#/flathead-range-&-glacier-np",
+     "box": [
+      48.095,
+      48.696,
+      -114.171,
+      -113.225
+     ]
+    },
+    {
+     "name": "Northern Whitefish Range",
+     "forecast": "https://www.flatheadavalanche.org/avalanche-forecast/#/northern-whitefish-range",
+     "box": [
+      48.569,
+      49.001,
+      -115.02,
+      -114.141
+     ]
+    },
+    {
+     "name": "Southern Whitefish Range",
+     "forecast": "https://www.flatheadavalanche.org/avalanche-forecast/#/southern-whitefish-range",
+     "box": [
+      48.437,
+      48.647,
+      -114.498,
+      -114.114
+     ]
+    },
+    {
+     "name": "Swan Range",
+     "forecast": "https://www.flatheadavalanche.org/avalanche-forecast/#/swan-range",
+     "box": [
+      47.77,
+      48.382,
+      -114.13,
+      -113.586
+     ]
+    }
+   ],
+   "box": [
+    47.77,
+    49.001,
+    -115.02,
+    -113.225
+   ]
+  },
+  {
+   "id": "GNFAC",
+   "name": "Gallatin NF Avalanche Center",
+   "url": "http://www.mtavalanche.com",
+   "states": [
+    "MT"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Bridger Range",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/bridger-range/",
+     "box": [
+      45.708,
+      45.981,
+      -111.064,
+      -110.883
+     ]
+    },
+    {
+     "name": "Cooke City",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/cooke-city/",
+     "box": [
+      44.95,
+      45.15,
+      -110.026,
+      -109.854
+     ]
+    },
+    {
+     "name": "Island Park",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/island-park/",
+     "box": [
+      44.472,
+      44.593,
+      -111.797,
+      -111.38
+     ]
+    },
+    {
+     "name": "Lionhead Area",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/lionhead-area/",
+     "box": [
+      44.669,
+      44.869,
+      -111.445,
+      -111.233
+     ]
+    },
+    {
+     "name": "Northern Gallatin Range",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/northern-gallatin-range/",
+     "box": [
+      45.1,
+      45.64,
+      -111.271,
+      -110.724
+     ]
+    },
+    {
+     "name": "Northern Madison Range",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/northern-madison-range/",
+     "box": [
+      45.1,
+      45.483,
+      -111.586,
+      -111.171
+     ]
+    },
+    {
+     "name": "Southern Gallatin Range",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/southern-gallatin-range/",
+     "box": [
+      44.79,
+      45.197,
+      -111.217,
+      -110.801
+     ]
+    },
+    {
+     "name": "Southern Madison Range",
+     "forecast": "https://www.mtavalanche.com/avalanche-forecast#/southern-madison-range/",
+     "box": [
+      44.799,
+      45.128,
+      -111.519,
+      -111.044
+     ]
+    }
+   ],
+   "box": [
+    44.472,
+    45.981,
+    -111.797,
+    -109.854
+   ]
+  },
+  {
+   "id": "HAC",
+   "name": "Haines Avalanche Center",
+   "url": "https://alaskasnow.org/haines-hac/",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Chilkat Pass",
+     "forecast": "https://alaskasnow.org/haines-forecast/#/chilkat-pass",
+     "box": [
+      59.442,
+      59.899,
+      -136.872,
+      -136.235
+     ]
+    },
+    {
+     "name": "Lutak",
+     "forecast": "https://alaskasnow.org/haines-forecast/#/lutak",
+     "box": [
+      59.213,
+      59.419,
+      -135.725,
+      -135.392
+     ]
+    },
+    {
+     "name": "Transitional",
+     "forecast": "https://alaskasnow.org/haines-forecast/#/transitional",
+     "box": [
+      59.245,
+      59.558,
+      -136.482,
+      -135.725
+     ]
+    }
+   ],
+   "box": [
+    59.213,
+    59.899,
+    -136.872,
+    -135.392
+   ]
+  },
+  {
+   "id": "HPAC",
+   "name": "Hatcher Pass Avalanche Center",
+   "url": "https://hpavalanche.org",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Hatcher Pass",
+     "forecast": "https://hpavalanche.org/forecast/#/hatcher-pass/",
+     "box": [
+      61.713,
+      61.823,
+      -149.353,
+      -149.136
+     ]
+    }
+   ],
+   "box": [
+    61.713,
+    61.823,
+    -149.353,
+    -149.136
+   ]
+  },
+  {
+   "id": "IPAC",
+   "name": "Idaho Panhandle Avalanche Center",
+   "url": "http://www.idahopanhandleavalanche.org/",
+   "states": [
+    "MT",
+    "ID"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "East Cabinet Mountains",
+     "forecast": "https://www.idahopanhandleavalanche.org/forecasts/#/east-cabinet-mountains/",
+     "box": [
+      47.856,
+      48.441,
+      -115.852,
+      -115.46
+     ]
+    },
+    {
+     "name": "Purcell Mountains",
+     "forecast": "https://www.idahopanhandleavalanche.org/forecasts/#/purcell-mountains/",
+     "box": [
+      48.457,
+      49.001,
+      -116.168,
+      -115.614
+     ]
+    },
+    {
+     "name": "Selkirk Mountains",
+     "forecast": "https://www.idahopanhandleavalanche.org/forecasts/#/selkirk-mountains/",
+     "box": [
+      48.304,
+      49.0,
+      -117.015,
+      -116.43
+     ]
+    },
+    {
+     "name": "Silver Valley & Bitterroot Mountains",
+     "forecast": "https://www.idahopanhandleavalanche.org/forecasts/#/silver-valley-&-bitterroot-mountains/",
+     "box": [
+      47.376,
+      47.665,
+      -116.443,
+      -115.497
+     ]
+    },
+    {
+     "name": "West Cabinet Mountains",
+     "forecast": "https://www.idahopanhandleavalanche.org/forecasts/#/west-cabinet-mountains/",
+     "box": [
+      48.052,
+      48.691,
+      -116.388,
+      -115.801
+     ]
+    }
+   ],
+   "box": [
+    47.376,
+    49.001,
+    -117.015,
+    -115.46
+   ]
+  },
+  {
+   "id": "KPAC",
+   "name": "Kachina Peaks Avalanche Center",
+   "url": "https://kachinapeaks.org/Forecast/#/san-francisco-peaks-%2F-kachina-peaks-wilderness",
+   "states": [
+    "AZ"
+   ],
+   "tz": "America/Phoenix",
+   "zones": [
+    {
+     "name": "San Francisco Peaks / Kachina Peaks Wilderness",
+     "forecast": "https://kachinapeaks.org/Forecast/#/san-francisco-peaks-%2F-kachina-peaks-wilderness",
+     "box": [
+      35.225,
+      35.489,
+      -111.786,
+      -111.345
+     ]
+    }
+   ],
+   "box": [
+    35.225,
+    35.489,
+    -111.786,
+    -111.345
+   ]
+  },
+  {
+   "id": "MSAC",
+   "name": "Mount Shasta Avalanche Center",
+   "url": "http://shastaavalanche.org/",
+   "states": [
+    "CA"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Mount Shasta",
+     "forecast": "https://www.shastaavalanche.org/forecasts/avalanche/mount-shasta",
+     "box": [
+      41.122,
+      41.678,
+      -122.726,
+      -121.862
+     ]
+    }
+   ],
+   "box": [
+    41.122,
+    41.678,
+    -122.726,
+    -121.862
+   ]
+  },
+  {
+   "id": "MWAC",
+   "name": "Mount Washington Avalanche Center",
+   "url": "http://www.mountwashingtonavalanchecenter.org/",
+   "states": [
+    "NH"
+   ],
+   "tz": "America/New_York",
+   "zones": [
+    {
+     "name": "Presidential Range",
+     "forecast": "https://mountwashingtonavalanchecenter.org/forecasts/#/presidential-range ",
+     "box": [
+      44.148,
+      44.384,
+      -71.423,
+      -71.176
+     ]
+    }
+   ],
+   "box": [
+    44.148,
+    44.384,
+    -71.423,
+    -71.176
+   ]
+  },
+  {
+   "id": "NWAC",
+   "name": "Northwest Avalanche Center",
+   "url": "https://www.nwac.us/",
+   "states": [
+    "WA",
+    "OR"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "East Slopes Central",
+     "forecast": "https://nwac.us/forecasts/avalanche/east-slopes-central",
+     "box": [
+      46.996,
+      48.373,
+      -121.276,
+      -120.086
+     ]
+    },
+    {
+     "name": "East Slopes North",
+     "forecast": "https://nwac.us/forecasts/avalanche/east-slopes-north",
+     "box": [
+      47.852,
+      49.001,
+      -121.079,
+      -119.827
+     ]
+    },
+    {
+     "name": "East Slopes South",
+     "forecast": "https://nwac.us/forecasts/avalanche/east-slopes-south",
+     "box": [
+      45.891,
+      47.19,
+      -121.511,
+      -120.729
+     ]
+    },
+    {
+     "name": "Mt Hood",
+     "forecast": "https://nwac.us/forecasts/avalanche/mt-hood",
+     "box": [
+      45.192,
+      45.492,
+      -121.952,
+      -121.431
+     ]
+    },
+    {
+     "name": "Olympics",
+     "forecast": "https://nwac.us/forecasts/avalanche/olympics",
+     "box": [
+      47.491,
+      48.066,
+      -123.909,
+      -122.986
+     ]
+    },
+    {
+     "name": "Snoqualmie Pass",
+     "forecast": "https://nwac.us/forecasts/avalanche/snoqualmie-pass",
+     "box": [
+      47.19,
+      47.548,
+      -121.715,
+      -121.202
+     ]
+    },
+    {
+     "name": "Stevens Pass",
+     "forecast": "https://nwac.us/forecasts/avalanche/stevens-pass",
+     "box": [
+      47.6,
+      47.879,
+      -121.325,
+      -120.866
+     ]
+    },
+    {
+     "name": "West Slopes Central",
+     "forecast": "https://nwac.us/forecasts/avalanche/west-slopes-central",
+     "box": [
+      47.448,
+      48.543,
+      -121.906,
+      -120.755
+     ]
+    },
+    {
+     "name": "West Slopes North",
+     "forecast": "https://nwac.us/forecasts/avalanche/west-slopes-north",
+     "box": [
+      48.409,
+      49.001,
+      -122.037,
+      -120.923
+     ]
+    },
+    {
+     "name": "West Slopes South",
+     "forecast": "https://nwac.us/forecasts/avalanche/west-slopes-south",
+     "box": [
+      45.786,
+      47.353,
+      -122.326,
+      -121.276
+     ]
+    }
+   ],
+   "box": [
+    45.192,
+    49.001,
+    -123.909,
+    -119.827
+   ]
+  },
+  {
+   "id": "NYSAC",
+   "name": "Dept. of Environmental Conservation Avalanche Forecast Center",
+   "url": null,
+   "states": [
+    "NY"
+   ],
+   "tz": "America/New_York",
+   "zones": [
+    {
+     "name": "Adirondack Park",
+     "forecast": "https://dec.ny.gov/things-to-do/hiking/adirondack-backcountry/backcountry-information-for-adirondack-park",
+     "box": [
+      43.959,
+      44.493,
+      -74.364,
+      -73.501
+     ]
+    }
+   ],
+   "box": [
+    43.959,
+    44.493,
+    -74.364,
+    -73.501
+   ]
+  },
+  {
+   "id": "PAC",
+   "name": "Payette Avalanche Center",
+   "url": "https://payetteavalanche.org/",
+   "states": [
+    "ID"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Salmon River Mountains",
+     "forecast": "https://payetteavalanche.org/forecasts/avalanche/salmon-river-mountains",
+     "box": [
+      44.551,
+      45.384,
+      -116.336,
+      -115.752
+     ]
+    },
+    {
+     "name": "West Mountains",
+     "forecast": "https://payetteavalanche.org/forecasts/avalanche/west-mountains",
+     "box": [
+      44.295,
+      44.964,
+      -116.344,
+      -116.012
+     ]
+    }
+   ],
+   "box": [
+    44.295,
+    45.384,
+    -116.344,
+    -115.752
+   ]
+  },
+  {
+   "id": "SAC",
+   "name": "Sierra Avalanche Center",
+   "url": "https://www.sierraavalanchecenter.org/",
+   "states": [
+    "CA"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Central Sierra Nevada",
+     "forecast": "https://www.sierraavalanchecenter.org/forecasts/avalanche/central-sierra-nevada#/central-sierra-nevada/",
+     "box": [
+      38.459,
+      39.633,
+      -120.598,
+      -119.755
+     ]
+    }
+   ],
+   "box": [
+    38.459,
+    39.633,
+    -120.598,
+    -119.755
+   ]
+  },
+  {
+   "id": "SNFAC",
+   "name": "Sawtooth Avalanche Center",
+   "url": "https://www.sawtoothavalanche.com/",
+   "states": [
+    "ID"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Banner Summit",
+     "forecast": "https://www.sawtoothavalanche.com/forecasts/avalanche/banner-summit",
+     "box": [
+      44.257,
+      44.527,
+      -115.473,
+      -114.898
+     ]
+    },
+    {
+     "name": "Galena Summit & Eastern Mtns",
+     "forecast": "https://www.sawtoothavalanche.com/forecasts/avalanche/galena-summit-&-eastern-mtns",
+     "box": [
+      43.616,
+      44.261,
+      -114.931,
+      -113.965
+     ]
+    },
+    {
+     "name": "Sawtooth & Western Smoky Mtns",
+     "forecast": "https://www.sawtoothavalanche.com/forecasts/avalanche/sawtooth-&-western-smoky-mtns",
+     "box": [
+      43.588,
+      44.406,
+      -115.202,
+      -114.672
+     ]
+    },
+    {
+     "name": "Soldier & Wood River Valley Mtns",
+     "forecast": "https://www.sawtoothavalanche.com/forecasts/avalanche/soldier-&-wood-river-valley-mtns",
+     "box": [
+      43.295,
+      43.809,
+      -115.113,
+      -113.91
+     ]
+    }
+   ],
+   "box": [
+    43.295,
+    44.527,
+    -115.473,
+    -113.91
+   ]
+  },
+  {
+   "id": "SOAIX",
+   "name": "Southern Oregon Avalanche Info Exchange",
+   "url": "https://www.oregonsnow.org/observations/#/",
+   "states": [
+    "OR"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Southern Oregon",
+     "forecast": "https://www.oregonsnow.org/observations/#/view/observations",
+     "box": [
+      42.003,
+      43.717,
+      -122.675,
+      -121.521
+     ]
+    }
+   ],
+   "box": [
+    42.003,
+    43.717,
+    -122.675,
+    -121.521
+   ]
+  },
+  {
+   "id": "TAC",
+   "name": "Taos Avalanche Center",
+   "url": "https://taosavalanchecenter.org/",
+   "states": [
+    "NM"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Northern New Mexico",
+     "forecast": "https://taosavalanchecenter.org/forecasts/#/northern-new-mexico",
+     "box": [
+      36.518,
+      36.71,
+      -105.622,
+      -105.309
+     ]
+    }
+   ],
+   "box": [
+    36.518,
+    36.71,
+    -105.622,
+    -105.309
+   ]
+  },
+  {
+   "id": "UAC",
+   "name": "Utah Avalanche Center",
+   "url": "https://utahavalanchecenter.org/",
+   "states": [
+    "UT"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Abajos",
+     "forecast": "https://utahavalanchecenter.org/forecast/abajos",
+     "box": [
+      37.681,
+      37.96,
+      -109.844,
+      -109.421
+     ]
+    },
+    {
+     "name": "Logan",
+     "forecast": "https://utahavalanchecenter.org/forecast/logan",
+     "box": [
+      41.497,
+      42.332,
+      -112.089,
+      -111.389
+     ]
+    },
+    {
+     "name": "Moab",
+     "forecast": "https://utahavalanchecenter.org/forecast/moab",
+     "box": [
+      38.34,
+      38.694,
+      -109.416,
+      -109.059
+     ]
+    },
+    {
+     "name": "Ogden",
+     "forecast": "https://utahavalanchecenter.org/forecast/ogden",
+     "box": [
+      40.978,
+      41.475,
+      -112.023,
+      -111.342
+     ]
+    },
+    {
+     "name": "Provo",
+     "forecast": "https://utahavalanchecenter.org/forecast/provo",
+     "box": [
+      40.029,
+      40.559,
+      -111.829,
+      -111.38
+     ]
+    },
+    {
+     "name": "Salt Lake",
+     "forecast": "https://utahavalanchecenter.org/forecast/salt-lake",
+     "box": [
+      40.51,
+      40.953,
+      -111.907,
+      -111.478
+     ]
+    },
+    {
+     "name": "Skyline",
+     "forecast": "https://utahavalanchecenter.org/forecast/skyline",
+     "box": [
+      38.782,
+      39.899,
+      -111.754,
+      -110.99
+     ]
+    },
+    {
+     "name": "Southwest",
+     "forecast": "https://utahavalanchecenter.org/forecast/southwest",
+     "box": [
+      37.533,
+      39.206,
+      -113.052,
+      -111.366
+     ]
+    },
+    {
+     "name": "Uintas",
+     "forecast": "https://utahavalanchecenter.org/forecast/uintas",
+     "box": [
+      40.189,
+      41.009,
+      -111.324,
+      -110.739
+     ]
+    }
+   ],
+   "box": [
+    37.533,
+    42.332,
+    -113.052,
+    -109.059
+   ]
+  },
+  {
+   "id": "VAC",
+   "name": "Valdez Avalanche Center",
+   "url": "https://alaskasnow.org/valdez/",
+   "states": [
+    "AK"
+   ],
+   "tz": "America/Anchorage",
+   "zones": [
+    {
+     "name": "Continental",
+     "forecast": "https://alaskasnow.org/valdez-forecast/#/continental/",
+     "box": [
+      61.136,
+      61.282,
+      -145.714,
+      -145.217
+     ]
+    },
+    {
+     "name": "Intermountain",
+     "forecast": "https://alaskasnow.org/valdez-forecast/#/intermountain/",
+     "box": [
+      61.03,
+      61.237,
+      -145.896,
+      -145.474
+     ]
+    },
+    {
+     "name": "Maritime",
+     "forecast": "https://alaskasnow.org/valdez-forecast/#/maritime/",
+     "box": [
+      60.965,
+      61.179,
+      -146.425,
+      -145.834
+     ]
+    }
+   ],
+   "box": [
+    60.965,
+    61.282,
+    -146.425,
+    -145.217
+   ]
+  },
+  {
+   "id": "WAC",
+   "name": "Wallowa Avalanche Center",
+   "url": "http://wallowaavalanchecenter.org/",
+   "states": [
+    "OR"
+   ],
+   "tz": "America/Los_Angeles",
+   "zones": [
+    {
+     "name": "Blues",
+     "forecast": "https://www.wallowaavalanchecenter.org/forecasts/#/blues",
+     "box": [
+      45.431,
+      45.987,
+      -118.321,
+      -117.75
+     ]
+    },
+    {
+     "name": "Elkhorns",
+     "forecast": "https://www.wallowaavalanchecenter.org/forecasts/#/elkhorns",
+     "box": [
+      44.739,
+      44.974,
+      -118.305,
+      -117.994
+     ]
+    },
+    {
+     "name": "Northern Wallowas",
+     "forecast": "https://wallowaavalanchecenter.org/forecasts/#/northern-wallowas",
+     "box": [
+      45.159,
+      45.441,
+      -117.704,
+      -117.036
+     ]
+    },
+    {
+     "name": "Southern Wallowas",
+     "forecast": "https://wallowaavalanchecenter.org/forecasts/#/southern-wallowas",
+     "box": [
+      44.975,
+      45.165,
+      -117.568,
+      -117.03
+     ]
+    }
+   ],
+   "box": [
+    44.739,
+    45.987,
+    -118.321,
+    -117.03
+   ]
+  },
+  {
+   "id": "WCMAC",
+   "name": "West Central Montana Avalanche Center",
+   "url": "https://missoulaavalanche.org/",
+   "states": [
+    "MT"
+   ],
+   "tz": "America/Denver",
+   "zones": [
+    {
+     "name": "Bitterroot",
+     "forecast": "https://missoulaavalanche.org/forecasts/#/Bitterroot",
+     "box": [
+      45.65,
+      46.781,
+      -114.709,
+      -113.923
+     ]
+    },
+    {
+     "name": "Rattlesnake",
+     "forecast": "https://missoulaavalanche.org/forecasts/#/rattlesnake",
+     "box": [
+      46.892,
+      47.106,
+      -114.04,
+      -113.674
+     ]
+    },
+    {
+     "name": "Seeley Lake",
+     "forecast": "http://www.missoulaavalanche.org/forecasts/#/seeley-lake",
+     "box": [
+      47.118,
+      47.436,
+      -113.752,
+      -113.17
+     ]
+    }
+   ],
+   "box": [
+    45.65,
+    47.436,
+    -114.709,
+    -113.17
+   ]
+  }
+ ]
+}
