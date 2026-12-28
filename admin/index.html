@@ -200,14 +200,16 @@
       cnt(sb.from('responder_applications').select('id', { count:'exact', head:true }).eq('status', 'pending')),
       cnt(sb.from('sports_incident_reports').select('id', { count:'exact', head:true }).eq('status', 'submitted')),
       cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).eq('status', 'active').in('kind', ['closed', 'fire', 'hazard']).gte('created_at', since)),
-      cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString()))
+      cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString())),
+      sb.rpc('as_report_inbox_named')
     ]).then(function(a){
       var el = document.getElementById('list'); if (!el) return;
       var o = (a[0].data && a[0].data.ok !== false) ? a[0].data : {}, flags = a[1].data || [], urgent = flags.filter(function(f){ return f.severity === 'dangerous'; }).length;
+      var inbox = a[7] && !a[7].error ? (a[7].data || []) : [], held = inbox.filter(function(r){ return r.held; }).length;
       var v = function(x){ return x == null ? '—' : x; };
       function tile(n, label, go, hot){ return '<button class="tile' + (hot && n ? ' hot' : '') + '" data-tab="' + go + '"><b>' + v(n) + '</b><span>' + esc(label) + '</span></button>'; }
       el.innerHTML = '<h2>Needs you</h2><div class="tiles">'
-        + tile(a[1].error ? null : flags.length, 'Open reports' + (urgent ? ' · ' + urgent + ' urgent' : ''), 'flags', true)
+        + tile(a[1].error ? null : flags.length + inbox.length, 'Open reports' + (urgent ? ' · ' + urgent + ' urgent' : '') + (held ? ' · ' + held + ' hidden' : ''), 'flags', true)
         + tile(a[2], 'Business applications', 'apps', true)
         + tile(a[3], 'Responder applications', 'resp', true)
         + tile(a[4], 'Incident reports', 'inc', true)
@@ -227,9 +229,78 @@
   // ---------- Reports (flags from every ActionSync app) ----------
   var FLAG_LABELS = { wrong_conditions:'Conditions wrong or out of date', hazard_missing:'Hazard missing or downplayed', dangerous:'Dangerous advice', wrong_location:'Wrong location',
     private_info:'Reveals private information', abusive:'Abusive or harassing', spam:'Spam', impersonation:'Impersonation', other:'Other' };
-  var flagStatus = 'open', FLAGROWS = [];
+  // ---------- Reports inbox: one list for every app (SQL 118) ----------
+  // Photos & GIFs (map), Hometown notes (map), Gear and Makers listings, Spots. Older reports (conditions posts,
+  // messages…) stay in the original flags queue, under "Other".
+  var RK = { photo:{ l:'Photo', c:'📷 Photos', off:'Make it private', offT:'Only the person who posted it will see it.' },
+             note:{ l:'Hometown note', c:'💬 Hometown', off:'Delete the note', offT:'The note is deleted. This can’t be undone.' },
+             gear:{ l:'Gear listing', c:'🎒 Gear', off:'Take the listing down', offT:'It’s marked removed and leaves the feed.' },
+             maker:{ l:'Makers listing', c:'🎒 Gear', off:'Take the listing down', offT:'It’s marked removed and leaves the feed.' },
+             spot:{ l:'Spot', c:'📍 Spots', off:'Make it private', offT:'Only the person who set it up will see it.' } };
+  var repSrc = 'all', REPROWS = null, REPERR = null, OLDOPEN = null;
+  function appUrl(app, rest){ try { if (window.ASHeader && ASHeader.url) return ASHeader.url(app, rest); } catch (e) {} return ({ map:'/outdoors/', gear:'/gear/', spots:'/spots/' }[app] || '/') + (rest || ''); }
+  function repLink(r){
+    if (r.kind === 'photo') return appUrl('map', '?media=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'gear' || r.kind === 'maker') return appUrl('gear', '?l=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'spot') return appUrl('spots', '?s=' + encodeURIComponent(r.target_id));
+    return typeof r.lat === 'number' ? appUrl('map', '?at=' + r.lat + ',' + r.lng + ',16') : '';
+  }
   function loadFlagQ(){
     var el = document.getElementById('list');
+    var src = [['all', 'All'], ['photo', RK.photo.c], ['note', RK.note.c], ['gear', RK.gear.c], ['spot', RK.spot.c], ['old', 'Other']];
+    function n(k){ if (k === 'old') return OLDOPEN; if (!REPROWS) return null; return REPROWS.filter(function(r){ return k === 'all' || r.kind === k || (k === 'gear' && r.kind === 'maker'); }).length; }
+    function chips(){ return '<div class="chips" id="rep-src">' + src.map(function(c){ var c2 = n(c[0]); return '<button data-rs="' + c[0] + '" class="' + (repSrc === c[0] ? 'on' : '') + '">' + c[1] + (c2 ? ' · ' + c2 : '') + '</button>'; }).join('') + '</div>'; }
+    el.innerHTML = chips() + '<div id="rep-body"><div class="empty">Loading…</div></div>';
+    Promise.all([
+      sb.rpc('as_report_inbox_named'),
+      sb.rpc('as_flag_queue', { p_status:'open', p_limit:100 })
+    ]).then(function(a){
+      REPERR = a[0].error ? a[0].error.message : null; REPROWS = a[0].error ? [] : (a[0].data || []);
+      OLDOPEN = a[1].error ? null : (a[1].data || []).length;
+      var c = document.getElementById('rep-src'); if (c) c.outerHTML = chips();
+      if (repSrc === 'old') return loadOldFlags();
+      drawRep();
+    });
+  }
+  function drawRep(){
+    var b = document.getElementById('rep-body'); if (!b) return;
+    if (REPERR) { b.innerHTML = '<div class="err">' + esc(/as_report_inbox/.test(REPERR) ? 'The reports inbox needs database section 118. Run it in Supabase, then Refresh.' : REPERR) + '</div>'; return; }
+    var rows = REPROWS.filter(function(r){ return repSrc === 'all' || r.kind === repSrc || (repSrc === 'gear' && r.kind === 'maker'); });
+    if (!rows.length) { b.innerHTML = '<div class="empty">Nothing reported. 🎉</div>' + (repSrc === 'all' && OLDOPEN ? '<p class="hint">' + OLDOPEN + ' older report' + (OLDOPEN === 1 ? '' : 's') + ' under Other.</p>' : ''); return; }
+    b.innerHTML = '<p class="hint">Keep it and it shows again (reports so far are cleared). Every decision goes in the admin log. Photos, Hometown notes and Spots hide themselves after 2 reports until you decide.</p>'
+      + rows.map(function(r, i){
+        var k = RK[r.kind] || { l:r.kind, off:'Take it down' }, link = repLink(r);
+        var gone = (r.kind === 'gear' || r.kind === 'maker') ? r.status === 'removed' : r.status === 'private';
+        return '<div class="card' + (r.held ? ' hotcard' : '') + '"><div class="ph">' + (r.thumb ? '<div class="lg" data-thumb="' + i + '"></div>' : '')
+          + '<div style="flex:1"><div class="t" style="font-size:16px">' + esc(r.title || k.l) + (r.held ? '<span class="pill rejected">Hidden</span>' : '') + (gone ? '<span class="pill more_info">Already down</span>' : '') + '</div>'
+          + '<div class="m">' + esc(k.l) + ' · posted by ' + esc(r.owner_name || 'a member') + (r.place_name ? ' · ' + esc(r.place_name) : '') + ' · ' + esc(ago(r.posted_at)) + '</div></div></div>'
+          + (r.body ? (r.kind === 'photo' ? '<div class="m">Activity: ' + esc(r.body) + '</div>' : '<div style="margin-top:6px;white-space:pre-line">' + esc(r.body) + '</div>') : '')
+          + '<div class="m" style="color:var(--busy);font-weight:700;margin-top:6px">' + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' · last ' + esc(ago(r.last_report)) + '</div>'
+          + (r.reasons && r.reasons.length ? '<div class="m">' + r.reasons.slice(0, 5).map(function(x){ return '“' + esc(x) + '”'; }).join(' · ') + '</div>' : '')
+          + '<div class="acts"><button class="btn ok" data-rk="' + i + '" data-a="keep">Keep it</button>' + (gone ? '' : '<button class="btn g x" data-rk="' + i + '" data-a="remove">' + esc(k.off) + '</button>')
+          + (link ? '<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" href="' + esc(link) + '" target="_blank" rel="noopener">Open it</a>' : '') + '</div></div>';
+      }).join('');
+    REPVIEW = rows;
+    rows.forEach(function(r, i){
+      if (!r.thumb) return; var el = b.querySelector('[data-thumb="' + i + '"]'); if (!el) return;
+      var put = function(u){ if (u) el.innerHTML = '<img alt="" src="' + esc(u) + '">'; };
+      if (r.kind === 'photo') sb.storage.from('map-media').createSignedUrl(r.thumb, 3600).then(function(x){ put(x.data && x.data.signedUrl); }, function(){});
+      else if (r.kind === 'gear' || r.kind === 'maker') put(sb.storage.from('gear-photos').getPublicUrl(r.thumb).data.publicUrl);
+    });
+  }
+  var REPVIEW = [];
+  function resolveRep(i, action){
+    var r = REPVIEW[+i]; if (!r) return; var k = RK[r.kind] || { off:'Take it down', offT:'' };
+    ask({ title:action === 'keep' ? 'Keep it' : k.off, danger:action !== 'keep',
+          text:(action === 'keep' ? 'It shows again and these ' + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' are cleared. ' : k.offT + ' ') + 'Note for the admin log' + (action === 'keep' ? ' (optional):' : ':'),
+          ok:'Confirm', required:action === 'keep' ? false : true })
+      .then(function(note){ if (note != null) act('as_report_resolve', { p_kind:r.kind, p_id:r.target_id, p_action:action, p_note:note || null }, loadFlagQ); });
+  }
+
+  // ---------- Older reports (the original flags queue: conditions posts, messages, …) ----------
+  var flagStatus = 'open', FLAGROWS = [];
+  function loadOldFlags(){
+    var el = document.getElementById('rep-body'); if (!el) return;
     el.innerHTML = '<div class="chips"><button data-fs="open" class="' + (flagStatus === 'open' ? 'on' : '') + '">Open</button><button data-fs="all" class="' + (flagStatus === 'all' ? 'on' : '') + '">All</button></div><div id="fl-body"><div class="empty">Loading…</div></div>';
     sb.rpc('as_flag_queue', { p_status:flagStatus === 'open' ? 'open' : null, p_limit:100 }).then(function(r){
       var b = document.getElementById('fl-body'); if (!b) return;
@@ -726,7 +797,9 @@
   document.addEventListener('click', function(e){
     var t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; view = null; draw(); if (t.classList.contains('tile')) window.scrollTo(0, 0); return; }
     var x;
-    if ((x = e.target.closest('[data-fs]'))) { flagStatus = x.dataset.fs; loadFlagQ(); }
+    if ((x = e.target.closest('[data-fs]'))) { flagStatus = x.dataset.fs; loadOldFlags(); }
+    else if ((x = e.target.closest('[data-rs]'))) { repSrc = x.dataset.rs; document.querySelectorAll('[data-rs]').forEach(function(b){ b.classList.toggle('on', b === x); }); if (repSrc === 'old') loadOldFlags(); else drawRep(); }
+    else if ((x = e.target.closest('[data-rk]'))) resolveRep(x.dataset.rk, x.dataset.a);
     else if ((x = e.target.closest('[data-flag]'))) resolveFlag(x.dataset.flag, x.dataset.a);
     else if ((x = e.target.closest('[data-uf]'))) { updFilter = x.dataset.uf; loadUpd(); }
     else if ((x = e.target.closest('[data-upd]'))) setUpd(x.dataset.upd, x.dataset.s, x);
