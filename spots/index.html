@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S04';
+var STAMP = 'S05';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -243,6 +243,11 @@ var SURFACES = ['Dirt','Loam','Rock','Roots','Gravel','Paved','Boardwalk','Woode
 var MTB_STYLE = [['flow','Flow'],['tech','Tech'],['mixed','Mixed']];
 var PIN_TYPES = [['parking','🅿️','Parking'],['trailhead','🚩','Trailhead'],['water','💧','Water'],['camp','⛺','Camp'],['viewpoint','👀','Viewpoint'],['hazard','⚠️','Hazard'],['shelter','🛖','Shelter / hut'],['toilet','🚻','Toilet'],['gate','🚧','Gate'],['cell','📶','Cell signal'],['other','📍','Other']];
 function pinType(k){ return PIN_TYPES.filter(function(p){ return p[0] === k; })[0] || PIN_TYPES[PIN_TYPES.length - 1]; }
+// Who runs the land (optional, on areas). Shown as a label on the spot page, like the map's "Details come from" line.
+var LAND = [['usfs','USDA Forest Service'],['nps','National Park Service'],['blm','Bureau of Land Management'],['state_park','State park'],['state_forest','State forest / DNR'],
+  ['bcparks','BC Parks'],['rstbc','Recreation Sites and Trails BC'],['parks_canada','Parks Canada'],['crown','Crown land'],['provincial_park','Provincial park'],
+  ['regional','Regional / municipal park'],['first_nation','First Nation land'],['private','Private (with permission)']];
+function landName(k){ var x = LAND.filter(function(l){ return l[0] === k; })[0]; return x ? x[1] : ''; }
 var CELL = [['none','No signal'],['spotty','Spotty'],['good','Good']];
 var MONTHS = ['J','F','M','A','M','J','J','A','S','O','N','D'];
 var MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -290,8 +295,23 @@ function ringArea(pts){ // m², spherical-ish (fine for spots)
   for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; t += (b[1] - a[1]) * r * (2 + Math.sin(a[0] * r) + Math.sin(b[0] * r)); }
   return Math.abs(t * R * R / 2);
 }
-function fmtLen(m){ return m == null ? '' : m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
-function fmtArea(m2){ return m2 < 10000 ? Math.round(m2) + ' m²' : m2 < 1e6 ? (m2 / 10000).toFixed(1) + ' ha' : (m2 / 1e6).toFixed(1) + ' km²'; }
+// Units: metric unless the person picked US units in the shared ActionSync setting (Map is adding it; read only, never our own).
+// Data always stays metric; this is display only.
+function imperial(){
+  var u = window.ASUnits;
+  try { if (u) return typeof u.imperial === 'function' ? !!u.imperial() : typeof u.get === 'function' ? /^(us|imperial)$/i.test(u.get()) : /^(us|imperial)$/i.test(u.system || ''); } catch (e) {}
+  return false;
+}
+function fmtLen(m){
+  if (m == null) return '';
+  if (imperial()) { var mi = m / 1609.344; return mi < 0.1 ? Math.round(m * 3.28084) + ' ft' : mi.toFixed(mi < 10 ? 1 : 0) + ' mi'; }
+  return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
+}
+function fmtElev(m){ return m == null ? '' : imperial() ? Math.round(m * 3.28084).toLocaleString('en-US') + ' ft' : Math.round(m) + ' m'; }
+function climbText(c){ return c ? '↗ ' + fmtElev(c.up) + '  ↘ ' + fmtElev(c.down) + '  (' + fmtElev(c.lo) + '–' + fmtElev(c.hi) + ')' : ''; }
+function fmtArea(m2){
+  if (imperial()) { var ac = m2 / 4046.856; return ac < 640 ? (ac < 10 ? ac.toFixed(1) : Math.round(ac).toLocaleString('en-US')) + ' acres' : (m2 / 2589988.11).toFixed(1) + ' sq mi'; }
+  return m2 < 10000 ? Math.round(m2) + ' m²' : m2 < 1e6 ? (m2 / 10000).toFixed(1) + ' ha' : (m2 / 1e6).toFixed(1) + ' km²'; }
 function centre(pts){ var a = 0, b = 0; pts.forEach(function(p){ a += p[0]; b += p[1]; }); return [a / pts.length, b / pts.length]; }
 function r5(n){ return Math.round(n * 1e5) / 1e5; }
 function monthsText(ms){
@@ -762,7 +782,7 @@ function itemSheet(it){
   var body = s.querySelector('#it-body');
   // the size / length line
   var meta = s.querySelector('#it-meta');
-  if (it.shape === 'line') { meta.textContent = fmtLen(lineLen(it.pts)) + ' · working out the climb…'; climbOf(it.pts).then(function(c){ p.climb = c; meta.textContent = fmtLen(lineLen(it.pts)) + (c ? ' · ↗ ' + c.up + ' m ↘ ' + c.down + ' m · ' + c.lo + '–' + c.hi + ' m' : ''); }); }
+  if (it.shape === 'line') { meta.textContent = fmtLen(lineLen(it.pts)) + ' · working out the climb…'; climbOf(it.pts).then(function(c){ p.climb = c; meta.textContent = fmtLen(lineLen(it.pts)) + (c ? ' · ' + climbText(c) : ''); }); }
   else if (it.shape === 'polygon') meta.textContent = fmtArea(ringArea(it.pts));
   function privHtml(){
     // An item can follow the spot or be tighter: never wider.
@@ -814,7 +834,8 @@ function itemSheet(it){
     } else if (it.kind === 'pin') {
       h += '<div class="field"><label>What is it</label><div class="chips">' + PIN_TYPES.map(function(x){ return '<span class="chip sm' + (p.type === x[0] ? ' on' : '') + '" data-pt="' + x[0] + '">' + x[1] + ' ' + esc(x[2]) + '</span>'; }).join('') + '</div></div>';
     } else if (it.kind === 'area') {
-      h += '<div class="field"><label>Good in</label>' + monthsHtml(p.months) + '</div>';
+      h += '<div class="field"><label>Good in</label>' + monthsHtml(p.months) + '</div>'
+        + '<div class="field"><label>Whose land is it? (optional)</label>' + oneHtml(LAND, p.land, 'lnd') + '<div class="hint">Shows on the spot page so people know whose rules apply.</div></div>';
     }
     h += '<div class="field"><label>Notes</label><textarea id="it-notes" rows="3" maxlength="1500" placeholder="' + esc({ bailout:'Hazards, water, creek crossings, how to find the start…', picking:'Your notes stay with you if you blur it.', fishing:'Flies, depth, when it fishes best…' }[it.kind] || 'Anything worth knowing') + '">' + esc(p.notes || '') + '</textarea></div>';
     h += privHtml();
@@ -837,7 +858,7 @@ function itemSheet(it){
   }
   draw();
   body.addEventListener('click', function(e){
-    var t = e.target.closest('[data-mo],[data-df],[data-sty],[data-lt],[data-dir],[data-srf],[data-spc],[data-hab],[data-yl],[data-wt],[data-tc],[data-pt],[data-ipv]'); if (!t) return;
+    var t = e.target.closest('[data-mo],[data-df],[data-sty],[data-lt],[data-dir],[data-srf],[data-spc],[data-hab],[data-yl],[data-wt],[data-tc],[data-pt],[data-ipv],[data-lnd]'); if (!t) return;
     var d = t.dataset;
     function tog(arr, v){ var i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
     grabText();
@@ -854,6 +875,7 @@ function itemSheet(it){
     if (d.tc) tog(p.tech = p.tech || [], d.tc);
     if (d.pt) p.type = d.pt;
     if (d.ipv) st.privacy = d.ipv;
+    if (d.lnd) p.land = p.land === d.lnd ? null : d.lnd;
     draw();
   });
   s.querySelector('#x').onclick = function(){ closeSheet(); };
@@ -964,10 +986,12 @@ function renderView(fit){
   var ord = items.slice().sort(function(a, b){ return KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind); });
   ord.forEach(function(it){ drawItem(it, function(x){ itemInfo(x); }); });
   var c = spotCentre();
+  var lands = []; items.forEach(function(i){ var l = i.kind === 'area' && landName((i.props || {}).land); if (l && lands.indexOf(l) < 0) lands.push(l); });
   var bot = document.getElementById('mbot');
   bot.innerHTML = '<div class="infobar"><h2>' + esc(sp.name) + '</h2><div class="meta">' + (sp.official ? '<span class="badge off">🏷️ Set up by the folks who run it</span> ' : '')
     + '<span class="badge' + (sp.privacy === 'private' ? ' priv' : '') + '">' + p[0] + ' ' + p[1] + '</span>' + (sp.mine ? '' : (sp.who ? ' by ' + esc(sp.who) : ''))
     + ((sp.sports || []).length ? ' · ' + sp.sports.map(sportName).map(esc).join(' · ') : '') + '</div>'
+    + (lands.length ? '<div class="meta" style="margin-top:4px">🏞 ' + esc(lands.join(' · ')) + ' land. Their rules, closures and permits apply.</div>' : '')
     + (sp.notes ? '<div style="margin-top:6px;white-space:pre-wrap;font-size:14px">' + esc(sp.notes) + '</div>' : '')
     + '<div class="btnrow">' + (c ? '<a class="btn small" href="' + planUrl(sp, c) + '">📅 Plan here</a>' : '')
     + (items.some(function(i){ return i.kind === 'line' || i.kind === 'bailout'; }) && ME ? '<button class="btn ghost small" id="vw-bb">⏱ Back by</button>' : '')
@@ -1000,12 +1024,13 @@ function itemInfo(it){
   if (it.kind === 'line') { kv('Sport', sportName(p.sport)); var d = diffOf(p.sport, p.diff); kv('How hard', d && d[1]); kv('Style', (MTB_STYLE.filter(function(x){ return x[0] === p.style; })[0] || [])[1]);
     kv('Type', (LINE_TYPES.filter(function(x){ return x[0] === p.type; })[0] || [])[1]); kv('Direction', p.dir && p.dir !== 'both' ? (DIRECTIONS.filter(function(x){ return x[0] === p.dir; })[0] || [])[1] : ''); kv('Surface', (p.surfaces || []).join(', ')); }
   if (it.length_m) kv('Length', fmtLen(it.length_m));
-  if (p.climb) kv('Climb', '↗ ' + p.climb.up + ' m  ↘ ' + p.climb.down + ' m  (' + p.climb.lo + '–' + p.climb.hi + ' m)');
+  if (p.climb) kv('Climb', climbText(p.climb));
   if (it.shape === 'polygon') kv('Size', fmtArea(ringArea(it.pts)));
   if (it.kind === 'bailout') { kv('Comes out at', p.out); kv('Time out', p.mins ? p.mins + ' min' : ''); kv('Cell at the end', (CELL.filter(function(x){ return x[0] === p.cell; })[0] || [])[1]); }
   if (it.kind === 'picking' || it.kind === 'fishing') { kv(it.kind === 'picking' ? 'Grows here' : 'Fish', (p.species || []).join(', ')); kv('Habitat', (p.habitat || []).join(', ')); kv('How good', ['', 'A few', 'Decent', 'Loaded'][p.yield || 0]);
     kv('Water', (WATER.filter(function(x){ return x[0] === p.water; })[0] || [])[1]); kv('How', (p.tech || []).join(', ')); kv('Getting there', p.access); }
   if (it.kind === 'pin') kv('What', pinType(p.type)[2]);
+  if (it.kind === 'area') kv('Land', landName(p.land));
   kv(it.kind === 'bailout' ? 'Works in' : 'When', monthsText(p.months));
   var s = openSheet('<button class="x" id="x">×</button><h3>' + itemIcon(it) + ' ' + esc(it.name || k.label) + '</h3>'
     + (it.fuzz && !it.mine ? '<div class="lock">Shared as a general area only (within about 1 km). The exact spot and notes stay with whoever found it.</div>' : '')
