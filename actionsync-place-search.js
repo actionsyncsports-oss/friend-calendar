@@ -18,6 +18,7 @@
          local: function (q) { return [ { name, sub, lat, lng, id, icon } ]; },  // optional, sync or Promise
          limit: 6,              // optional, OSM results (default 6)
          countries: ['CA','US'], // optional, keep OSM results to these countries (default CA + US)
+         country: 'CA',          // optional (town mode): rank this country's towns first (default: first of countries)
          keepText: false        // optional: true leaves the picked name in the box (default clears it)
        });
      </script>
@@ -76,6 +77,16 @@ window.ASPlaceSearch = (function () {
     return bits.join(', ');
   }
   var TOWNISH = /^(city|town|village|hamlet|suburb|neighbourhood|borough|municipality|locality|island|quarter)$/;
+  // Photon is fuzzy: "Squamis" also brings back "South Island, NY". In town mode a hit has to actually start with
+  // what you typed (the name, or one of its words), accents and case ignored; islands and bare localities only
+  // count when they match that way too, and real towns rank above them, nearest first.
+  function fold(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function startsMatch(name, q) {
+    var n = fold(name), f = fold(q); if (!f) return true;
+    return n.indexOf(f) === 0 || (' ' + n).indexOf(' ' + f) !== -1;
+  }
+  var TOWN_RANK = { city:0, town:0, municipality:0, village:1, borough:1, hamlet:2, suburb:2, quarter:2, neighbourhood:3, locality:4, island:4 };
+  function distKm(a, b, c, d) { var r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r * Math.cos((a + c) / 2 * r); return 6371 * Math.sqrt(x * x + y * y); }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 
@@ -158,7 +169,7 @@ window.ASPlaceSearch = (function () {
             var pr = f.properties, k = kindOf(pr), c = f.geometry.coordinates;
             if (labelMode) {
               var isTown = pr.osm_key === 'place' && TOWNISH.test(pr.osm_value || '');
-              if (opts.mode === 'town' && !isTown) return null;
+              if (opts.mode === 'town' && (!isTown || !startsMatch(pr.name, q))) return null;
               var town = isTown ? pr.name : (pr.city || pr.district || pr.locality);
               if (!town) return null;
               var tl = townLabel(pr, town), label = isTown ? tl : tl + ' · ' + pr.name;
@@ -168,7 +179,18 @@ window.ASPlaceSearch = (function () {
             }
             var where = [pr.city !== pr.name ? pr.city : '', pr.county, pr.state].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(', ');
             return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
-          }).filter(function (x) { if (!x) return false; var key = labelMode ? x.label : x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; }).slice(0, opts.limit || 6);
+          }).filter(function (x) { if (!x) return false; var key = labelMode ? x.label : x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; });
+          if (opts.mode === 'town') {
+            var c0 = opts.near && opts.near(), home = (opts.country || countries[0] || '').toUpperCase();
+            osm.forEach(function (x, i) {
+              x._r = (fold(x.town) === fold(q) ? 0 : fold(x.town).indexOf(fold(q)) === 0 ? 1 : 2) * 10
+                + (TOWN_RANK[x.kind] != null ? TOWN_RANK[x.kind] : 3) * 2
+                + (home && String(x.countrycode).toUpperCase() !== home ? 3 : 0)
+                + (c0 && isFinite(c0.lat) ? Math.min(distKm(c0.lat, c0.lng, x.lat, x.lng) / 500, 6) : i * 0.01);
+            });
+            osm.sort(function (a, b) { return a._r - b._r; });
+          }
+          osm = osm.slice(0, opts.limit || 6);
           items = items.concat(osm); if (sel < 0 && items.length) sel = 0;
           draw(false);
         }, function (e) { if (my === seq && !(e && e.name === 'AbortError')) draw(false); });
