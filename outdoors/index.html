@@ -252,7 +252,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05h · outdoors</div>
+<div class="stamp">V05i · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -320,7 +320,9 @@ var WLINE = /^(trail|run|lift|paddle|whitewater)$/;
 // Official paddling routes added by the build (paddle_gov.py), with the licence statement each requires.
 var GOVSRC = {
   bckayak: 'Route from Coastal BC Marine and Freshwater Kayaking Routes. Contains information licensed under the Open Government Licence – British Columbia.',
-  otn: 'Route from the Ontario Trail Network. Contains information licensed under the Open Government Licence – Ontario.'
+  otn: 'Route from the Ontario Trail Network. Contains information licensed under the Open Government Licence – Ontario.',
+  usfs: 'From the USDA Forest Service (public domain).',
+  nps: 'From the National Park Service (public domain).'
 };   // places that can be drawn as a line
 function isW(p, c){ return p.cat === c || p.x === c; }
 function wwGrade(p){ var t = p.t, g = t['whitewater:section_grade'] || t['whitewater:rapid_grade'] || t['whitewater:maximum_grade']; if (!g) return '';
@@ -562,7 +564,7 @@ var BASES = {
   satellite: { label:'Satellite', layer:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' }) },
   street:    { label:'Street',    layer:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'' }) }
 };
-map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Rec Sites &amp; Trails BC, BC Parks, BC kayaking routes (OGL-BC), Ontario Trail Network (OGL-Ontario)');
+map.attributionControl.setPrefix('Places © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, Rec Sites &amp; Trails BC, BC Parks, BC kayaking routes (OGL-BC), Ontario Trail Network (OGL-Ontario), USDA Forest Service, National Park Service (public domain)');
 var _base = null;
 function setBase(k){
   if (!BASES[k]) k = 'satellite';                // Topo was retired (the 3D view replaced it)
@@ -586,21 +588,72 @@ function drawCircle(){
   if (!FOCUS) _circle.addTo(map);
 }
 
-// ---- Data: our Canada tiles, loaded as the circle reaches them ----
-var DATA = '/outdoors/data/', TILE = 0.5, MAX_FETCH_R = 60000;
+// ---- Data: our tiles, loaded as the circle reaches them ----
+// Two sources on the same 0.5° grid: Canada here on our host, the US (built by the America chat) on Cloudflare R2,
+// which is too big for this host. Along the 49th parallel both have the same tile keys (98_*); a tile is then
+// fetched from both and merged, and the same OSM place on both sides is one place (Canada's copy wins).
+// Until R2 is up the US index simply fails to load and the map is Canada-only, as before.
+// Testing on localhost: localStorage.aso_usdata = 'http://localhost:PORT/path/to/us/out/' points the US source at a copy.
+var DATA = '/outdoors/data/', US_DATA = 'https://data.actionsync.com/us/', TILE = 0.5, MAX_FETCH_R = 60000;
+try { if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && localStorage.getItem('aso_usdata')) US_DATA = localStorage.getItem('aso_usdata'); } catch (e) {}
 var PLACES = {}, TILES = {}, INDEX = null, SHAPES = {}, MAJOR_LOADED = 0, MAJORS = {}, DOGRULES = null;
-fetch(DATA + 'dogrules.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ DOGRULES = j; }, function(){});
+var SRC = [];   // loaded sources, Canada first: { base, idx, order, has:{ tiles:{}, shapes:{}, minor:{}, majors:{} } }
+// Dog rules from both (US keys all start with 'us:').
+[DATA, US_DATA].forEach(function(base){
+  fetch(base + 'dogrules.json').then(function(r){ return r.ok ? r.json() : null; }).then(function(j){ if (j) DOGRULES = Object.assign(DOGRULES || {}, j); }, function(){});
+});
 function wide(){ return CIRCLE.r > MAX_FETCH_R; }
 // Tile files are stored gzipped (index.json says gz:1) to stay under the host's size limit; this unzips them
 // in the browser. If the server already unzipped one in transit, it is read as plain JSON.
-function getJ(path){
-  return fetch(DATA + path + (INDEX && INDEX.gz ? '.gz' : '')).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
+function getJ(path, src){
+  src = src || SRC[0] || { base:DATA, idx:INDEX };
+  return fetch(src.base + path + (src.idx && src.idx.gz ? '.gz' : '')).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
     var u = new Uint8Array(b);
     if (u[0] === 0x1f && u[1] === 0x8b) return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
     return JSON.parse(new TextDecoder().decode(b));
   });
 }
-fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; TILE = j.tile || TILE; ensureCells(); }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
+function hasKey(f, k){ return SRC.some(function(s){ return s.has[f][k]; }); }
+// One tile key from every source whose index lists it, merged: lists are joined (an id seen twice keeps the first
+// source's copy), objects (g/ shapes) merged the same way. US places get rg:'us'. If another source turned up while
+// this was loading, it is fetched again so nothing from the new source is missed.
+function getAll(f, dir, k){
+  var ss = SRC.filter(function(s){ return s.has[f][k]; }), n = SRC.length;
+  if (!ss.length) return Promise.reject(0);
+  return Promise.all(ss.map(function(s){ return getJ(dir + k + '.json', s).then(function(j){ return { s:s, j:j }; }, function(){ return null; }); })).then(function(rs){
+    if (SRC.length !== n) return getAll(f, dir, k);
+    rs = rs.filter(Boolean); if (!rs.length) throw 0;
+    var out, seen = {};
+    if (Array.isArray(rs[0].j)) {
+      out = [];
+      rs.forEach(function(r){ var rg = r.s.idx.region; (r.j || []).forEach(function(x){
+        if (x && x.id != null) { if (seen[x.id]) return; seen[x.id] = 1; if (rg) x.rg = rg; }
+        out.push(x);
+      }); });
+    } else {
+      out = {};
+      rs.forEach(function(r){ for (var id in r.j) if (!(id in out)) out[id] = r.j[id]; });
+    }
+    return out;
+  });
+}
+function addSource(base, order){
+  return fetch(base + 'index.json').then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+    var s = { base:base, idx:j, order:order, has:{} };
+    ['tiles', 'shapes', 'minor', 'majors'].forEach(function(f){ s.has[f] = {}; (j[f] || []).forEach(function(k){ s.has[f][k] = 1; }); });
+    SRC.push(s); SRC.sort(function(a, b){ return a.order - b.order; });
+    if (SRC.length === 1) TILE = j.tile || TILE;
+    // Anything already loaded for this source's keys loads again, now from both.
+    Object.keys(s.has.tiles).forEach(function(k){ if (TILES[k] === 'ok') delete TILES[k]; });
+    Object.keys(s.has.majors).forEach(function(k){ if (MAJORS[k] === 'ok') delete MAJORS[k]; });
+    Object.keys(s.has.shapes).forEach(function(k){ if (SHAPES[k] !== 'loading') delete SHAPES[k]; });
+    Object.keys(s.has.minor).forEach(function(k){ if (MINOR[k] !== 'loading') { delete MINOR[k]; if (_minorDrawn[k]) { _lineLayer.removeLayer(_minorDrawn[k]); delete _minorDrawn[k]; } } });
+    ensureCells(); if (typeof queueLines === 'function') queueLines();
+    return s;
+  });
+}
+addSource(DATA, 0).then(function(s){ INDEX = s.idx; }, function(){ setStatus('Couldn’t load the map data — check your connection'); });
+addSource(US_DATA, 1).then(null, function(){});   // (not up yet, or offline: Canada only)
 function tilesForCircle(){
   var dLat = CIRCLE.r / 111320, dLng = CIRCLE.r / (111320 * Math.cos(CIRCLE.lat * Math.PI / 180)), out = [];
   for (var i = Math.floor((CIRCLE.lat - dLat) / TILE); i <= Math.floor((CIRCLE.lat + dLat) / TILE); i++)
@@ -609,9 +662,9 @@ function tilesForCircle(){
 }
 var CELLS = TILES;   // (the feed asks whether anything is still loading)
 function ensureCells(){
-  if (!INDEX) return;
-  if (wide() && INDEX.majors) {   // zoomed out: the big places, in 5-degree blocks around the circle
-    var MT = INDEX.mtile || 5, mh = {}; INDEX.majors.forEach(function(k){ mh[k] = 1; });
+  if (!SRC.length) return;
+  if (wide() && SRC.some(function(s){ return s.idx.majors; })) {   // zoomed out: the big places, in 5-degree blocks around the circle
+    var MT = SRC[0].idx.mtile || 5, mh = {}; SRC.forEach(function(s){ (s.idx.majors || []).forEach(function(k){ mh[k] = 1; }); });
     var dLa = CIRCLE.r / 111320, dLo = CIRCLE.r / (111320 * Math.max(0.2, Math.cos(CIRCLE.lat * Math.PI / 180))), want = [];
     for (var a = Math.floor((CIRCLE.lat - dLa) / MT); a <= Math.floor((CIRCLE.lat + dLa) / MT); a++)
       for (var b = Math.floor((CIRCLE.lng - dLo) / MT); b <= Math.floor((CIRCLE.lng + dLo) / MT); b++) if (mh[a + '_' + b] && !MAJORS[a + '_' + b]) want.push(a + '_' + b);
@@ -619,7 +672,7 @@ function ensureCells(){
     setStatus('Loading…');
     want.forEach(function(k){
       MAJORS[k] = 'loading';
-      getJ('major/' + k + '.json').then(function(list){
+      getAll('majors', 'major/', k).then(function(list){
         list.forEach(function(p){ if (!PLACES[p.id]) { p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; } });
         MAJORS[k] = 'ok';
       }, function(){ delete MAJORS[k]; }).then(function(){
@@ -638,13 +691,12 @@ function ensureCells(){
     }, function(){ MAJOR_LOADED = 0; setStatus(''); });
     return;
   }
-  var have = {}; INDEX.tiles.forEach(function(k){ have[k] = 1; });
-  var todo = tilesForCircle().filter(function(k){ return have[k] && !TILES[k]; });
+  var todo = tilesForCircle().filter(function(k){ return hasKey('tiles', k) && !TILES[k]; });
   if (!todo.length) { setStatus(''); return; }
   setStatus('Loading places…');
   todo.forEach(function(k){
     TILES[k] = 'loading';
-    getJ('p/' + k + '.json').then(function(list){
+    getAll('tiles', 'p/', k).then(function(list){
       list.forEach(function(p){ p.name = p.name || ''; p.dog = p.dog || null; PLACES[p.id] = p; });
       TILES[k] = 'ok';
     }, function(){ delete TILES[k]; }).then(function(){
@@ -903,7 +955,19 @@ function openPlace(id, fromMap){
   add('Distance', km(d) + ' from the circle’s centre');
   if (p.len && WLINE.test(p.cat)) add('Length', lenKm(p.len) + (p.cat === 'trail' && !t.route ? ' (mapped sections)' : ''));
   if (wwGrade(p)) add('Grade', esc(wwGrade(p)));
+  if (t.fs_status) add('Status', /closed/i.test(t.fs_status) && !/open/i.test(t.fs_status) ? '<b style="color:#fca5a5">⛔ ' + esc(t.fs_status) + '</b>' : esc(t.fs_status));
+  if (t.fs_type) add('Type', esc(t.fs_type));
+  if (t.fs_forest) add('Forest', esc(t.fs_forest));
+  if (t.fs_trail) add('Trail no.', esc(t.fs_trail));
   if (t.uses) add('Allowed', esc(t.uses));
+  if (t.fs_uses) add('Allowed', esc(t.fs_uses));
+  if (t.fs_seasons) add('Seasons', esc(t.fs_seasons).replace(/;\s*/g, '<br>'));
+  if (t.fs_season) add('Season', esc(t.fs_season));
+  if (t.fs_class) add('Trail class', esc({ 1:'1 · minimal, rough and hard to follow', 2:'2 · simple, often rough', 3:'3 · developed', 4:'4 · well developed', 5:'5 · fully developed, often paved' }[t.fs_class] || t.fs_class));
+  if (t.fs_grade) add('Steepness', esc(t.fs_grade));
+  if (t.fs_surface) add('Surface', esc(t.fs_surface));
+  if (t.fs_dogs) add('Dogs', esc(t.fs_dogs));
+  if (t.fs_rules) add('Rules', esc(t.fs_rules));
   if (t.note) add('Note', esc(t.note));
   if (t['whitewater:rapid_name'] && t['whitewater:rapid_name'] !== p.name) add('Rapid', esc(t['whitewater:rapid_name']));
   if (p.k === 'rental' || p.k === 'club') {
@@ -937,7 +1001,8 @@ function openPlace(id, fromMap){
   if (t.distance && !p.len) add('Length', esc(t.distance) + (/[a-z]/i.test(t.distance) ? '' : ' km'));
   if (t.ele) add('Elevation', esc(t.ele) + ' m');
   if (t.surface) add('Surface', esc(t.surface.replace(/_/g, ' ')));
-  if (t.fee || t.charge) add('Fee', esc(t.charge || (t.fee === 'yes' ? 'Yes' : t.fee === 'no' ? 'Free' : t.fee)));
+  if (t.fs_fee) add('Fee', esc(t.fs_fee));
+  else if (t.fee || t.charge) add('Fee', esc(t.charge || (t.fee === 'yes' ? 'Yes' : t.fee === 'no' ? 'Free' : t.fee)));
   if (t.opening_hours) add('Hours', esc(t.opening_hours));
   if (t.seasonal) add('Season', esc(t.seasonal === 'yes' ? 'Seasonal' : t.seasonal));
   if (t.reservation) add('Booking', esc(t.reservation === 'required' ? 'Reservation required' : t.reservation === 'recommended' ? 'Reservation recommended' : t.reservation === 'no' ? 'First come, first served' : t.reservation));
@@ -961,11 +1026,12 @@ function openPlace(id, fromMap){
   var dr = p.dog ? DOG[p.dog] : null;
   // Where the dog rule came from: the place's own OSM tag, the park it's in (BC Parks / Parks Canada), or Vancouver's open data.
   var rule = p.dr && DOGRULES && DOGRULES[p.dr], src;
-  if (rule) src = '<div style="margin-top:6px;font-size:12.5px;line-height:1.45">' + (p.cat === 'park' ? '' : 'Inside <b>' + esc(rule.park === 'National parks' ? 'a national park' : rule.park) + '</b>. ')
+  if (rule) src = '<div style="margin-top:6px;font-size:12.5px;line-height:1.45">' + (p.cat === 'park' ? '' : 'Inside <b>' + esc(rule.park === 'National parks' ? 'a national park' : /^[A-Z]\w* [a-z]/.test(rule.park) ? 'a ' + (/^National /.test(rule.park) ? rule.park.toLowerCase() : rule.park) : rule.park) + '</b>. ')
       + (p.cat === 'beach' && p.dog === 'no' ? 'The park doesn’t allow pets on its beaches. ' : '') + 'The rule from ' + esc(rule.src) + ':</div>'
       + '<div style="margin-top:4px;font-size:12.5px;line-height:1.45;white-space:pre-line">' + esc(rule.text) + '</div>'
-      + '<div style="margin-top:6px;font-size:12px"><a href="' + esc(safeUrl(rule.url)) + '" target="_blank" rel="noopener" style="color:var(--cyan)">' + esc(rule.src === 'BC Parks' ? rule.park + ' on bcparks.ca' : 'Parks Canada: dogs in parks') + '</a></div>'
-      + '<div style="margin-top:4px;color:var(--soft);font-size:11px">Contains information licensed under the Open Government Licence – ' + (rule.src === 'BC Parks' ? 'British Columbia' : 'Canada') + '.</div>';
+      + '<div style="margin-top:6px;font-size:12px"><a href="' + esc(safeUrl(rule.url)) + '" target="_blank" rel="noopener" style="color:var(--cyan)">' + esc(rule.link || (rule.src === 'BC Parks' ? rule.park + ' on bcparks.ca' : 'Parks Canada: dogs in parks')) + '</a></div>'
+      + (rule.lic != null ? (rule.lic ? '<div style="margin-top:4px;color:var(--soft);font-size:11px">Source: ' + esc(rule.lic) + '.</div>' : '')
+        : '<div style="margin-top:4px;color:var(--soft);font-size:11px">Contains information licensed under the Open Government Licence – ' + (rule.src === 'BC Parks' ? 'British Columbia' : 'Canada') + '.</div>');
   else if (p.dsrc && DOGRULES && DOGRULES['src:' + p.dsrc]) { var sr = DOGRULES['src:' + p.dsrc];
     src = '<div style="margin-top:4px;color:var(--soft);font-size:12px">From ' + esc(sr.src) + ' open data' + (sr.url ? ' (<a href="' + esc(safeUrl(sr.url)) + '" target="_blank" rel="noopener" style="color:var(--cyan)">their dog page</a>)' : '') + '. Contains information licensed under the ' + esc(sr.lic) + '.</div>'; }
   else if (p.dg) src = '';
@@ -1003,13 +1069,14 @@ function openPlace(id, fromMap){
     + (t.rs_closed ? '<div class="closed"><b>⛔ Closure notice</b><div style="margin-top:4px">' + esc(t.rs_closed) + '</div><div style="margin-top:4px;font-size:11.5px;opacity:.8">From Recreation Sites and Trails BC — it may have reopened; check their page.</div></div>' : '')
     + updBannerHtml(p)
     + (orcs ? '<div id="pl-adv"></div>' : '')
-    + (t.description ? '<div style="font-size:13px;margin-top:6px;line-height:1.45">' + esc(t.description) + '</div>' : '')
+    + (t.description || t.fs_desc ? '<div style="font-size:13px;margin-top:6px;line-height:1.45;white-space:pre-line">' + esc(t.description || t.fs_desc) + '</div>' : '')
     + dogHtml + rsHtml
     + (kv.length ? '<div class="kv">' + kv.join('') + '</div>' : '')
     + '<div class="acts"><a class="btn pri" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.lat + ',' + p.lng + '">Directions</a>'
     + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
-    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater)$/.test(p.cat) && INDEX && INDEX.shapes.indexOf(tileOf(p)) !== -1) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + (t.fs_url && safeUrl(t.fs_url) ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(t.fs_url)) + '">Forest Service page</a>' : '')
+    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater)$/.test(p.cat) && hasKey('shapes', tileOf(p))) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="fsec">📷 Photos & GIFs</div><div id="pl-media">' + placeMediaHtml(p) + '</div>'
     + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
@@ -1027,7 +1094,7 @@ function openPlace(id, fromMap){
     + (WALK_CATS.test(p.cat) && WALK_PETS && WALK_PETS.length ? '<button class="btn" id="pl-walk" style="width:100%;margin-top:8px">🐕 Log a dog walk here</button>' : '')
     + (/^(paddle|whitewater|surf|launch)$/.test(p.cat) || p.x ? '<div class="note">🌊 Water levels, tides and swell change daily. Check river flow or the surf forecast, wear a PFD, and scout rapids you don’t know.</div>' : '')
     + (GOVSRC[p.type] ? '<div class="note">' + GOVSRC[p.type] + '</div>' : '')
-    + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : GOVSRC[p.type] ? 'government open data' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check the operator or BC Parks before you go.</div>'
+    + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : p.type === 'usfs' ? 'the USDA Forest Service' : p.type === 'nps' ? 'the National Park Service' : GOVSRC[p.type] ? 'government open data' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check ' + (p.rg === 'us' ? 'the ranger district or park' : 'the operator or BC Parks') + ' before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
   var sh = document.getElementById('sheet'); sh.innerHTML = html; sh.scrollTop = 0;
   sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
@@ -1122,7 +1189,7 @@ map.on('click', function(){ if (!document.getElementById('sheet').classList.cont
 // The line of a trail, or the outline of a park, fetched only when asked for.
 function showShape(p){
   var btn = document.getElementById('pl-shape'), k = tileOf(p); if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
-  (SHAPES[k] && typeof SHAPES[k] === 'object' ? Promise.resolve(SHAPES[k]) : getJ('g/' + k + '.json').then(function(j){ SHAPES[k] = j; return j; }))
+  (SHAPES[k] && typeof SHAPES[k] === 'object' ? Promise.resolve(SHAPES[k]) : getAll('shapes', 'g/', k).then(function(j){ SHAPES[k] = j; return j; }))
     .then(function(j){
       var lines = j[p.id]; if (!lines || !lines.length) throw 0;
       if (_geom) map.removeLayer(_geom);
@@ -1158,7 +1225,7 @@ function lineStyle(p){
 }
 function queueLines(){ clearTimeout(_lineQ); _lineQ = setTimeout(drawLines, 60); }
 function drawLines(){
-  var on = map.getZoom() >= LINES_ZOOM && !wide() && INDEX;
+  var on = map.getZoom() >= LINES_ZOOM && !wide() && SRC.length;
   document.getElementById('legend').style.display = on && SHOWKEY ? 'block' : 'none';
   if (!on) { _lineLayer.clearLayers(); _lines = {}; return; }
   var b = map.getBounds().pad(0.15), want = {}, need = {};
@@ -1183,9 +1250,9 @@ function drawLines(){
   Object.keys(_lines).forEach(function(id){ if (!want[id]) { _lineLayer.removeLayer(_lines[id]); delete _lines[id]; } });
   drawMinor(b);
   Object.keys(need).forEach(function(k){
-    if (!INDEX || INDEX.shapes.indexOf(k) === -1) { SHAPES[k] = {}; return; }
+    if (!hasKey('shapes', k)) { SHAPES[k] = {}; return; }
     SHAPES[k] = 'loading';
-    getJ('g/' + k + '.json').then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
+    getAll('shapes', 'g/', k).then(function(j){ SHAPES[k] = j; render(); }, function(){ delete SHAPES[k]; });
   });
 }
 
@@ -1199,17 +1266,16 @@ function minorPasses(f){
 function drawMinor(b){
   var sig = FSEL.join(',');
   if (sig !== _minorSig) { Object.keys(_minorDrawn).forEach(function(k){ _lineLayer.removeLayer(_minorDrawn[k]); }); _minorDrawn = {}; _minorSig = sig; }
-  var have = {}; ((INDEX && INDEX.minor) || []).forEach(function(k){ have[k] = 1; });
   var vis = {};
   for (var y = Math.floor(b.getSouth() / TILE); y <= Math.floor(b.getNorth() / TILE); y++)
-    for (var x = Math.floor(b.getWest() / TILE); x <= Math.floor(b.getEast() / TILE); x++) { var k = y + '_' + x; if (have[k]) vis[k] = 1; }
+    for (var x = Math.floor(b.getWest() / TILE); x <= Math.floor(b.getEast() / TILE); x++) { var k = y + '_' + x; if (hasKey('minor', k)) vis[k] = 1; }
   Object.keys(_minorDrawn).forEach(function(k){ if (!vis[k]) { _lineLayer.removeLayer(_minorDrawn[k]); delete _minorDrawn[k]; } });
   Object.keys(vis).forEach(function(k){
     if (_minorDrawn[k]) return;
     if (MINOR[k] === 'loading') return;
     if (!MINOR[k]) {
       MINOR[k] = 'loading';
-      getJ('m/' + k + '.json').then(function(j){ MINOR[k] = j; queueLines(); }, function(){ MINOR[k] = []; });
+      getAll('minor', 'm/', k).then(function(j){ MINOR[k] = j; queueLines(); }, function(){ MINOR[k] = []; });
       return;
     }
     var g = L.layerGroup();
