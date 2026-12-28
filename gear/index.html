@@ -64,6 +64,8 @@
   .lock{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:6px 0 10px;font-size:13px}
   .bk{border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}.bk ul{margin:4px 0 0;padding-left:18px;font-size:13px}
   .bk-ok{background:var(--good-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}.bk-bad{background:var(--bad-bg);border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px}
+  .pu{border:1.5px solid var(--rule);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:14px;background:var(--card)}.pu-set{margin:6px 0 2px}.pu-acts{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:6px}
+  .pu-map{position:relative;z-index:0;height:220px;border-radius:10px;overflow:hidden;margin:6px 0 2px;background:var(--rule)}
   .pg{background:var(--good-bg);border-radius:10px;padding:10px 12px;margin:8px 0 10px;font-size:14px}
   .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
   .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
@@ -819,24 +821,133 @@ function mineDeals(){
     body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
   });
 }
+// ---- Pickup (SQL gear_pickup_*): set a day, an hour and a spot on the map, right in the deal chat. Free time is
+// opt-in and only the hours you're BOTH free come back. One suggests, the other says OK, and the OK puts a private
+// plan with just the two of you on both calendars (and a pin only you two see on the map).
+function needLeaflet(){
+  if (window.L) return Promise.resolve(window.L);
+  if (!needLeaflet._p) needLeaflet._p = new Promise(function(ok, bad){
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+    var js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.onload = function(){ ok(window.L); }; js.onerror = function(){ needLeaflet._p = null; bad(); }; document.head.appendChild(js);
+  });
+  return needLeaflet._p;
+}
+function spotSearch(q, lat, lng){
+  return fetch('https://photon.komoot.io/api/?limit=6&lang=en&q=' + encodeURIComponent(q) + (lat != null ? '&lat=' + lat + '&lon=' + lng : '')).then(function(r){ return r.json(); }).then(function(j){
+    return ((j && j.features) || []).map(function(f){ var p = f.properties || {};
+      var where = [p.street ? (p.housenumber ? p.housenumber + ' ' : '') + p.street : '', p.city || p.town || p.village || ''].filter(Boolean).join(', ');
+      return { name:p.name || where || q, sub:p.name ? where : '', lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0] }; });
+  }, function(){ return []; });
+}
+function puWhen(date, sh, eh){ var d = new Date(date + 'T12:00:00'); return d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) + ' · ' + hourLabel(sh) + '–' + hourLabel(Number(eh) % 24); }
+function puMapLink(p){ return '/outdoors/?at=' + Number(p.lat).toFixed(5) + ',' + Number(p.lng).toFixed(5) + ',16'; }
+function drawPickup(box, offerId, home, force){
+  var c = sb(); if (!box || !c) return;
+  if (box.dataset.mode === 'form' && !force) return;
+  c.rpc('gear_pickup_get', { p_offer:offerId }).then(function(r){
+    var p = r.data; if (!box.isConnected) return;
+    if (r.error || !p || !p.ok) { box.innerHTML = ''; return; }   // closed deal (or the pickup SQL isn't in yet): just the chat
+    var sig = JSON.stringify(p); if (!force && box.dataset.sig === sig) return; box.dataset.sig = sig;
+    var who = esc(p.other_name || 'They'), h = '<div class="pu"><b>📍 Pickup</b>';
+    var where = p.place_name ? ' at <b>' + esc(p.place_name) + '</b>' : '', map = p.lat != null ? '<a href="' + puMapLink(p) + '" target="_blank" rel="noopener">Open on the map</a>' : '';
+    if (p.status === 'agreed') {
+      h += '<div class="pu-set">✅ ' + puWhen(p.date, p.start_hour, p.end_hour) + where + '</div><div class="hint">It’s on both your calendars.</div>'
+        + '<div class="pu-acts">' + map + (p.plan_id ? '<a href="/?open=plan:' + encodeURIComponent(p.plan_id) + '">Open in calendar</a>' : '') + '<a href="#" data-pu="change">Change</a><a href="#" data-pu="cancel">Call it off</a></div>';
+    } else if (p.status === 'proposed' && !p.mine) {
+      h += '<div class="pu-set">' + who + ' suggests <b>' + puWhen(p.date, p.start_hour, p.end_hour) + '</b>' + where + '</div>'
+        + '<div class="pu-acts">' + map + '</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn small good" data-pu="agree">Sounds good</button><button class="btn small ghost" data-pu="change">Suggest another</button></div>';
+    } else if (p.status === 'proposed') {
+      h += '<div class="pu-set">You suggested <b>' + puWhen(p.date, p.start_hour, p.end_hour) + '</b>' + where + '</div><div class="hint">Waiting for ' + who + ' to say OK. Once they do, it goes on both your calendars.</div>'
+        + '<div class="pu-acts">' + map + '<a href="#" data-pu="change">Change</a><a href="#" data-pu="cancel">Call it off</a></div>';
+    } else { box.innerHTML = ''; return pickupForm(box, offerId, p, home); }
+    box.innerHTML = h + '</div>'; box.dataset.mode = 'view';
+    box.querySelectorAll('[data-pu]').forEach(function(b){ b.onclick = function(e){ e.preventDefault(); var a = b.dataset.pu;
+      if (a === 'change') return pickupForm(box, offerId, p, home);
+      if (a === 'cancel') { if (!window.confirm('Call off this pickup? It comes off both calendars.')) return; c.rpc('gear_pickup_cancel', { p_offer:offerId }).then(function(){ toast('Pickup called off'); drawPickup(box, offerId, home, true); }); }
+      if (a === 'agree') { b.disabled = true; c.rpc('gear_pickup_agree', { p_offer:offerId }).then(function(x){ toast(x.data && x.data.ok ? 'Pickup set — it’s on both your calendars 🎉' : (x.data && x.data.error) || 'Couldn’t save'); drawPickup(box, offerId, home, true); }); }
+    }; });
+  });
+}
+function pickupForm(box, offerId, p, home){
+  var c = sb(), who = esc(p.other_name || 'They');
+  var f = { date:p.date || '', sh:p.start_hour != null ? p.start_hour : 17, eh:p.end_hour != null ? p.end_hour : 18, place:p.place_name || '', lat:p.lat, lng:p.lng };
+  var tmin = new Date(); tmin.setHours(12); var tmax = new Date(Date.now() + 60 * 86400000), iso = function(x){ return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  var hours = function(sel, from, to){ var o = ''; for (var hh = from; hh <= to; hh++) o += '<option value="' + hh + '"' + (hh === sel ? ' selected' : '') + '>' + hourLabel(hh % 24) + (hh === 24 ? ' (midnight)' : '') + '</option>'; return o; };
+  var free;
+  if (!p.me_free) free = '<button class="btn small ghost" id="pu-free">🗓️ Use my free time</button><div class="hint">' + who + ' only ever sees the hours you’re <b>both</b> free in the next week, never your whole calendar. Work and sleep stay private.</div>';
+  else if (!p.other_free) free = '<div class="hint">You’ve shared your free time. Once ' + who + ' shares theirs, the hours you’re both free show up here. <a href="#" id="pu-unfree">Stop sharing</a></div>';
+  else free = (p.overlap && p.overlap.length
+      ? '<div class="hint" style="margin:0 0 4px">You’re both free:</div><div class="chips" id="pu-slots">' + p.overlap.map(function(o, i){ return '<button class="chip" data-i="' + i + '">' + puWhen(o.date, o.s, o.e) + '</button>'; }).join('') + '</div>'
+      : '<div class="hint">No hours where you’re both free in the next week. Pick a time below.</div>') + '<div class="hint"><a href="#" id="pu-unfree">Stop sharing my free time</a></div>';
+  box.dataset.mode = 'form';
+  box.innerHTML = '<div class="pu"><b>📍 Set up pickup</b>' + '<div style="margin:6px 0">' + free + '</div>'
+    + '<div class="row2"><div class="field"><label>Day</label><input type="date" id="pu-d" min="' + iso(tmin) + '" max="' + iso(tmax) + '" value="' + esc(f.date) + '"/></div>'
+    + '<div class="field"><label>From</label><select id="pu-s">' + hours(f.sh, 0, 23) + '</select></div><div class="field"><label>To</label><select id="pu-e">' + hours(f.eh, 1, 24) + '</select></div></div>'
+    + '<div class="field typeahead"><label>Where</label><input type="text" id="pu-q" autocomplete="off" placeholder="Search a café, shop, trailhead lot…"/><div class="tbox" id="pu-res"></div></div>'
+    + '<div id="pu-map" class="pu-map"></div><div class="hint">Search, or tap the map to drop the pin.</div>'
+    + '<div class="field"><label>Name the spot</label><input type="text" id="pu-n" maxlength="120" value="' + esc(f.place) + '" placeholder="e.g. Adventure Centre, by the bike racks"/></div>'
+    + '<div class="hint">Pick somewhere public and busy. Check the gear before you pay.</div><div class="err" id="pu-err"></div>'
+    + '<div style="display:flex;gap:6px"><button class="btn small" id="pu-go">Suggest this pickup</button>' + (p.status !== 'none' ? '<button class="btn small ghost" id="pu-back">Never mind</button>' : '') + '</div></div>';
+  var $ = function(id){ return box.querySelector('#' + id); }, mp = null, pin = null;
+  function setPin(lat, lng, pan){ f.lat = lat; f.lng = lng; if (!mp) return; if (pin) pin.setLatLng([lat, lng]); else pin = L.marker([lat, lng]).addTo(mp); if (pan) mp.setView([lat, lng], Math.max(mp.getZoom(), 16)); }
+  needLeaflet().then(function(){
+    if (!box.isConnected || !$('pu-map')) return;
+    var lat0 = f.lat != null ? f.lat : home.lat != null ? home.lat : PREFS.lat != null ? PREFS.lat : 49.28, lng0 = f.lat != null ? f.lng : home.lat != null ? home.lng : PREFS.lng != null ? PREFS.lng : -123.12;
+    mp = L.map($('pu-map'), { zoomControl:true, attributionControl:true }).setView([lat0, lng0], f.lat != null ? 16 : 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' }).addTo(mp);
+    if (f.lat != null) setPin(f.lat, f.lng, false);
+    mp.on('click', function(e){ setPin(e.latlng.lat, e.latlng.lng, false); });
+    setTimeout(function(){ mp.invalidateSize(); }, 150);
+  }, function(){ $('pu-map').innerHTML = '<div class="hint" style="padding:10px">Couldn’t load the map. Search for the spot instead.</div>'; });
+  var fr = $('pu-free'); if (fr) fr.onclick = function(){ fr.disabled = true; c.rpc('gear_pickup_share_free', { p_offer:offerId, p_on:true }).then(function(){ drawPickup(box, offerId, home, true); }); };
+  var uf = $('pu-unfree'); if (uf) uf.onclick = function(e){ e.preventDefault(); c.rpc('gear_pickup_share_free', { p_offer:offerId, p_on:false }).then(function(){ toast('Stopped sharing your free time'); drawPickup(box, offerId, home, true); }); };
+  var sl = $('pu-slots'); if (sl) sl.onclick = function(e){ var b = e.target.closest('[data-i]'); if (!b) return; var o = p.overlap[Number(b.dataset.i)];
+    $('pu-d').value = o.date; $('pu-s').value = o.s; $('pu-e').value = Math.min(o.s + 1, o.e); sl.querySelectorAll('.chip').forEach(function(x){ x.classList.toggle('on', x === b); }); };
+  $('pu-s').onchange = function(){ var a = Number($('pu-s').value); if (Number($('pu-e').value) <= a) $('pu-e').value = a + 1; };
+  var q = $('pu-q'), res = $('pu-res'), qt;
+  q.addEventListener('input', function(){ clearTimeout(qt); var v = q.value.trim(); if (v.length < 3) { res.style.display = 'none'; return; }
+    qt = setTimeout(function(){ var ctr = mp ? mp.getCenter() : null; spotSearch(v, ctr ? ctr.lat : home.lat, ctr ? ctr.lng : home.lng).then(function(list){
+      if (q.value.trim() !== v) return;
+      res.style.display = list.length ? 'block' : 'none';
+      res.innerHTML = list.map(function(x, i){ return '<div data-r="' + i + '"><b>' + esc(x.name) + '</b>' + (x.sub ? ' <span style="color:var(--soft)">' + esc(x.sub) + '</span>' : '') + '</div>'; }).join('');
+      res.querySelectorAll('[data-r]').forEach(function(el){ el.onclick = function(){ var x = list[Number(el.dataset.r)]; setPin(x.lat, x.lng, true); if (!$('pu-n').value.trim()) $('pu-n').value = x.name.slice(0, 120); q.value = ''; res.style.display = 'none'; }; });
+    }); }, 300); });
+  var bk = $('pu-back'); if (bk) bk.onclick = function(){ box.dataset.mode = ''; drawPickup(box, offerId, home, true); };
+  $('pu-go').onclick = function(){
+    var err = $('pu-err'), dd = $('pu-d').value, s = Number($('pu-s').value), e = Number($('pu-e').value), nm = $('pu-n').value.trim();
+    if (!dd) return err.textContent = 'Pick a day.'; if (e <= s) return err.textContent = 'The end time needs to be after the start.';
+    if (f.lat == null) return err.textContent = 'Drop a pin on the map (search or tap).'; if (!nm) return err.textContent = 'Give the spot a name so you both know where to stand.';
+    err.textContent = ''; this.disabled = true; var btn = this;
+    c.rpc('gear_pickup_propose', { p_offer:offerId, p_date:dd, p_start:s, p_end:e, p_place:nm, p_lat:Math.round(f.lat * 1e5) / 1e5, p_lng:Math.round(f.lng * 1e5) / 1e5 }).then(function(x){
+      if (x.data && x.data.ok) { toast('Sent — ' + (p.other_name || 'they') + ' just needs to say OK'); box.dataset.mode = ''; drawPickup(box, offerId, home, true); }
+      else { btn.disabled = false; err.textContent = (x.data && x.data.error) || (x.error && x.error.message) || 'Couldn’t send'; }
+    });
+  };
+}
 function openDeal(offerId){
   var c = sb();
   c.rpc('gear_my_deals').then(function(r){
     var d = (r.data || []).filter(function(x){ return x.offer_id === offerId; })[0];
     if (!d) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This chat isn’t available.</div>'); return; }
     var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + money(d.amount) + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
+      + '<div id="ch-pu"></div>'
       + '<div class="chat" id="chat"><div class="hint">Loading…</div></div>'
-      + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Set up pickup — where and when works?"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
+      + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Say hi, ask about the gear…"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
       + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div><div id="ch-bk"></div>'
       + (d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
       + '<a href="#" id="ch-view" style="display:inline-block;margin-top:10px;font-size:13px">View listing</a>');
     s.querySelector('#x').onclick = closeSheet;
     s.querySelector('#ch-view').onclick = function(e){ e.preventDefault(); openListing(d.listing_id); };
-    if (d.i_am === 'buyer') c.from('gear_listings').select('item').eq('id', d.listing_id).maybeSingle().then(function(x){
-      var el = s.querySelector('#ch-bk'); if (el && x.data && G.isBike(x.data.item)) { el.innerHTML = bikeCheckHtml(true); bindBikeCheck(el); } });
+    var home = { lat:null, lng:null }, pu = s.querySelector('#ch-pu');
+    c.from('gear_listings').select('item, lat, lng').eq('id', d.listing_id).maybeSingle().then(function(x){
+      if (x.data) { home.lat = x.data.lat; home.lng = x.data.lng; }
+      var el = s.querySelector('#ch-bk'); if (d.i_am === 'buyer' && el && x.data && G.isBike(x.data.item)) { el.innerHTML = bikeCheckHtml(true); bindBikeCheck(el); }
+      drawPickup(pu, offerId, home, true);
+    });
     var seen = 0;
     function load(){ c.from('gear_messages').select('*').eq('offer_id', offerId).order('created_at', { ascending:true }).then(function(x){
       var el = document.getElementById('chat'); if (!el) return clearInterval(openDeal._poll);
+      drawPickup(pu, offerId, home, false);
       var ms = x.data || []; if (ms.length === seen && seen) return; seen = ms.length;
       el.innerHTML = ms.length ? ms.map(function(m){ return '<div class="msg' + (m.from_id === ME.id ? ' mine' : '') + '">' + esc(m.text) + '<i>' + ago(m.created_at) + '</i></div>'; }).join('') : '<div class="hint">' + (d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>';
       el.scrollTop = el.scrollHeight;
@@ -845,7 +956,7 @@ function openDeal(offerId){
     s.querySelector('#ch-s').onclick = function(){ var t = s.querySelector('#ch-t'), v = t.value.trim(); if (!v) return; t.value = '';
       c.from('gear_messages').insert({ offer_id:offerId, from_id:ME.id, text:v.slice(0, 1000) }).then(function(x){ if (x.error) { toast('Couldn’t send'); t.value = v; } else { seen = -1; load(); } }); };
     var so = s.querySelector('#ch-sold'); if (so) so.onclick = function(){ c.from('gear_listings').update({ status:'sold', sold_price:d.amount }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Marked sold 🎉'); openDeal(offerId); }); };
-    var rl = s.querySelector('#ch-relist'); if (rl) rl.onclick = function(){ if (!window.confirm('Put it back on the market? Other buyers can make offers again.')) return; c.from('gear_listings').update({ status:'active' }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Back on the market'); }); };
+    var rl = s.querySelector('#ch-relist'); if (rl) rl.onclick = function(){ if (!window.confirm('Put it back on the market? Other buyers can make offers again. Any pickup you set comes off both calendars.')) return; c.rpc('gear_pickup_cancel', { p_offer:offerId }).then(function(){}, function(){}).then(function(){ return c.from('gear_listings').update({ status:'active' }).eq('id', d.listing_id); }).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Back on the market'); }); };
   });
 }
 function mineSizes(){ document.getElementById('mine-body').innerHTML = sizesFormHtml(); bindSizes(document.getElementById('mine-body'), function(){ toast('Sizes saved'); }); }
