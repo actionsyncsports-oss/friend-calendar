@@ -17,9 +17,10 @@
   @media(prefers-color-scheme:dark){:root{--ink:#e8eeea;--paper:#111618;--card:#192024;--rule:#2c363a;--soft:#9aa8ad;--good:#6fb283;--busy:#e0786c;--larch-bg:#3b3216;--accent:#7db4cb;--accent-bg:#1d3440}}
   *{box-sizing:border-box;min-width:0}
   body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 var(--sans)}
-  header{background:#1f2a2e;color:#eef3ef;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:2}
-  header b{font:400 20px var(--serif);margin-right:auto}header b span{color:#e2862a}
-  header small{color:#b9c6c1;font-size:13px;display:block;font-family:var(--sans)}
+  /* The shared ActionSync bar (/actionsync-header.js) sits in #as-header; admin keeps it pinned to the top. */
+  #as-header{position:sticky;top:0;z-index:1500}
+  .ash-slot{justify-content:flex-end}
+  .ash-slot .btn{min-height:36px;background:none;color:inherit;border:1.5px solid currentColor;opacity:.85;font-size:13px;padding:5px 12px}
   main{max-width:720px;margin:0 auto;padding:14px 14px 60px}
   h2{font:400 22px var(--serif);margin:18px 0 8px}
   .tabs{display:flex;gap:6px;margin:4px -14px 6px;padding:0 14px 4px;overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}
@@ -33,7 +34,6 @@
   .btn{min-height:44px;background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:8px 16px;font:700 14px var(--sans);cursor:pointer}
   .btn.g{background:none;color:var(--ink);border:1.5px solid var(--rule)}.btn.x{color:var(--busy)}.btn.ok{background:var(--good);color:#fff}
   .btn:disabled{opacity:.5}
-  header .btn{min-height:38px;background:none;color:#eef3ef;border:1.5px solid #4a585d;font-size:13px;padding:6px 12px}
   .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   label{display:block;font-weight:700;font-size:14px;margin-top:10px}
   input,textarea{width:100%;font:16px var(--sans);padding:10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink);margin-top:3px}
@@ -80,10 +80,12 @@
 </style>
 </head>
 <body>
-<header><b>ActionSync <span>Admin</span><small id="who">Not signed in</small></b><button class="btn" id="refresh" hidden>Refresh</button><button class="btn" id="out" hidden>Sign out</button></header>
+<div id="as-header"></div>
+<button class="btn" id="refresh" hidden>Refresh</button>
 <main id="main"><div class="empty">Loading…</div></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
 <script src="/catalog.js"></script>
+<script src="/actionsync-header.js"></script>
 <script>
 // The admin app keeps its OWN sign-in (a separate storage key), so it can stay signed in as the admin
 // account while the main Friend Calendar app, on the same site and phone, stays signed in as you.
@@ -99,8 +101,7 @@
 
   function signInScreen(msg){
     me = null;
-    document.getElementById('who').textContent = 'Not signed in';
-    document.getElementById('out').hidden = document.getElementById('refresh').hidden = true;
+    document.getElementById('refresh').hidden = true; hdrMe();
     main.innerHTML = '<h2>Admin sign-in</h2><p class="hint">Use the admin account. This is separate from Friend Calendar, the Outdoors map and the ActionSync app, so signing in here doesn’t sign you out of them.</p>'
       + '<form id="f"><label for="em">Email</label><input id="em" type="email" autocomplete="username" required>'
       + '<label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>'
@@ -125,8 +126,7 @@
           return signInScreen(a.error ? 'Couldn’t check admin access: ' + a.error.message : 'That account isn’t an admin.');
         }
         me = s.user;
-        document.getElementById('who').textContent = 'Signed in as ' + (me.email || 'admin');
-        document.getElementById('out').hidden = document.getElementById('refresh').hidden = false;
+        document.getElementById('refresh').hidden = false; hdrMe();
         draw();
       });
     });
@@ -739,7 +739,20 @@
     var pf = e.target.closest('[data-prof]'); if (pf) { view = { user:pf.dataset.prof, picked:null }; window.scrollTo(0, 0); draw(); }
   });
   document.getElementById('refresh').addEventListener('click', function(){ if (me) draw(); });
-  document.getElementById('out').addEventListener('click', function(){ sb.auth.signOut().then(function(){ signInScreen(); }); });
+  // Shared header. Admin has its own sign-in (not actionsync-auth.js), so the avatar is fed the ADMIN account and,
+  // signed in, opens "Signed in as … · Sign out" here instead of going to your personal profile.
+  window.AS = window.AS || {};
+  var hdrCb = [];
+  AS.auth = { user:function(){ return me; }, profile:function(){ return me ? { name:me.email || 'Admin' } : null; },
+              onChange:function(f){ hdrCb.push(f); } };
+  function hdrMe(){ hdrCb.forEach(function(f){ try { f(); } catch (e) {} }); }
+  var HDR = window.ASHeader && ASHeader.mount('#as-header', { app:'admin', title:'Admin', theme:'auto', slot:[document.getElementById('refresh')],
+    onSignIn:function(){ if (!me) signInScreen(); } });
+  if (HDR) HDR.el.querySelector('.ash-me').addEventListener('click', function(e){
+    if (!me) return; e.preventDefault(); e.stopImmediatePropagation();
+    ask({ title:'Signed in as ' + (me.email || 'admin'), text:'This is the admin sign-in, separate from your own ActionSync account.', input:false, ok:'Sign out' })
+      .then(function(v){ if (v != null) sb.auth.signOut().then(function(){ signInScreen(); }); });
+  }, true);
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function(){});
   start();
 })();
