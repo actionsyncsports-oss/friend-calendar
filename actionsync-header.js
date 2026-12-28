@@ -40,7 +40,7 @@ window.ASHeader = (function () {
   // The old separate map address (…outdoors….vercel.app) isn't this project: send its links to the main one.
   var BASE = ON_AS ? '' : location.hostname.indexOf('outdoors') !== -1 ? 'https://friend-calendar-five.vercel.app' : '';
   // Apps whose own address is live. spots/messenger stay on paths until their routing lands in middleware.js.
-  var OWN_HOST = { calendar:1, map:1, profile:1, gear:1, conditions:1, spots:1 };
+  var OWN_HOST = { calendar:1, map:1, profile:1, gear:1, conditions:1, spots:1, messenger:1 };
 
   function app(k) { return APPS.filter(function (a) { return a.k === k; })[0]; }
   function url(k, rest) {
