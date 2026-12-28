@@ -367,6 +367,11 @@
   .rhgrid label{font-size:11px;color:var(--soft);display:block;margin:0}
   .rhgrid select{width:100%;margin-top:2px;font:500 14px var(--sans);padding:6px 3px;border:1.5px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink)}
   #exp-wrap .field input[type=time]{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
+  .field input[type=datetime-local]{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
+  .pbb{margin-top:6px;font-size:13px;padding:7px 10px;border-radius:8px;background:var(--accent-bg);color:var(--ink)}
+  .pbb a{color:inherit;text-decoration:none}
+  .pbb.late{background:var(--larch-bg);border-left:3px solid var(--busy)}
+  .pbb-go{margin-top:6px}
   .field input[type=date]{width:100%;padding:7px 2px;border:none;border-bottom:1.5px solid var(--rule);background:transparent;border-radius:0;font:500 15px var(--sans);color:var(--ink)}
   .addrow{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:1.5px solid var(--rule);background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:9px;cursor:pointer;font:inherit;color:var(--ink)}
   .addrow:hover{border-color:var(--accent);background:var(--accent-bg)}
@@ -2933,7 +2938,7 @@ function renderPlans(){
     html += '<div class="plan-card" data-plan="' + p.id + '"><div class="t">' + esc(p.title) + '</div>'
       + '<div class="m">' + longDate(pw.date) + ', ' + pw.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(creator.name) + '</div>'
       + '<div class="m">' + who + '</div>'
-      + (p.notes ? '<div class="m">' + esc(p.notes) + '</div>' : '') + planMapLine(p);
+      + (p.notes ? '<div class="m">' + esc(p.notes) + '</div>' : '') + planMapLine(p) + planBBHtml(p);
     if (p.creatorId !== viewerId) {
       html += '<div class="rsvp-row">' + ['going','maybe','no'].map(function(st){
         return '<button class="rsvp-btn' + (p.rsvps[viewerId] === st ? ' on' : '') + '" data-plan="' + p.id + '" data-rsvp="' + st + '">' + RSVP_LABEL[st] + '</button>';
@@ -2960,6 +2965,7 @@ function renderPlans(){
   el.innerHTML = html;
   var arc = document.getElementById('plans-archive');
   if (arc) arc.addEventListener('click', function(){ renderPlanArchive(); openSheet(); });
+  bindPlanBB(el);
   function planOf(b, attr){ return PLANS.filter(function(x){ return x.id === b.getAttribute(attr); })[0]; }
   el.querySelectorAll('[data-plan-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(planOf(b, 'data-plan-chat')); }); });
   el.querySelectorAll('[data-plan-ics]').forEach(function(b){ b.addEventListener('click', function(){ var pl = planOf(b, 'data-plan-ics'); downloadIcs('plan.ics', [planToCalItem(pl)]); }); });
@@ -3029,6 +3035,137 @@ function planMapLine(p){
   return '<div class="m">📍 <a href="/outdoors/?at=' + p.lat + ',' + p.lng + ',15&place=' + encodeURIComponent(p.placeId) + '" style="color:var(--accent);font-weight:700">' + esc(p.placeName || 'On the map') + '</a>'
     + (p.visibleTo === 'public' ? ' <span style="color:var(--soft)">· public on the map</span>' : '') + '</div>';
 }
+/* ---------------- BACK BY ON PLANS (SQL 108 as_backby + 109 plan_id) ----------------
+ * The same Back by as the Outdoors map: where you're going, when you'll be back, the friends who should know.
+ * The server reminds you at the time and alerts them after the grace period, even if your phone dies.
+ * From a plan the form starts filled in: the spot, the plan's end time, and the friends on it.
+ * PBB.mine = your running Back by (any, the map's too: one at a time); PBB.rows = running ones you can see
+ * (yours, and friends' that list you as a contact).
+ * ------------------------------------------------------------------------------------- */
+var PBB = { mine:null, rows:[], ok:true };
+function loadPlanBackby(sb){
+  sb = sb || (window.AS && AS.auth && AS.auth.client());
+  if (!sb || !viewerId) return Promise.resolve();
+  var since = new Date(Date.now() - 7 * 86400000).toISOString();
+  return sb.from('as_backby').select('id,user_id,plan_id,where_text,back_by,grace_min,status,contacts,created_at')
+    .in('status', ['out', 'alerted']).gt('created_at', since).order('back_by').then(function(r){
+      if (r.error) {
+        // 108 not run: no Back by at all. 109 not run: Back by works, just not tied to plans.
+        if (/plan_id/.test(r.error.message || '')) { PBB.ok = 'no109'; return sb.from('as_backby').select('id,user_id,where_text,back_by,grace_min,status,contacts,created_at').in('status', ['out', 'alerted']).gt('created_at', since).order('back_by').then(take); }
+        PBB.ok = false; PBB.rows = []; PBB.mine = null; return;
+      }
+      PBB.ok = true; take(r);
+    }, function(){});
+  function take(r){
+    PBB.rows = (r && r.data) || [];
+    PBB.mine = PBB.rows.filter(function(b){ return b.user_id === viewerId; })[0] || null;
+  }
+}
+function bbClock(iso){
+  var d = new Date(iso), t = d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }).replace(' ', '').toLowerCase();
+  return new Date().toDateString() === d.toDateString() ? t : t + ' ' + d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' });
+}
+// When a plan ends, as a real moment (the plan's own town/zone).
+function planEndMs(p){ return zonedWallClockToUtc(p.date, p.end, placeZone(p.area, p.creatorId)); }
+// The Back by bits on a plan card: your timer, friends' on this plan, or the button to start one.
+function planBBHtml(p){
+  if (!PBB.ok || !p.rsvps[viewerId] || p.rsvps[viewerId] === 'no' || planIsPast(p)) return '';
+  var h = '', mine = PBB.mine;
+  PBB.rows.filter(function(b){ return b.plan_id === p.id && b.user_id !== viewerId; }).forEach(function(b){
+    var late = b.status === 'alerted';
+    h += '<div class="pbb' + (late ? ' late' : '') + '"><a href="/profile/?backby=' + encodeURIComponent(b.id) + '">' + (late ? '⚠️ <b>' + esc(memberInfo(b.user_id).name) + ' isn’t back yet</b> — was due ' : '⏰ ' + esc(memberInfo(b.user_id).name) + ' is back by ')
+      + esc(bbClock(b.back_by)) + '</a></div>';
+  });
+  if (mine && mine.plan_id === p.id) {
+    var n = (mine.contacts || []).length;
+    h += '<div class="pbb mine' + (mine.status === 'alerted' ? ' late' : '') + '">' + (mine.status === 'alerted' ? '⚠️ <b>Your friends were told you’re not back.</b> ' : '⏰ <b>Back by ' + esc(bbClock(mine.back_by)) + '</b> · ')
+      + n + (n === 1 ? ' friend knows' : ' friends know')
+      + '<div class="acts" style="margin-top:6px"><button class="btn small" data-pbb-back="' + esc(mine.id) + '">I’m back</button><button class="btn small ghost" data-pbb-more="' + esc(mine.id) + '">+30 min</button>'
+      + '<a class="btn small ghost" href="/profile/?backby=' + encodeURIComponent(mine.id) + '">Details</a></div></div>';
+  } else if (!mine && planEndMs(p) > Date.now() - 6 * 3600000 && planEndMs(p) < Date.now() + 14 * 86400000) {
+    h += '<button class="btn small ghost pbb-go" data-pbb-start="' + esc(p.id) + '">⏰ Back by</button>';
+  }
+  return h;
+}
+function bindPlanBB(root){
+  root.querySelectorAll('[data-pbb-start]').forEach(function(b){ b.addEventListener('click', function(){
+    openPlanBackBy(PLANS.filter(function(x){ return x.id === b.dataset.pbbStart; })[0]);
+  }); });
+  root.querySelectorAll('[data-pbb-back],[data-pbb-more]').forEach(function(b){ b.addEventListener('click', function(){
+    var sb = AS.auth.client(), m = PBB.mine; if (!sb || !m) return;
+    var back = !!b.dataset.pbbBack, rec = back ? { status:'back', back_at:new Date().toISOString() }
+      : { back_by:new Date(Math.max(Date.now(), new Date(m.back_by).getTime()) + 30 * 60000).toISOString() };
+    b.disabled = true;
+    sb.from('as_backby').update(rec).eq('id', m.id).select('id').then(function(r){
+      if (r.error || !r.data || !r.data.length) { b.disabled = false; showToast('Couldn’t save — ' + ((r.error && r.error.message) || 'try again')); return; }
+      showToast(back ? (m.status === 'alerted' ? 'Welcome back — your friends have been told you’re OK' : 'Welcome back!') : 'Added 30 min — now back by ' + bbClock(rec.back_by));
+      loadPlanBackby(sb).then(function(){ renderPlans(); renderDaySheetIfOpen(); });
+    }, function(){ b.disabled = false; showToast('Couldn’t save — check your connection.'); });
+  }); });
+}
+function openPlanBackBy(p){
+  if (!p) return;
+  var sb = AS.auth.client(); if (!sb || !viewerId) return;
+  var pad = function(n){ return ('0' + n).slice(-2); }, local = function(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  var end = planEndMs(p), def = new Date(end > Date.now() + 15 * 60000 ? end : Date.now() + 3 * 3600000);
+  def.setMinutes(Math.ceil(def.getMinutes() / 15) * 15, 0, 0);
+  var friends = PEOPLE.filter(function(x){ return x.id !== viewerId; });
+  var contacts = {}, grace = 30;
+  friends.forEach(function(f){ var st = p.rsvps[f.id]; if (st === 'going' || st === 'maybe' || f.id === p.creatorId) contacts[f.id] = true; });
+  var draft = { where:[p.spot || p.placeName || p.title, townTitle(p.area)].filter(Boolean).filter(function(x, i, a){ return a.indexOf(x) === i; }).join(', '), when:local(def), note:p.notes ? String(p.notes).slice(0, 300) : '' };
+  var card = document.getElementById('sheet-card');
+  function keep(){ var a = card.querySelector('#pbb-where'); if (!a) return; draft.where = a.value; draft.when = card.querySelector('#pbb-when').value; draft.note = card.querySelector('#pbb-note').value; }
+  function chip(on, attr, val, label){ return '<button type="button" class="chip' + (on ? ' on' : '') + '" ' + attr + '="' + esc(String(val)) + '">' + label + '</button>'; }
+  function draw(){
+    card.innerHTML = '<h4>⏰ Back by</h4>'
+      + '<div style="font-size:13px;color:var(--soft);margin:-4px 0 10px;line-height:1.45">For <b>' + esc(p.title) + '</b>. If you don’t tap <b>I’m back</b> in time, the friends you pick get an alert with where you went and your note. It runs on the server, so it works even if your phone dies.</div>'
+      + '<div class="field"><label>Where are you going?</label><input type="text" id="pbb-where" maxlength="200" value="' + esc(draft.where) + '" placeholder="Stawamus Chief, 2nd peak"/></div>'
+      + '<div class="field"><label>Back by</label><input type="datetime-local" id="pbb-when" value="' + esc(draft.when) + '"/></div>'
+      + '<div class="chips-row">' + (end > Date.now() + 15 * 60000 ? chip(false, 'data-pbb-at', 'end', 'When the plan ends') : '') + [1, 2, 4, 8].map(function(h){ return chip(false, 'data-pbb-in', h, '+' + h + ' h from now'); }).join('') + '</div>'
+      + '<div class="field" style="margin-top:10px"><label>Alert my friends if I’m this late</label><div class="chips-row">' + [[0, 'Right away'], [15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']].map(function(g){ return chip(grace === g[0], 'data-pbb-grace', g[0], g[1]); }).join('') + '</div></div>'
+      + '<div class="field"><label>Who should know?</label>' + (friends.length ? '<div class="chips-row">' + friends.map(function(f){ return chip(contacts[f.id], 'data-pbb-who', f.id, esc(f.name) + (p.rsvps[f.id] === 'going' ? ' · going' : '')); }).join('') + '</div>'
+          + '<div style="font-size:12px;color:var(--soft);margin-top:4px">Friends on the plan are picked already. Someone at home who isn’t coming is a good pick too. They get a phone alert if they’ve turned on notifications, and it always shows in their Alerts.</div>'
+        : '<div style="font-size:13px;color:var(--soft)">Back by alerts go to friends. Add a friend first.</div>') + '</div>'
+      + '<div class="field"><label>Note for them (optional)</label><textarea id="pbb-note" rows="3" maxlength="500" placeholder="Route, where the car is, who’s with me, gear…">' + esc(draft.note) + '</textarea></div>'
+      + '<div id="pbb-err" style="color:var(--busy);font-size:13px;margin-top:6px"></div>'
+      + '<div class="acts"><button class="btn" id="pbb-go">Start Back by</button><button class="btn ghost" id="pbb-x">Cancel</button></div>';
+  }
+  draw(); openSheet();
+  card.onclick = function(e){
+    var t = e.target.closest('[data-pbb-at],[data-pbb-in],[data-pbb-grace],[data-pbb-who],#pbb-go,#pbb-x'); if (!t) return;
+    if (t.id === 'pbb-x') { card.onclick = null; closeSheet(); return; }
+    keep();
+    if (t.dataset.pbbAt) { var d0 = new Date(end); d0.setSeconds(0, 0); draft.when = local(d0); draw(); return; }
+    if (t.dataset.pbbIn) { draft.when = local(new Date(Date.now() + (+t.dataset.pbbIn) * 3600000)); draw(); return; }
+    if (t.dataset.pbbGrace != null) { grace = +t.dataset.pbbGrace; draw(); return; }
+    if (t.dataset.pbbWho) { contacts[t.dataset.pbbWho] = !contacts[t.dataset.pbbWho]; draw(); return; }
+    var err = card.querySelector('#pbb-err'), who = Object.keys(contacts).filter(function(k){ return contacts[k]; }), when = new Date(draft.when);
+    if (!draft.where.trim()) { err.textContent = 'Say where you’re going.'; return; }
+    if (!draft.when || isNaN(when) || when.getTime() < Date.now() + 5 * 60000) { err.textContent = 'Pick a Back-by time at least a few minutes from now.'; return; }
+    if (when.getTime() > Date.now() + 14 * 86400000) { err.textContent = 'Back by can be up to 14 days away.'; return; }
+    if (!who.length) { err.textContent = 'Pick at least one friend to tell.'; return; }
+    if (who.length > 10) { err.textContent = 'Pick up to 10 friends.'; return; }
+    t.disabled = true; t.textContent = 'Starting…'; err.textContent = '';
+    var row = { where_text:draft.where.trim(), place_id:p.placeId || null, lat:p.placeId ? p.lat : null, lng:p.placeId ? p.lng : null,
+      note:draft.note.trim() || null, back_by:when.toISOString(), grace_min:grace, contacts:who, plan_id:p.id };
+    sb.from('as_backby').insert(row).select('id').then(function(r){
+      if (r.error && /plan_id/.test(r.error.message || '')) {
+        err.textContent = 'Linking a Back by to a plan needs a quick database update first (section 109).';
+        t.disabled = false; t.textContent = 'Start Back by'; return;
+      }
+      if (r.error || !r.data || !r.data.length) {
+        t.disabled = false; t.textContent = 'Start Back by';
+        err.textContent = r.error && /as_backby|schema cache|does not exist/i.test(r.error.message) ? 'Back by needs a quick database update first (section 108).'
+          : r.error && /row-level security/i.test(r.error.message) ? 'Couldn’t start it — every person you pick has to be a friend, and you can have up to 20 a day.'
+          : 'Couldn’t start it: ' + ((r.error && r.error.message) || 'not allowed');
+        return;
+      }
+      card.onclick = null; closeSheet();
+      showToast('Back by is on — ' + who.length + (who.length === 1 ? ' friend' : ' friends') + ' will know if you’re not back by ' + bbClock(row.back_by));
+      loadPlanBackby(sb).then(function(){ renderPlans(); });
+    }, function(){ t.disabled = false; t.textContent = 'Start Back by'; err.textContent = 'Couldn’t start it — check your connection.'; });
+  };
+}
 // "Plan something here" from the map: pick a day (each shows who's free), then the usual plan form with the spot set.
 function openPlanAt(place){
   var ids = activeIds(), card = document.getElementById('sheet-card'), rows = '';
@@ -3075,7 +3212,7 @@ function dayPlansHtml(date){
     var onlyMe = Object.keys(p.rsvps).filter(function(id){ return id !== viewerId && p.rsvps[id] !== 'no'; }).length === 0;
     return '<div class="plan-card"><div class="t">' + esc(p.title) + '</div>'
       + '<div class="m">' + x.w.text + (p.area ? ', ' + esc(p.area) : '') + (p.spot ? ', at ' + esc(p.spot) : '') + '. Set up by ' + esc(mineMade ? 'you' : memberInfo(p.creatorId).name) + '</div>'
-      + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>' + planMapLine(p)
+      + '<div class="m">' + who + (onlyMe && mineMade ? ' <span style="color:var(--soft)">— nobody else has answered yet</span>' : '') + '</div>' + planMapLine(p) + planBBHtml(p)
       + (x.mine && !mineMade ? '<div class="rsvp-row">' + ['going','maybe','no'].map(function(k){
           return '<button class="rsvp-btn' + (st === k ? ' on' : '') + '" data-dp-rsvp="' + k + '" data-dp="' + p.id + '">' + RSVP_LABEL[k] + '</button>'; }).join('') + '</div>' : '')
       + '<div class="acts">' + (x.mine ? '<button class="btn small ghost" data-dp-chat="' + p.id + '">Open chat</button>' : '<button class="btn small" data-dp-join="' + p.id + '">I’m in</button>')
@@ -3084,6 +3221,7 @@ function dayPlansHtml(date){
 }
 function bindDayPlans(card){
   function planOf(id){ return PLANS.filter(function(x){ return x.id === id; })[0]; }
+  bindPlanBB(card);
   card.querySelectorAll('[data-dp-rsvp]').forEach(function(b){ b.addEventListener('click', function(){ answerPlan(planOf(b.dataset.dp), b.dataset.dpRsvp); }); });
   card.querySelectorAll('[data-dp-chat]').forEach(function(b){ b.addEventListener('click', function(){ openPlanChat(planOf(b.dataset.dpChat)); }); });
   card.querySelectorAll('[data-dp-edit]').forEach(function(b){ b.addEventListener('click', function(){ renderEditPlan(planOf(b.dataset.dpEdit)); }); });
@@ -7282,7 +7420,7 @@ function refreshAlertsData(){
   if (!(window.AS && AS.auth)) return Promise.resolve();
   var sb = AS.auth.client();
   if (!sb) return Promise.resolve();
-  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb) ]).then(function(){ renderBadges(); })
+  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb), loadPlanBackby(sb) ]).then(function(){ renderBadges(); })
     .catch(function(e){ console.warn('[friend-calendar] alerts refresh failed:', e && e.message); });
 }
 function renderNotifsList(){
@@ -9765,6 +9903,7 @@ function loadPeopleAndGroups(){
     // before threads keeps that consistent from the first paint.
     .then(function(){ return loadPlans(sb, user.id); })
     .catch(function(e){ console.warn('[friend-calendar] plans load failed:', e && e.message); })
+    .then(function(){ return loadPlanBackby(sb); })
     .then(function(){ return loadPetWalks(sb); })
     .then(function(){ return loadEvents(sb, user.id); })
     .catch(function(e){ console.warn('[friend-calendar] events load failed:', e && e.message); })
