@@ -620,7 +620,7 @@
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
-    <a class="btn" id="msgr-link-btn" href="/messenger/link.html">💬 Move my chats to the Messenger app</a>
+    <a class="btn" id="msgr-link-btn" href="/messenger/link.html">💬 Move my chats to Chat</a>
     <button class="btn ghost" id="install-btn" style="display:none">Install app</button>
     <button class="btn ghost" id="actionsync-sync-btn">ActionSync sync (later)</button>
     <button class="btn ghost signout" id="signout-btn">Sign out</button>
@@ -2816,8 +2816,8 @@ function joinPlan(plan, who){
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
 // Chats live in the Messenger app now (messenger/; SQL 115 keeps chat members in sync on the server).
 // On *.actionsync.com it has its own address; elsewhere (vercel.app, localhost) it's /messenger/ on this site.
-// The header knows the address (calendar.actionsync.com/messenger/ until messenger.actionsync.com is routed).
-var MSG_URL = window.ASHeader && ASHeader.url ? ASHeader.url('messenger') : /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://calendar.actionsync.com/messenger/' : '/messenger/';
+// The header knows the address (Chat lives at chat.actionsync.com/messenger/; messenger.actionsync.com forwards there).
+var MSG_URL = window.ASHeader && ASHeader.url ? ASHeader.url('messenger') : /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://chat.actionsync.com/messenger/' : '/messenger/';
 function goMessenger(q){ location.href = MSG_URL + '?' + (q ? q + '&' : '') + 'from=cal'; }
 function openPlanChat(plan){ if (plan) goMessenger('plan=' + encodeURIComponent(plan.id)); }
 // A Gear pickup (section 112 makes the plan, id 'gear-<deal id>'): its chat lives in Gear, with the deal.
