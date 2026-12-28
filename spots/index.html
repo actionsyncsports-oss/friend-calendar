@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S05';
+var STAMP = 'S06';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -297,17 +297,15 @@ function ringArea(pts){ // m², spherical-ish (fine for spots)
 }
 // Units: metric unless the person picked US units in the shared ActionSync setting (Map is adding it; read only, never our own).
 // Data always stays metric; this is display only.
-function imperial(){
-  var u = window.ASUnits;
-  try { if (u) return typeof u.imperial === 'function' ? !!u.imperial() : typeof u.get === 'function' ? /^(us|imperial)$/i.test(u.get()) : /^(us|imperial)$/i.test(u.system || ''); } catch (e) {}
-  return false;
-}
+// Shared setting: /actionsync-units.js (ASUnits, loaded by the header; the switch is in the header menu).
+function imperial(){ try { return !!(window.ASUnits && ASUnits.imperial()); } catch (e) { return false; } }
 function fmtLen(m){
   if (m == null) return '';
+  if (window.ASUnits && ASUnits.dist) return ASUnits.dist(m);   // same wording in every app
   if (imperial()) { var mi = m / 1609.344; return mi < 0.1 ? Math.round(m * 3.28084) + ' ft' : mi.toFixed(mi < 10 ? 1 : 0) + ' mi'; }
   return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km';
 }
-function fmtElev(m){ return m == null ? '' : imperial() ? Math.round(m * 3.28084).toLocaleString('en-US') + ' ft' : Math.round(m) + ' m'; }
+function fmtElev(m){ if (m != null && window.ASUnits && ASUnits.height) return ASUnits.height(m); return m == null ? '' : imperial() ? Math.round(m * 3.28084).toLocaleString('en-US') + ' ft' : Math.round(m) + ' m'; }
 function climbText(c){ return c ? '↗ ' + fmtElev(c.up) + '  ↘ ' + fmtElev(c.down) + '  (' + fmtElev(c.lo) + '–' + fmtElev(c.hi) + ')' : ''; }
 function fmtArea(m2){
   if (imperial()) { var ac = m2 / 4046.856; return ac < 640 ? (ac < 10 ? ac.toFixed(1) : Math.round(ac).toLocaleString('en-US')) + ' acres' : (m2 / 2589988.11).toFixed(1) + ' sq mi'; }
@@ -1208,6 +1206,12 @@ function openSignIn(after){
 function setMe(u){
   ME = u || null; CREWS = null; FRIENDS = null;
 }
+
+// Units switched in the header menu: redraw what's on screen.
+function onUnits(){ if (VIEW === 'edit' && ED && !DRAW) renderEditor(); else if (VIEW === 'edit' && DRAW) renderEditorBottom(); else if (VIEW === 'view' && VW) renderView(); }
+// The header loads ASUnits after us: listen to its window event, and redraw once when it first shows up (it may say imperial).
+window.addEventListener('asunits', onUnits);
+(function waitUnits(n){ if (window.ASUnits) { if (imperial()) onUnits(); return; } if (n < 40) setTimeout(function(){ waitUnits(n + 1); }, 250); })(0);
 
 // ---------- start ----------
 function start(){
