@@ -733,12 +733,12 @@ function editListing(l){
   });
 }
 
-// ---- Makers (SQL section 115): handmade goods, no food or drinks. Same listings, photos, offers, chat and pickup
+// ---- Makers (SQL section 117): handmade goods, no food or drinks. Same listings, photos, offers, chat and pickup
 // as Gear, plus a set price with stock or made to order ("I'll take it"), optional offers, and a free shop page
 // with "Find me at" markets and fairs posted by verified local businesses.
 var MF = { sport:null, q:'' }, MK_FEED = [], MK_AT = 0, MY_SHOP;   // MY_SHOP: undefined = not loaded, null = none yet
 function mkStock(l){ return l.made_to_order ? 'Made to order' + (l.make_days ? ' · ready in about ' + l.make_days + (l.make_days === 1 ? ' day' : ' days') : '') : l.status === 'pending' || !l.qty ? 'Sold out for now' : l.qty + ' left'; }
-function mkSetupMsg(e){ return /maker_|kind|schema cache/.test((e && e.message) || '') ? 'Makers needs its one-time database setup (section 115).' : 'Couldn’t load: ' + esc((e && e.message) || 'try again'); }
+function mkSetupMsg(e){ return /maker_|kind|schema cache/.test((e && e.message) || '') ? 'Makers needs its one-time database setup (section 117).' : 'Couldn’t load: ' + esc((e && e.message) || 'try again'); }
 function loadMyShop(force){
   if (!ME) { MY_SHOP = undefined; return Promise.resolve(null); }
   if (MY_SHOP !== undefined && !force) return Promise.resolve(MY_SHOP);
