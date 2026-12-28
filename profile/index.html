@@ -1266,7 +1266,7 @@ function drawFriend(){
   if (f.activity && f.activity.length) h += '<div class="sec">Activity</div>' + f.activity.slice(0, FR_OPEN.activity ? 40 : 6).map(function(s){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : ''].filter(Boolean);
       return '<div class="item"><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '') + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (s.source === 'checkin' ? ' · check-in' : '') + '</div></div>'
-        + (+s.trace_total ? '<b style="white-space:nowrap;color:var(--good)">+' + Math.round(+s.trace_total).toLocaleString() + ' Trace</b>' : '') + '</div>';   // trace_total: fc_friend_profile, SQL section TBD
+        + (+s.trace_total ? '<b style="white-space:nowrap;color:var(--good)">+' + Math.round(+s.trace_total).toLocaleString() + ' Trace</b>' : '') + '</div>';   // trace_total: fc_friend_profile, SQL section 116
     }).join('') + (f.activity.length > 6 ? '<div class="acts"><button class="btn small ghost" data-fmore="activity">' + (FR_OPEN.activity ? 'Show less' : 'Show all ' + f.activity.length) + '</button></div>' : '');
   if (f.taste) h += friendLikesHtml(f);
   if (f.pets && f.pets.length) h += '<div class="sec">Pets</div>' + f.pets.map(function(pt){ return '<div class="item"><span style="font-size:22px">' + (PET_ICON[pt.kind] || '🐾') + '</span><div class="f"><b>' + esc(pt.name || '') + '</b>' + (pt.kind || pt.note ? '<div class="s">' + esc([pt.kind, pt.note].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></div>'; }).join('');
