@@ -82,6 +82,10 @@
   #topbar{display:flex;align-items:center;gap:8px;padding:16px 14px 6px}
   #topbar{position:relative}
   #topbar b{font:400 21px var(--serif);margin-right:auto;white-space:nowrap;display:inline-flex;align-items:center;gap:9px}
+  .has-ash #topbar{padding:0;margin-left:auto;flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+  .has-ash .ash-slot{justify-content:flex-end}
+  .has-ash #more-menu{right:0}
+  @media (max-width:400px){ .has-ash #topbar{gap:4px} .has-ash #topbar button.ibtn{width:32px;height:32px} }
   #topbar .brandmark{height:26px;aspect-ratio:240 / 130;display:block;background:var(--mark) center / contain no-repeat}
   .wordmark{display:inline-block;height:26px;aspect-ratio:1920 / 420;background:var(--wordmark) center / contain no-repeat;vertical-align:middle}
   #topbar{flex-wrap:wrap}
@@ -657,6 +661,7 @@
 <div class="sheet-bg" id="sheet-bg"><div class="sheet-card" id="sheet-card"></div></div>
 
 <script src="actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
 <script src="/catalog.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
@@ -1114,7 +1119,7 @@ function areaOptions(q){
     });
     _areaSearchCache[q] = out;
     return out;
-  }).catch(function(){ return nominatimAreaOptions(q); });
+  }).catch(function(){ return []; });   // no Nominatim fallback: its policy forbids search-as-you-type
 }
 // Real places AND towns, saved as "Rossland, BC · Gyro Park" so the town still matches everyone's town.
 function whereOptions(q){
@@ -1182,18 +1187,6 @@ function watchZone(inputId, when){
   run();
 }
 
-function nominatimAreaOptions(q){
-  return osmFetch('https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&q=' + encodeURIComponent(q))
-    .then(function(rows){
-      var seen = {}, out = [];
-      (rows || []).forEach(function(row){
-        var label = areaLabelFromNominatim(row);
-        if (label && !seen[label]) { seen[label] = 1; out.push(label); _areaTzByLabel[label] = areaTzFromNominatim(row); }
-      });
-      _areaSearchCache[q] = out;
-      return out;
-    }).catch(function(){ return []; });
-}
 
 /* ---------------- DATA ---------------- */
 // An availability BLOCK says "I'm free from `start` to `end` on `date`",
@@ -9594,6 +9587,19 @@ document.getElementById('profile-btn').addEventListener('click', function(){ ren
 // The Outdoors map is the same site and the same sign-in: you arrive there signed in as you.
 document.getElementById('map-btn').addEventListener('click', function(){ location.href = '/outdoors/'; });
 document.getElementById('gear-btn').addEventListener('click', function(){ location.href = '/gear/'; });
+// The shared ActionSync bar (Map's /actionsync-header.js): logo + app switcher, the title, and your photo → profile.
+// The calendar's own buttons (friends, messages, alerts, ⋯) move into its slot as they are. Until that file is
+// live (or if it fails to load) nothing changes and the old Friend Calendar bar stays.
+(function(){
+  if (!window.ASHeader) return;
+  var tb = document.getElementById('topbar'), host = document.createElement('div'), brand = tb.querySelector('b');
+  host.id = 'as-header'; tb.parentNode.insertBefore(host, tb);
+  if (brand) brand.parentNode.removeChild(brand);
+  ['profile-btn', 'map-btn', 'gear-btn'].forEach(function(id){ var b = document.getElementById(id); if (b) b.style.display = 'none'; });   // the switcher and photo cover these
+  document.body.classList.add('has-ash');
+  ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto',
+    onSignIn:function(){ var g = document.getElementById('auth-gate'), i = g && g.querySelector('input'); if (g) g.style.display = 'block'; if (i) i.focus(); } });
+})();
 document.getElementById('biz-btn').addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
 
 /* ---------------- PLAYDATE MATCHING ---------------- */
