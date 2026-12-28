@@ -5048,9 +5048,9 @@ function openBizHome(){
   if (!sb) return;
   Promise.all([sb.rpc('fc_business_stats'), sb.from('friend_calendar_events').select('*').eq('by_user_id', viewerId).eq('public', true),
                sb.from('friend_calendar_bounties').select('*').eq('by_user_id', viewerId).order('created_at', { ascending:false }),
-               sb.from('friend_calendar_signups').select('event_id,party')]).then(function(rs){
+               sb.rpc('fc_signup_counts')]).then(function(rs){   // counts only (SQL 121): a business never reads sign-up rows
     var st = rs[0].data, rows = rs[1].data || [], bounties = rs[2].error ? null : (rs[2].data || []), signed = {};
-    (rs[3].data || []).forEach(function(g){ signed[g.event_id] = (signed[g.event_id] || 0) + g.party; });
+    Object.keys(rs[3].data || {}).forEach(function(k){ signed[k] = rs[3].data[k].signed || 0; });
     var rowById = {}; rows.forEach(function(r){ rowById[r.id] = r; });
     if (st) { BIZ_STATS = st; _bizStatsAt = Date.now(); }
     if (rs[0].error || !st) { card.innerHTML = '<h4>Business tools</h4><div class="form-error">' + esc((rs[0].error && rs[0].error.message) || 'This account isn’t a verified business yet.') + '</div><button class="btn ghost" id="bh-x" style="width:100%;margin-top:10px">Close</button>'; document.getElementById('bh-x').addEventListener('click', closeSheet); return; }
@@ -5448,30 +5448,40 @@ function renderBountyClaims(y){
 function csvCell(v){ v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function renderSignups(row){
   if (!row) return;
-  var card = document.getElementById('sheet-card'), sb = AS.auth.client(), fs = (row.signup && row.signup.fields) || [];
+  var card = document.getElementById('sheet-card'), sb = AS.auth.client(), fs = (row.signup && row.signup.fields) || [], isForm = row.signup && row.signup.mode === 'form';
   card.innerHTML = '<h4>Sign-ups</h4><div style="color:var(--soft);font-size:14px">Loading…</div>'; openSheet();
-  sb.from('friend_calendar_signups').select('id,party,answers,created_at').eq('event_id', row.id).order('created_at').then(function(r){
-    var list = r.data || [], total = list.reduce(function(a, g){ return a + g.party; }, 0), cap = row.signup && row.signup.cap;
+  // SQL 121: hosts see how many, never who. Headcounts are numbers only; a registration form shows what people typed
+  // into *your* form (never their ActionSync account), through fc_signup_list / fc_signup_remove.
+  Promise.all([sb.rpc('fc_signup_counts', { p_events:[row.id] }), isForm ? sb.rpc('fc_signup_list', { p_event:row.id }) : Promise.resolve({ data:[] })]).then(function(rs){
+    var c = (rs[0].data || {})[row.id] || { signed:0, signups:0, choices:{}, ticked:{} }, list = rs[1].data || [], cap = row.signup && row.signup.cap, err = rs[0].error || rs[1].error;
     function ans(g, f){ var v = (g.answers || {})[f.id]; return f.type === 'check' ? (v === 'true' ? '✓' : '') : v || ''; }
-    card.innerHTML = '<h4>Sign-ups: ' + esc(row.title) + '</h4><div style="font-size:13px;color:var(--soft);margin-bottom:8px">' + esc(longDate(row.date)) + ' · <b style="color:var(--ink)">' + total + (cap ? ' of ' + cap : '') + '</b> people · ' + list.length + ' sign-up' + (list.length === 1 ? '' : 's') + '</div>'
-      + (r.error ? '<div class="form-error">' + esc(bizDbErr(r.error.message)) + '</div>' : '')
-      + (list.length ? '<button class="btn small" id="su-csv" style="margin-bottom:8px">Download as a spreadsheet (CSV)</button>' : '')
-      + (list.length ? list.map(function(g){
-          return '<div class="plan-card"><div class="t">' + esc((fs[0] && ans(g, fs[0])) || 'Sign-up') + ' <span style="color:var(--soft);font-weight:500">· ' + g.party + (g.party === 1 ? ' person' : ' people') + '</span></div>'
-            + fs.slice(1).map(function(f){ var a = ans(g, f); return a ? '<div class="m"><b>' + esc(f.label) + ':</b> ' + esc(a) + '</div>' : ''; }).join('')
-            + '<div class="m">' + esc(new Date(g.created_at).toLocaleString()) + '</div><div class="acts"><button class="btn small danger" data-sud="' + g.id + '">Remove</button></div></div>';
-        }).join('') : '<div style="font-size:13px;color:var(--soft)">Nobody yet. Share the sign-up QR code.</div>')
+    var tallies = fs.filter(function(f){ return f.type === 'choice' || f.type === 'check'; }).map(function(f){
+      if (f.type === 'check') return '<div class="m"><b>' + esc(f.label) + ':</b> ' + ((c.ticked || {})[f.id] || 0) + ' of ' + c.signups + ' ticked</div>';
+      var ch = (c.choices || {})[f.id] || {};
+      return '<div class="m"><b>' + esc(f.label) + ':</b> ' + (Object.keys(ch).map(function(k){ return esc(k) + ' ' + ch[k]; }).join(' · ') || '—') + '</div>';
+    }).join('');
+    card.innerHTML = '<h4>Sign-ups: ' + esc(row.title) + '</h4><div style="font-size:13px;color:var(--soft);margin-bottom:8px">' + esc(longDate(row.date)) + ' · <b style="color:var(--ink)">' + c.signed + (cap ? ' of ' + cap : '') + '</b> people · ' + c.signups + (c.signups === 1 ? ' sign-up' : ' sign-ups') + '</div>'
+      + (err ? '<div class="form-error">' + esc(bizDbErr(err.message)) + '</div>' : '')
+      + (tallies ? '<div class="plan-card">' + tallies + '</div>' : '')
+      + (!isForm ? '<div style="font-size:13px;color:var(--soft)">' + (c.signups ? 'You see how many are coming, never who — that’s the deal with people on ActionSync.' : 'Nobody yet. Share the sign-up QR code.') + '</div>'
+        : (list.length ? '<button class="btn small" id="su-csv" style="margin-bottom:8px">Download as a spreadsheet (CSV)</button>'
+          + '<div style="font-size:12px;color:var(--soft);margin-bottom:6px">Only what people typed into your form — never their ActionSync account.</div>' : '')
+        + (list.length ? list.map(function(g){
+            return '<div class="plan-card"><div class="t">' + esc((fs[0] && ans(g, fs[0])) || 'Sign-up') + ' <span style="color:var(--soft);font-weight:500">· ' + g.party + (g.party === 1 ? ' person' : ' people') + '</span></div>'
+              + fs.slice(1).map(function(f){ var a = ans(g, f); return a ? '<div class="m"><b>' + esc(f.label) + ':</b> ' + esc(a) + '</div>' : ''; }).join('')
+              + '<div class="m">' + esc(new Date(g.created_at).toLocaleString()) + '</div><div class="acts"><button class="btn small danger" data-sud="' + esc(g.id) + '">Remove</button></div></div>';
+          }).join('') : '<div style="font-size:13px;color:var(--soft)">Nobody yet. Share the sign-up QR code.</div>'))
       + '<button class="btn ghost" id="su-back" style="width:100%;margin-top:10px">Back</button>';
     document.getElementById('su-back').addEventListener('click', openBizHome);
     var cv = document.getElementById('su-csv'); if (cv) cv.addEventListener('click', function(){
       var lines = [['Signed up', 'People'].concat(fs.map(function(f){ return f.label; })).map(csvCell).join(',')].concat(list.map(function(g){
         return [new Date(g.created_at).toLocaleString(), g.party].concat(fs.map(function(f){ return ans(g, f); })).map(csvCell).join(','); }));
-      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv' }));
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type:'text/csv' }));
       a.download = String(row.title).replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-signups.csv'; document.body.appendChild(a); a.click(); a.remove();
     });
     card.querySelectorAll('[data-sud]').forEach(function(b){ b.addEventListener('click', function(){
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; }
-      sb.from('friend_calendar_signups').delete().eq('id', b.dataset.sud).then(function(r2){ if (r2.error) showToast(r2.error.message); renderSignups(row); });
+      sb.rpc('fc_signup_remove', { p_id:b.dataset.sud }).then(function(r2){ if (r2.error) showToast(r2.error.message); renderSignups(row); });
     }); });
   });
 }
@@ -5519,7 +5529,9 @@ function openRegPage(id){
       + (x.mine_signed ? '<div class="rp-ok" style="font-size:14px">You’re signed up (' + x.mine_signed + '). Sending this again updates it.</div>' : '')
       + '<div class="field"><label>How many people (including you)</label><select id="rp-party">' + Array.apply(null, Array(maxP)).map(function(_, i){ return '<option>' + (i + 1) + '</option>'; }).join('') + '</select></div>'
       + fields.map(regFieldHtml).join('')
-      + (fields.length ? '<div style="font-size:12px;color:var(--soft);margin:-2px 0 8px">What you enter here goes to ' + esc(b.name) + '.</div>' : '')
+      + '<div style="font-size:12px;color:var(--soft);margin:-2px 0 8px">' + (fields.length
+          ? esc(b.name) + ' sees your answers to these questions — never your ActionSync account.'
+          : esc(b.name) + ' sees how many are coming, never who.') + '</div>'
       + '<div class="form-error" id="rp-err"></div><button class="btn" id="rp-go" style="width:100%">' + (fields.length ? 'Register' : 'Sign me up') + '</button>'
       + (x.mine_signed ? '<button class="btn danger" id="rp-cancel" style="width:100%;margin-top:6px">Cancel my sign-up</button>' : ''));
     if (x.mine_signed) document.getElementById('rp-party').value = String(x.mine_signed);
