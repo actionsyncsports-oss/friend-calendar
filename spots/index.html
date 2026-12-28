@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>ActionSync Spots</title>
+<meta name="description" content="Set up your own spot: your area, your lines, bail-outs, picking and fishing spots. Private unless you share it."/>
+<meta property="og:title" content="ActionSync Spots"/>
+<meta property="og:description" content="Set up your own spot: your area, your lines, bail-outs, picking and fishing spots. Private unless you share it."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --scrim:rgba(31,42,46,.4);
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--sans)}
+  a{color:var(--accent)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
+  header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
+  .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
+  .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}
+  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .hlink{font:700 13px var(--sans);color:var(--soft);text-decoration:none;white-space:nowrap}
+  .me{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
+  nav.tabs{max-width:760px;margin:0 auto;display:flex;padding:0 14px}
+  nav.tabs button{flex:1;border:none;background:none;padding:10px 4px;font:700 14px var(--sans);color:var(--soft);border-bottom:3px solid transparent;cursor:pointer}
+  nav.tabs button.on{color:var(--ink);border-bottom-color:var(--ink)}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .btn.good{background:var(--good);color:#fff}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
+  .btn:disabled{opacity:.5}
+  .wide{width:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .chip.sm{padding:4px 9px;font-size:13px}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:18px 0 6px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
+  input[type=text],input[type=number],input[type=search],input[type=email],input[type=password],input[type=datetime-local],select,textarea{width:100%;padding:9px 10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font:500 15px var(--sans);color:var(--ink)}
+  textarea{resize:vertical}
+  .row2{display:flex;gap:10px}.row2>*{flex:1;min-width:0}
+  .hint{font-size:12px;color:var(--soft);margin-top:4px}
+  .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
+  .empty{color:var(--soft);text-align:center;padding:30px 10px}
+  .safety{background:var(--larch-bg);border-radius:10px;padding:10px 12px;margin:10px 0;font-size:13px}
+  .lock{background:var(--accent-bg);border-radius:10px;padding:10px 12px;margin:8px 0;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;margin:8px 0;cursor:pointer;display:flex;gap:12px;align-items:center}
+  .card .ic{font-size:26px;width:36px;text-align:center}
+  .card .bd{flex:1;min-width:0}
+  .card .t{font:700 16px var(--sans)}
+  .meta{font-size:12.5px;color:var(--soft)}
+  .badge{display:inline-block;font:700 11px var(--sans);border-radius:6px;padding:2px 6px;margin:2px 4px 0 0;background:var(--accent-bg);color:var(--accent)}
+  .badge.off{background:var(--good-bg);color:var(--good)}
+  .badge.priv{background:var(--larch-bg);color:var(--ink)}
+  .hero{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px;margin:14px 0}
+  .hero h2{font:400 22px var(--serif);margin:0 0 6px}
+  /* sheets */
+  .sheet-bg{position:fixed;inset:0;background:var(--scrim);z-index:1200;display:none;align-items:flex-end;justify-content:center}
+  .sheet-bg.on{display:flex}
+  .sheet{background:var(--paper);width:100%;max-width:620px;max-height:90vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 18px 26px}
+  .sheet h3{font:400 22px var(--serif);margin:0 0 6px}
+  .x{float:right;border:none;background:none;font-size:22px;color:var(--soft);cursor:pointer;line-height:1}
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;font-size:14px;z-index:1500;display:none;max-width:90vw;text-align:center}
+  /* map screens */
+  #mapscreen{position:fixed;inset:0;display:none;z-index:30;background:var(--paper)}
+  #mapscreen.on{display:block}
+  #map{position:absolute;inset:0}
+  .mtop{position:absolute;top:0;left:0;right:0;z-index:1000;display:flex;gap:8px;align-items:center;padding:10px;pointer-events:none}
+  .mtop>*{pointer-events:auto}
+  .pill{background:var(--card);color:var(--ink);border:1.5px solid var(--rule);border-radius:999px;padding:8px 13px;font:700 14px var(--sans);cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.15);white-space:nowrap}
+  .pill.dark{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .mtitle{flex:1;min-width:0;background:var(--card);border:1.5px solid var(--rule);border-radius:999px;padding:8px 13px;font:700 15px var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 6px rgba(0,0,0,.15);cursor:pointer}
+  .mbot{position:absolute;left:0;right:0;bottom:0;z-index:1000;padding:10px 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none}
+  .mbot>*{pointer-events:auto}
+  .tools{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .tools::-webkit-scrollbar{display:none}
+  .tool{flex:none;background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:8px 10px;min-width:74px;text-align:center;font:700 12.5px var(--sans);color:var(--ink);cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+  .tool span{display:block;font-size:20px;line-height:1.2}
+  .drawbar{background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:10px 12px;box-shadow:0 1px 8px rgba(0,0,0,.2)}
+  .drawbar .row{display:flex;gap:8px;margin-top:8px}
+  .drawbar .row .btn{flex:1;padding:9px 6px}
+  .infobar{background:var(--card);border:1.5px solid var(--rule);border-radius:14px;padding:12px 14px;box-shadow:0 1px 8px rgba(0,0,0,.2);max-height:42vh;overflow-y:auto}
+  .infobar h2{font:400 20px var(--serif);margin:0 0 2px}
+  .irow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--rule);cursor:pointer}
+  .irow .ic{width:26px;text-align:center;font-size:18px}
+  .irow .bd{flex:1;min-width:0}
+  .btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .node{width:16px;height:16px;border-radius:50%;background:#fff;border:3px solid #1f2a2e;margin:-8px 0 0 -8px;box-sizing:border-box}
+  .node.first{background:#1f2a2e}
+  .mid{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.75);border:2px solid #1f2a2e;margin:-6px 0 0 -6px;box-sizing:border-box}
+  .pinic{font-size:22px;line-height:26px;width:30px;height:30px;text-align:center;background:var(--card);border:2px solid #1f2a2e;border-radius:50%;margin:-15px 0 0 -15px;box-sizing:border-box;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .pinic.fz{border-style:dashed;opacity:.85}
+  .months{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin:4px 0 8px}
+  .months .chip{padding:6px 0;text-align:center;font-size:12.5px;border-radius:8px}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin:8px 0}
+  .kv b{color:var(--soft);font-weight:500}
+  .sp-list{max-height:220px;overflow-y:auto;border:1px solid var(--rule);border-radius:10px;padding:6px;margin:4px 0}
+  .sp-list .chip{margin:2px}
+  .sp-list i{color:var(--soft);font-size:11.5px}
+  .leaflet-container{font-family:var(--sans)}
+  #map .leaflet-top{top:54px}
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="hrow">
+    <a class="brand" href="/spots/">📍 Spots <small>ActionSync</small></a>
+    <a class="hlink" id="map-link" href="/outdoors/">🗺 Map</a>
+    <a class="hlink" id="prof-link" href="/profile/?from=spots">👤</a>
+    <button class="me" id="me">Sign in</button>
+  </div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="mine" class="on">Mine</button>
+    <button data-tab="shared">Friends &amp; crews</button>
+    <button data-tab="public">Public</button>
+  </nav>
+</header>
+<div class="wrap" id="main"></div>
+
+<div id="mapscreen">
+  <div id="map"></div>
+  <div class="mtop" id="mtop"></div>
+  <div class="mbot" id="mbot"></div>
+</div>
+
+<div class="sheet-bg" id="sheet-bg"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="/actionsync-auth.js"></script>
+<script>
+// ============================================================
+// ActionSync Spots  (S01)
+//   Set up your own spot: area, lines, bail-outs, picking, fishing, pins.
+//   Tables: as_spots, as_spot_items, as_spot_reports (SQL section 111).
+//   Everything starts private. Picking + fishing items stay private
+//   even inside a shared spot unless you open them up yourself.
+// ============================================================
+var STAMP = 'S01';
+var SQL_SECTION = 111;
+var ME = null, TAB = 'mine', VIEW = 'list';
+var CREWS = null, FRIENDS = null;
+
+// ---------- links to the other apps ----------
+var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
+var MAP_BASE = ON_AS ? 'https://map.actionsync.com/outdoors/' : '/outdoors/';
+var CAL_BASE = ON_AS ? 'https://calendar.actionsync.com/' : '/';
+var PROFILE_URL = ON_AS ? 'https://profile.actionsync.com/' : '/profile/';
+document.getElementById('map-link').href = MAP_BASE;
+document.getElementById('prof-link').href = PROFILE_URL + '?from=spots';
+
+// ---------- what you can draw ----------
+var KINDS = {
+  area:    { icon:'🗺', label:'Area',     plural:'Areas',     shapes:['polygon'], color:'#2f7d5b', hint:'Tap around the edge of your area. Tap the first point to close it, or hit Done.' },
+  line:    { icon:'〰️', label:'Line',     plural:'Lines',     shapes:['line'],    color:'#2f6fd0', hint:'Tap along your line, start to finish. Drag points to fix them.' },
+  bailout: { icon:'🟥', label:'Bail-out', plural:'Bail-outs', shapes:['line'],    color:'#d22f2f', hint:'Tap from where you’d bail off, out to the road, trailhead or safe spot.' },
+  picking: { icon:'🍄', label:'Picking',  plural:'Picking',   shapes:['point', 'polygon'], color:'#b0561c', hint:'' },
+  fishing: { icon:'🎣', label:'Fishing',  plural:'Fishing',   shapes:['point', 'polygon', 'line'], color:'#1f8aa8', hint:'' },
+  pin:     { icon:'📍', label:'Pin',      plural:'Pins',      shapes:['point'],   color:'#1f2a2e', hint:'Tap where it goes.' }
+};
+var KIND_ORDER = ['area', 'line', 'bailout', 'picking', 'fishing', 'pin'];
+var SHAPE_LABEL = { point:'A pin', polygon:'An area', line:'A stretch' };
+var SHAPE_HINT = { point:'Tap where it is.', polygon:'Tap around the edge. Tap the first point to close it, or hit Done.', line:'Tap along the stretch of water.' };
+
+var SPORTS = [['hiking','Hiking'],['running','Trail running'],['walking','Walking'],['dog_walking','Dog walking'],['mtb','Mountain biking'],['gravel','Gravel riding'],['road_cycling','Road cycling'],
+  ['skiing','Alpine skiing'],['snowboarding','Snowboarding'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],
+  ['climbing','Rock climbing'],['bouldering','Bouldering'],['ice_climbing','Ice climbing'],['mountaineering','Mountaineering'],
+  ['canoeing','Canoeing'],['kayaking','Kayaking'],['sup','SUP'],['whitewater','Whitewater'],['surfing','Surfing'],['swimming','Swimming'],
+  ['foraging','Foraging'],['fishing','Fishing'],['other','Other']];
+function sportName(k){ var x = SPORTS.filter(function(s){ return s[0] === k; })[0]; return x ? x[1] : (k || ''); }
+
+// Difficulty by sport. Colours: easy green, intermediate blue, hard black, expert grey-black, extreme red/purple.
+var C_GREEN = '#2e9a4a', C_BLUE = '#2f6fd0', C_BLACK = '#1d1d1d', C_DBL = '#4a4a4a', C_RED = '#d13b5c', C_PURP = '#7c3aed', C_AMBER = '#e0a020', C_ORANGE = '#e8731a';
+var DIFF = {
+  resort: [['green','Green · easy',C_GREEN],['blue','Blue · intermediate',C_BLUE],['black','Black · advanced',C_BLACK],['dbl','Double black · expert',C_DBL],['extreme','Hike-to / extreme',C_RED]],
+  xc:     [['green','Easiest',C_GREEN],['blue','More difficult',C_BLUE],['black','Most difficult',C_BLACK]],
+  ates:   [['simple','Simple (ATES 1)',C_GREEN],['challenging','Challenging (ATES 2)',C_BLUE],['complex','Complex (ATES 3)',C_BLACK]],
+  foot:   [['easy','Easy',C_GREEN],['moderate','Moderate',C_AMBER],['hard','Hard',C_ORANGE],['scramble','Scramble / exposed',C_RED]],
+  mtb:    [['green','Green',C_GREEN],['blue','Blue',C_BLUE],['black','Black',C_BLACK],['dbl','Double black',C_DBL],['pro','Pro line',C_RED]],
+  ride:   [['easy','Easy',C_GREEN],['moderate','Moderate',C_AMBER],['hard','Hard',C_ORANGE]],
+  white:  [['c1','Class I',C_GREEN],['c2','Class II','#79c27b'],['c3','Class III',C_AMBER],['c4','Class IV',C_ORANGE],['c5','Class V',C_RED],['c6','Class VI',C_PURP]],
+  flat:   [['sheltered','Sheltered',C_GREEN],['some','Some exposure',C_AMBER],['exposed','Exposed / open water',C_ORANGE]],
+  climb:  [['easy','Easy approach',C_GREEN],['moderate','Moderate approach',C_AMBER],['hard','Hard approach',C_ORANGE]]
+};
+function diffSet(sport){
+  if (sport === 'skiing' || sport === 'snowboarding') return DIFF.resort;
+  if (sport === 'xc_skiing') return DIFF.xc;
+  if (sport === 'ski_touring' || sport === 'backcountry_skiing') return DIFF.ates;
+  if (sport === 'mtb') return DIFF.mtb;
+  if (sport === 'gravel' || sport === 'road_cycling') return DIFF.ride;
+  if (sport === 'whitewater') return DIFF.white;
+  if (sport === 'canoeing' || sport === 'kayaking' || sport === 'sup' || sport === 'surfing' || sport === 'swimming') return DIFF.flat;
+  if (sport === 'climbing' || sport === 'bouldering' || sport === 'ice_climbing' || sport === 'mountaineering') return DIFF.climb;
+  return DIFF.foot;
+}
+function diffOf(sport, key){ return diffSet(sport).filter(function(d){ return d[0] === key; })[0] || null; }
+var LINE_TYPES = [['trail','Trail'],['run','Ski run'],['route','Route (off-trail)'],['skin','Skin track'],['paddle','Paddle line'],['access','Road / access']];
+var DIRECTIONS = [['both','Both ways'],['oneway','One way'],['up','Up only'],['down','Down only']];
+var SURFACES = ['Dirt','Loam','Rock','Roots','Gravel','Paved','Boardwalk','Wooden features','Scree','Snow','Water'];
+var MTB_STYLE = [['flow','Flow'],['tech','Tech'],['mixed','Mixed']];
+var PIN_TYPES = [['parking','🅿️','Parking'],['trailhead','🚩','Trailhead'],['water','💧','Water'],['camp','⛺','Camp'],['viewpoint','👀','Viewpoint'],['hazard','⚠️','Hazard'],['shelter','🛖','Shelter / hut'],['toilet','🚻','Toilet'],['gate','🚧','Gate'],['cell','📶','Cell signal'],['other','📍','Other']];
+function pinType(k){ return PIN_TYPES.filter(function(p){ return p[0] === k; })[0] || PIN_TYPES[PIN_TYPES.length - 1]; }
+var CELL = [['none','No signal'],['spotty','Spotty'],['good','Good']];
+var MONTHS = ['J','F','M','A','M','J','J','A','S','O','N','D'];
+var MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+var WATER = [['lake','Lake'],['river','River'],['stream','Creek / stream'],['pond','Pond'],['ocean','Ocean'],['estuary','Estuary']];
+var TECH = ['Fly','Spin','Bait','Troll','Shore','Boat','Float tube','Ice','Wading','Crab / prawn trap'];
+var HABITATS = ['Conifer forest','Mixed forest','Deciduous / alder','Old growth','Burn (1–3 yrs)','Clearcut / regrowth','Subalpine','Alpine','Meadow','Riverbank','Wetland','Roadside / edge','Coastal / intertidal'];
+
+// Our own BC / Pacific NW lists (rebuilt from the old wizard's). Names only; the app never says what's safe to eat.
+var PICK_SPECIES = {
+  'Mushrooms': [['Chanterelle','Cantharellus formosus'],['Pine mushroom (matsutake)','Tricholoma murrillianum'],['Morel','Morchella spp.'],['Lobster mushroom','Hypomyces lactifluorum'],
+    ['King bolete (porcini)','Boletus edulis'],['Hedgehog','Hydnum repandum'],['Oyster','Pleurotus spp.'],['Chicken of the woods','Laetiporus conifericola'],['Bear’s head tooth','Hericium abietis'],
+    ['Cauliflower mushroom','Sparassis radicata'],['Shaggy mane','Coprinus comatus'],['Winter chanterelle (yellowfoot)','Craterellus tubaeformis'],['Black trumpet','Craterellus spp.']],
+  'Berries': [['Huckleberry (black)','Vaccinium membranaceum'],['Red huckleberry','Vaccinium parvifolium'],['Oval-leaf blueberry','Vaccinium ovalifolium'],['Saskatoon','Amelanchier alnifolia'],
+    ['Salmonberry','Rubus spectabilis'],['Thimbleberry','Rubus parviflorus'],['Blackcap','Rubus leucodermis'],['Trailing blackberry','Rubus ursinus'],['Himalayan blackberry (invasive)','Rubus armeniacus'],
+    ['Wild strawberry','Fragaria spp.'],['Soapberry','Shepherdia canadensis'],['Salal','Gaultheria shallon'],['Oregon grape','Mahonia spp.'],['Elderberry (blue)','Sambucus cerulea'],['Crowberry','Empetrum nigrum'],['Cranberry (bog)','Vaccinium oxycoccos']],
+  'Greens & more': [['Stinging nettle','Urtica dioica'],['Fiddleheads (ostrich fern)','Matteuccia struthiopteris'],['Miner’s lettuce','Claytonia perfoliata'],['Fireweed shoots','Chamaenerion angustifolium'],
+    ['Wild onion','Allium cernuum'],['Dandelion','Taraxacum officinale'],['Rose hips','Rosa spp.'],['Spruce tips','Picea spp.'],['Labrador tea','Rhododendron groenlandicum'],['Hazelnut','Corylus cornuta']],
+  'Coastal': [['Bull kelp','Nereocystis luetkeana'],['Sea asparagus','Salicornia spp.'],['Dulse','Palmaria palmata'],['Nori (laver)','Pyropia spp.'],['Sea lettuce','Ulva spp.']]
+};
+var FISH_SPECIES = {
+  'Freshwater': [['Rainbow trout','Oncorhynchus mykiss'],['Cutthroat trout','Oncorhynchus clarkii'],['Bull trout','Salvelinus confluentus'],['Dolly Varden','Salvelinus malma'],['Brook trout','Salvelinus fontinalis'],
+    ['Lake trout','Salvelinus namaycush'],['Kokanee','Oncorhynchus nerka'],['Mountain whitefish','Prosopium williamsoni'],['Burbot','Lota lota'],['Arctic grayling','Thymallus arcticus'],
+    ['Yellow perch','Perca flavescens'],['Smallmouth bass','Micropterus dolomieu'],['Largemouth bass','Micropterus salmoides'],['Walleye','Sander vitreus'],['Northern pike','Esox lucius'],['White sturgeon','Acipenser transmontanus']],
+  'Salmon & steelhead': [['Chinook','Oncorhynchus tshawytscha'],['Coho','Oncorhynchus kisutch'],['Sockeye','Oncorhynchus nerka'],['Pink','Oncorhynchus gorbuscha'],['Chum','Oncorhynchus keta'],['Steelhead','Oncorhynchus mykiss']],
+  'Saltwater': [['Halibut','Hippoglossus stenolepis'],['Lingcod','Ophiodon elongatus'],['Rockfish','Sebastes spp.'],['Kelp greenling','Hexagrammos decagrammus'],['Cabezon','Scorpaenichthys marmoratus'],['Surfperch','Embiotocidae']],
+  'Shellfish': [['Dungeness crab','Metacarcinus magister'],['Red rock crab','Cancer productus'],['Spot prawn','Pandalus platyceros'],['Clams','Bivalvia'],['Oysters','Crassostrea gigas']]
+};
+var REGS = [['BC freshwater','https://www2.gov.bc.ca/gov/content/sports-culture/recreation/fishing-hunting/fishing/fishing-regulations'],
+  ['Tidal waters (DFO)','https://www.pac.dfo-mpo.gc.ca/fm-gp/rec/index-eng.html'],['Washington (WDFW)','https://wdfw.wa.gov/fishing/regulations'],['Oregon (ODFW)','https://myodfw.com/fishing']];
+
+// ---------- small helpers ----------
+function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function toast(t){ var el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(function(){ el.style.display = 'none'; }, 3400); }
+function openSheet(html){ var s = document.getElementById('sheet'); s.innerHTML = html; s.scrollTop = 0; document.getElementById('sheet-bg').classList.add('on'); return s; }
+function closeSheet(){ document.getElementById('sheet-bg').classList.remove('on'); }
+document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e.target === this) closeSheet(); });
+function sqlMissing(err){ return err && /as_spot|schema cache|does not exist|function .* not found/i.test(err.message || ''); }
+function errText(err){ return sqlMissing(err) ? 'Spots needs a quick database update first (section ' + SQL_SECTION + ').' : ((err && err.message) || 'Something went wrong'); }
+function hav(a, b){ var R = 6371000, r = Math.PI / 180, dl = (b[0] - a[0]) * r, dg = (b[1] - a[1]) * r;
+  var x = Math.sin(dl / 2) * Math.sin(dl / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dg / 2) * Math.sin(dg / 2); return 2 * R * Math.asin(Math.sqrt(x)); }
+function lineLen(pts){ var t = 0; for (var i = 1; i < pts.length; i++) t += hav(pts[i - 1], pts[i]); return t; }
+function ringArea(pts){ // m², spherical-ish (fine for spots)
+  if (pts.length < 3) return 0; var R = 6378137, r = Math.PI / 180, t = 0;
+  for (var i = 0; i < pts.length; i++) { var a = pts[i], b = pts[(i + 1) % pts.length]; t += (b[1] - a[1]) * r * (2 + Math.sin(a[0] * r) + Math.sin(b[0] * r)); }
+  return Math.abs(t * R * R / 2);
+}
+function fmtLen(m){ return m == null ? '' : m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' km'; }
+function fmtArea(m2){ return m2 < 10000 ? Math.round(m2) + ' m²' : m2 < 1e6 ? (m2 / 10000).toFixed(1) + ' ha' : (m2 / 1e6).toFixed(1) + ' km²'; }
+function centre(pts){ var a = 0, b = 0; pts.forEach(function(p){ a += p[0]; b += p[1]; }); return [a / pts.length, b / pts.length]; }
+function r5(n){ return Math.round(n * 1e5) / 1e5; }
+function monthsText(ms){
+  if (!ms || !ms.length) return '';
+  if (ms.length === 12) return 'All year';
+  var s = ms.slice().sort(function(a, b){ return a - b; }), runs = [], st = s[0], pv = s[0];
+  for (var i = 1; i <= s.length; i++) { if (s[i] === pv + 1) { pv = s[i]; continue; } runs.push(st === pv ? MONTH_NAMES[st] : MONTH_NAMES[st] + '–' + MONTH_NAMES[pv]); st = pv = s[i]; }
+  return runs.join(', ');
+}
+var PRIV = { private:['🔒','Just me'], crew:['👥','Friends'], groups:['🫂','Crews'], public:['🌎','Everyone'] };
+var PRIV_NOTE = { private:'Only you can see it.', crew:'Your friends can see it.', groups:'Only the crews you pick can see it.', public:'Anyone can see it, on the map and with the link. Signed out too.' };
+function itemPrivText(it, spot){
+  if (it.privacy === 'same') return spot ? PRIV[spot.privacy][1] : 'Same as the spot';
+  return it.privacy === 'private' ? 'Just me' : it.privacy === 'crew' ? 'Friends' : 'Crews';
+}
+
+// ---------- the map (one, shared by the editor and the spot page) ----------
+var map = null, BASES = null, _base = null, LAYER = null, DRAWL = null;
+function ensureMap(){
+  if (map) { setTimeout(function(){ map.invalidateSize(); }, 50); return map; }
+  map = L.map('map', { zoomControl:false }).setView([49.7, -123.15], 11);
+  L.control.zoom({ position:'topright' }).addTo(map);
+  BASES = {
+    satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' }),
+    street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' })
+  };
+  map.attributionControl.setPrefix('');
+  setBase(localStorage.getItem('spots_base') || 'satellite');
+  LAYER = L.layerGroup().addTo(map);
+  DRAWL = L.layerGroup().addTo(map);
+  map.on('click', onMapClick);
+  try { var v = JSON.parse(localStorage.getItem('spots_view') || 'null'); if (v && v.lat) map.setView([v.lat, v.lng], v.z); } catch (e) {}
+  map.on('moveend', function(){ var c = map.getCenter(); try { localStorage.setItem('spots_view', JSON.stringify({ lat:c.lat, lng:c.lng, z:map.getZoom() })); } catch (e) {} });
+  return map;
+}
+function setBase(k){
+  if (!BASES[k]) k = 'satellite';
+  if (_base) map.removeLayer(BASES[_base]);
+  _base = k; BASES[k].addTo(map); BASES[k].bringToBack();
+  try { localStorage.setItem('spots_base', k); } catch (e) {}
+}
+function showMapScreen(on){
+  document.getElementById('mapscreen').classList.toggle('on', on);
+  document.getElementById('hdr').style.display = on ? 'none' : '';
+  document.getElementById('main').style.display = on ? 'none' : '';
+  if (on) ensureMap();
+}
+function fitTo(items, fallback){
+  var b = null;
+  items.forEach(function(it){ (it.pts || []).forEach(function(p){ b = b ? b.extend(p) : L.latLngBounds(p, p); }); });
+  // keep it clear of the top buttons and whatever panel sits at the bottom
+  var bot = document.getElementById('mbot'), h = bot ? Math.min(bot.offsetHeight, window.innerHeight * 0.6) : 0;
+  if (b) map.fitBounds(b, { paddingTopLeft:[24, 70], paddingBottomRight:[24, h + 24], maxZoom:16 }); else if (fallback) map.setView(fallback, 14);
+}
+
+function itemColor(it){
+  if (it.kind === 'line') { var d = diffOf((it.props || {}).sport, (it.props || {}).diff); return d ? d[2] : KINDS.line.color; }
+  return KINDS[it.kind].color;
+}
+function itemIcon(it){ return it.kind === 'pin' ? pinType((it.props || {}).type)[1] : KINDS[it.kind].icon; }
+function drawItem(it, onTap){
+  var c = itemColor(it), lyr;
+  if (it.shape === 'point') {
+    lyr = L.marker(it.pts[0], { icon:L.divIcon({ className:'', html:'<div class="pinic' + (it.fuzz && !it.mine ? ' fz' : '') + '">' + itemIcon(it) + '</div>', iconSize:[0, 0] }) });
+    if (it.fuzz && it.spotOther) L.circle(it.pts[0], { radius:600, color:c, weight:1.5, dashArray:'4 5', fillOpacity:0.08, interactive:false }).addTo(LAYER);
+  } else if (it.shape === 'polygon') {
+    var area = it.kind === 'area';
+    lyr = L.polygon(it.pts, { color:c, weight:area ? 3 : 2.5, dashArray:area ? '8 6' : null, fillColor:c, fillOpacity:area ? 0.06 : 0.22 });
+  } else {
+    if (it.kind === 'bailout') lyr = L.polyline(it.pts, { color:c, weight:5, dashArray:'10 8', opacity:0.95 });
+    else {
+      L.polyline(it.pts, { color:'#fff', weight:7, opacity:0.55, interactive:false }).addTo(LAYER);
+      lyr = L.polyline(it.pts, { color:c, weight:4, opacity:0.95 });
+    }
+  }
+  if (it.name) lyr.bindTooltip(esc(it.name), { sticky:true, direction:'top' });
+  lyr.on('click', function(e){
+    L.DomEvent.stopPropagation(e);
+    if (DRAW) { onMapClick(e); return; }   // drawing over an existing line (e.g. a bail-out off a trail) still adds points
+    if (onTap) onTap(it);
+  });
+  lyr.addTo(LAYER);
+  return lyr;
+}
+
+// ---------- drawing ----------
+// DRAW = { kind, shape, pts:[[lat,lng]], item (when editing), done:function(pts) }
+var DRAW = null;
+function onMapClick(e){
+  if (!DRAW) return;
+  var p = [r5(e.latlng.lat), r5(e.latlng.lng)];
+  if (DRAW.shape === 'point') DRAW.pts = [p];
+  else if (DRAW.shape === 'polygon' && DRAW.pts.length >= 3 && map.latLngToContainerPoint(DRAW.pts[0]).distanceTo(e.containerPoint) < 22) { finishDraw(); return; }
+  else DRAW.pts.push(p);
+  renderDraw();
+}
+function startDraw(kind, shape, item, done){
+  DRAW = { kind:kind, shape:shape, pts:item ? item.pts.map(function(p){ return p.slice(); }) : [], item:item || null, done:done };
+  renderDraw();
+}
+function cancelDraw(){ DRAW = null; DRAWL.clearLayers(); renderEditorBottom(); }
+function finishDraw(){
+  var need = DRAW.shape === 'point' ? 1 : DRAW.shape === 'line' ? 2 : 3;
+  if (DRAW.pts.length < need) { toast(need === 1 ? 'Tap the map first.' : 'Needs at least ' + need + ' points.'); return; }
+  var d = DRAW; DRAW = null; DRAWL.clearLayers(); renderEditorBottom();
+  d.done(d.pts, d);
+}
+function renderDraw(){
+  DRAWL.clearLayers();
+  if (!DRAW) return;
+  var c = DRAW.kind === 'line' ? KINDS.line.color : KINDS[DRAW.kind].color, pts = DRAW.pts;
+  if (DRAW.shape === 'polygon' && pts.length >= 3) L.polygon(pts, { color:c, weight:3, fillOpacity:0.12, interactive:false }).addTo(DRAWL);
+  else if (pts.length >= 2) L.polyline(pts, { color:c, weight:4, dashArray:DRAW.kind === 'bailout' ? '10 8' : null, interactive:false }).addTo(DRAWL);
+  pts.forEach(function(p, i){
+    var m = L.marker(p, { draggable:true, icon:L.divIcon({ className:'', html:'<div class="node' + (i === 0 && pts.length > 1 ? ' first' : '') + '"></div>', iconSize:[0, 0] }) }).addTo(DRAWL);
+    m.on('drag', function(ev){ var ll = ev.target.getLatLng(); pts[i] = [r5(ll.lat), r5(ll.lng)]; });
+    m.on('dragend', renderDraw);
+    m.on('click', function(ev){ L.DomEvent.stopPropagation(ev);
+      if (i === 0 && DRAW.shape === 'polygon' && pts.length >= 3) return finishDraw();
+      if (pts.length > 1 && confirm('Remove this point?')) { pts.splice(i, 1); renderDraw(); } });
+  });
+  // half-way handles: drag to add a point between two others
+  if (DRAW.shape !== 'point') {
+    var n = DRAW.shape === 'polygon' && pts.length >= 3 ? pts.length : pts.length - 1;
+    for (var k = 0; k < n; k++) (function(k){
+      var a = pts[k], b = pts[(k + 1) % pts.length];
+      var mm = L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], { draggable:true, icon:L.divIcon({ className:'', html:'<div class="mid"></div>', iconSize:[0, 0] }) }).addTo(DRAWL);
+      mm.on('dragend', function(ev){ var ll = ev.target.getLatLng(); pts.splice(k + 1, 0, [r5(ll.lat), r5(ll.lng)]); renderDraw(); });
+      mm.on('click', function(ev){ L.DomEvent.stopPropagation(ev); pts.splice(k + 1, 0, [r5((a[0] + b[0]) / 2), r5((a[1] + b[1]) / 2)]); renderDraw(); });
+    })(k);
+  }
+  renderEditorBottom();
+}
+
+// ---------- climb from free terrain tiles (AWS Terrain Tiles, terrarium) ----------
+var _tiles = {};
+function tileImg(z, x, y){
+  var k = z + '/' + x + '/' + y;
+  if (!_tiles[k]) _tiles[k] = new Promise(function(res){
+    var im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = function(){ try { var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'); g.drawImage(im, 0, 0); res(g.getImageData(0, 0, 256, 256).data); } catch (e) { res(null); } };
+    im.onerror = function(){ res(null); };
+    im.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + k + '.png';
+  });
+  return _tiles[k];
+}
+function elevAt(p){
+  var z = 13, n = Math.pow(2, z), r = Math.PI / 180;
+  var fx = (p[1] + 180) / 360 * n, fy = (1 - Math.log(Math.tan(p[0] * r) + 1 / Math.cos(p[0] * r)) / Math.PI) / 2 * n;
+  var x = Math.floor(fx), y = Math.floor(fy), px = Math.min(255, Math.floor((fx - x) * 256)), py = Math.min(255, Math.floor((fy - y) * 256));
+  return tileImg(z, x, y).then(function(d){ if (!d) return null; var i = (py * 256 + px) * 4; return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768; });
+}
+function climbOf(pts){
+  if (pts.length < 2) return Promise.resolve(null);
+  var tot = lineLen(pts), step = Math.max(30, tot / 120), sam = [pts[0]], acc = 0;
+  for (var i = 1; i < pts.length; i++) {
+    var a = pts[i - 1], b = pts[i], seg = hav(a, b), t = step - acc;
+    while (t < seg) { sam.push([a[0] + (b[0] - a[0]) * t / seg, a[1] + (b[1] - a[1]) * t / seg]); t += step; }
+    acc = (acc + seg) % step;
+  }
+  sam.push(pts[pts.length - 1]);
+  return Promise.all(sam.map(elevAt)).then(function(es){
+    es = es.filter(function(e){ return e != null; }); if (es.length < 2) return null;
+    var up = 0, dn = 0, lo = es[0], hi = es[0];
+    for (var j = 1; j < es.length; j++) { var d = es[j] - es[j - 1]; if (d > 0) up += d; else dn -= d; lo = Math.min(lo, es[j]); hi = Math.max(hi, es[j]); }
+    return { up:Math.round(up), down:Math.round(dn), lo:Math.round(lo), hi:Math.round(hi), start:Math.round(es[0]), end:Math.round(es[es.length - 1]) };
+  }, function(){ return null; });
+}
+
+// ---------- data ----------
+function loadMine(){
+  var c = sb(); if (!c || !ME) return Promise.resolve({ spots:[], items:[] });
+  return c.from('as_spots').select('*').eq('user_id', ME.id).order('updated_at', { ascending:false }).limit(300).then(function(r){
+    if (r.error) return { error:r.error, spots:[], items:[] };
+    var ids = r.data.map(function(s){ return s.id; });
+    if (!ids.length) return { spots:[], items:[] };
+    return c.from('as_spot_items').select('id,spot_id,kind,shape,name,privacy,fuzz,length_m,s,w,n,e').in('spot_id', ids).limit(5000).then(function(ri){
+      return { spots:r.data, items:ri.data || [] };
+    });
+  });
+}
+function loadOthers(which){
+  var c = sb(); if (!c) return Promise.resolve({ spots:[] });
+  var q = c.from('as_spots').select('id,user_id,name,sports,privacy,official,updated_at,s,w,n,e').order('updated_at', { ascending:false }).limit(100);
+  if (ME) q = q.neq('user_id', ME.id);
+  q = which === 'public' ? q.eq('privacy', 'public') : q.in('privacy', ['crew', 'groups']);
+  return q.then(function(r){
+    if (r.error) return { error:r.error, spots:[] };
+    var uids = r.data.map(function(s){ return s.user_id; }).filter(function(v, i, a){ return a.indexOf(v) === i; });
+    if (!uids.length) return { spots:r.data };
+    return c.from('profiles').select('id,display_name,first_name,name,username').in('id', uids).then(function(pr){
+      var nm = {}; (pr.data || []).forEach(function(p){ nm[p.id] = p.display_name || p.first_name || p.name || p.username || ''; });
+      r.data.forEach(function(s){ s.who = nm[s.user_id] || ''; });
+      return { spots:r.data };
+    }, function(){ return { spots:r.data }; });
+  });
+}
+function getSpot(id){
+  var c = sb(); if (!c) return Promise.reject(new Error('Not loaded'));
+  return c.rpc('as_spot_get', { p_id:id }).then(function(r){ if (r.error) throw r.error; return r.data; });
+}
+function loadCrews(){
+  if (CREWS) return Promise.resolve(CREWS);
+  var c = sb(); if (!c || !ME) return Promise.resolve([]);
+  return c.from('crew_groups').select('id,name,owner_id').then(function(r){
+    var own = r.error ? [] : (r.data || []);
+    return c.from('crew_group_members').select('group_id').eq('member_id', ME.id).then(function(m){
+      var seen = {}; own.forEach(function(g){ seen[g.id] = 1; });
+      (m.data || []).forEach(function(x){ if (!seen[x.group_id]) { seen[x.group_id] = 1; own.push({ id:x.group_id, name:'A crew you’re in' }); } });
+      CREWS = own; return own;
+    }, function(){ CREWS = own; return own; });
+  }, function(){ CREWS = []; return []; });
+}
+function loadFriends(){
+  if (FRIENDS) return Promise.resolve(FRIENDS);
+  var c = sb(); if (!c || !ME) return Promise.resolve([]);
+  return c.from('crew').select('owner_id,member_id').eq('status', 'accepted').or('owner_id.eq.' + ME.id + ',member_id.eq.' + ME.id).then(function(r){
+    var ids = (r.data || []).map(function(x){ return x.owner_id === ME.id ? x.member_id : x.owner_id; }).filter(function(id, k, a){ return id !== ME.id && a.indexOf(id) === k; });
+    if (!ids.length) { FRIENDS = []; return FRIENDS; }
+    return c.from('profiles').select('id,display_name,first_name,name,username').in('id', ids).then(function(pr){
+      FRIENDS = (pr.data || []).map(function(x){ return { id:x.id, name:x.display_name || x.first_name || x.name || x.username || 'Friend' }; }).sort(function(a, b){ return a.name.localeCompare(b.name); });
+      return FRIENDS;
+    });
+  }, function(){ FRIENDS = []; return FRIENDS; });
+}
+
+// ============================================================
+// LIST
+// ============================================================
+document.getElementById('tabs').addEventListener('click', function(e){
+  var b = e.target.closest('[data-tab]'); if (!b) return;
+  TAB = b.dataset.tab; go('list');
+});
+function go(v, arg){
+  VIEW = v;
+  var q = new URLSearchParams(location.search);
+  if (v === 'list') { q.delete('s'); q.delete('edit'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); showMapScreen(false); renderList(); }
+  else if (v === 'edit') { history.replaceState(null, '', location.pathname + '?edit=' + encodeURIComponent(arg)); showMapScreen(true); openEditor(arg); }
+  else if (v === 'view') { history.replaceState(null, '', location.pathname + '?s=' + encodeURIComponent(arg)); showMapScreen(true); openView(arg); }
+}
+function spotCard(s, extra){
+  var p = PRIV[s.privacy] || PRIV.private;
+  return '<div class="card" data-open="' + esc(s.id) + '"><div class="ic">' + (s.official ? '🏷️' : '📍') + '</div><div class="bd"><div class="t">' + esc(s.name) + '</div>'
+    + '<div class="meta">' + (s.sports || []).map(sportName).map(esc).join(' · ') + '</div>'
+    + '<div>' + (s.official ? '<span class="badge off">Set up by the folks who run it</span>' : '') + '<span class="badge' + (s.privacy === 'private' ? ' priv' : '') + '">' + p[0] + ' ' + p[1] + '</span>'
+    + (s.who ? '<span class="meta">by ' + esc(s.who) + '</span>' : '') + (extra || '') + '</div></div></div>';
+}
+function renderList(){
+  document.querySelectorAll('#tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === TAB); });
+  var main = document.getElementById('main');
+  if (TAB === 'mine') {
+    if (!ME) {
+      main.innerHTML = '<div class="hero"><h2>Your spots, your lines</h2><div>Draw your area, your lines and your bail-outs. Mark the picking patch and the fishing hole. '
+        + 'It all stays <b>private</b> unless you share it, with friends, a crew, or everyone. Your spots are never sold or farmed for anything.</div>'
+        + '<div class="btnrow"><button class="btn" id="si">Sign in to start</button></div></div>';
+      document.getElementById('si').onclick = function(){ openSignIn(renderList); };
+      return;
+    }
+    main.innerHTML = '<div class="btnrow" style="margin:14px 0"><button class="btn" id="new">+ New spot</button><button class="btn ghost" id="gpx">Import a GPX</button></div><div id="lst"><div class="empty">Loading…</div></div>';
+    document.getElementById('new').onclick = function(){ newSpot(); };
+    document.getElementById('gpx').onclick = function(){ pickGpx(function(parsed, fname){ newSpot({ name:fname, gpx:parsed }); }); };
+    loadMine().then(function(r){
+      var box = document.getElementById('lst'); if (!box) return;
+      if (r.error) { box.innerHTML = '<div class="empty">' + esc(errText(r.error)) + '</div>'; return; }
+      if (!r.spots.length) { box.innerHTML = '<div class="empty">No spots yet. Hit <b>+ New spot</b>, or bring in a GPX from your watch or another app.</div>'; return; }
+      var by = {}; r.items.forEach(function(i){ (by[i.spot_id] = by[i.spot_id] || []).push(i); });
+      box.innerHTML = r.spots.map(function(s){
+        var its = by[s.id] || [], cnt = {};
+        its.forEach(function(i){ cnt[i.kind] = (cnt[i.kind] || 0) + 1; });
+        var t = KIND_ORDER.filter(function(k){ return cnt[k]; }).map(function(k){ return KINDS[k].icon + ' ' + cnt[k]; }).join('  ');
+        return spotCard(s, t ? '<div class="meta" style="margin-top:3px">' + t + '</div>' : '');
+      }).join('');
+    });
+  } else {
+    if (!ME && TAB === 'shared') { main.innerHTML = '<div class="empty">Sign in to see what friends and crews shared with you.</div>'; return; }
+    main.innerHTML = '<div class="hint" style="margin:12px 0 0">' + (TAB === 'public' ? 'Spots people chose to share with everyone. 🏷️ ones are set up by the clubs, trail societies and businesses that run them.' : 'Spots your friends and crews shared with you.') + '</div><div id="lst"><div class="empty">Loading…</div></div>';
+    loadOthers(TAB).then(function(r){
+      var box = document.getElementById('lst'); if (!box) return;
+      if (r.error) { box.innerHTML = '<div class="empty">' + esc(errText(r.error)) + '</div>'; return; }
+      var list = r.spots.slice().sort(function(a, b){ return (b.official ? 1 : 0) - (a.official ? 1 : 0); });
+      box.innerHTML = list.length ? list.map(function(s){ return spotCard(s); }).join('') : '<div class="empty">' + (TAB === 'public' ? 'Nothing public yet.' : 'Nothing shared with you yet.') + '</div>';
+    });
+  }
+}
+document.getElementById('main').addEventListener('click', function(e){
+  var c = e.target.closest('[data-open]'); if (!c) return;
+  go('view', c.dataset.open);
+});
+
+// ============================================================
+// SPOT SETTINGS (new + edit): name, sports, notes, who sees it
+// ============================================================
+function newSpot(pre){
+  if (!ME) return openSignIn(function(){ newSpot(pre); });
+  spotSheet({ name:(pre && pre.name) || '', sports:[], notes:'', privacy:'private', share_groups:[] }, function(saved){
+    if (pre && pre.gpx) importGpxInto(saved.id, pre.gpx).then(function(){ go('edit', saved.id); });
+    else { go('edit', saved.id); setTimeout(function(){ toast('Start with the area, or jump straight to a line or a pin.'); }, 600); }
+  });
+}
+function spotSheet(spot, after){
+  var st = { sports:(spot.sports || []).slice(), privacy:spot.privacy || 'private', groups:(spot.share_groups || []).slice() };
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + (spot.id ? 'Spot settings' : 'New spot') + '</h3>'
+    + '<div class="field"><label>Name</label><input type="text" id="sp-name" maxlength="80" placeholder="e.g. The back bowl, Dad’s chanterelle patch" value="' + esc(spot.name) + '"/></div>'
+    + '<div class="field"><label>What’s it for?</label><div class="chips" id="sp-sports"></div></div>'
+    + '<div class="field"><label>Notes</label><textarea id="sp-notes" rows="3" maxlength="2000" placeholder="Access, parking, the gate code you’re allowed to share…">' + esc(spot.notes || '') + '</textarea></div>'
+    + '<div class="sec">Who sees it</div><div class="chips" id="sp-priv"></div><div class="hint" id="sp-pnote"></div><div id="sp-groups"></div>'
+    + '<div class="lock">🍄 🎣 Picking and fishing spots inside stay <b>just you</b> until you open each one up.</div>'
+    + '<div class="err" id="sp-err"></div><button class="btn wide" id="sp-go">' + (spot.id ? 'Save' : 'Make it') + '</button>'
+    + (spot.id ? '<button class="btn danger wide" id="sp-del" style="margin-top:10px">Delete this spot</button>' : ''));
+  function draw(){
+    s.querySelector('#sp-sports').innerHTML = SPORTS.map(function(x){ return '<span class="chip sm' + (st.sports.indexOf(x[0]) >= 0 ? ' on' : '') + '" data-sp="' + x[0] + '">' + esc(x[1]) + '</span>'; }).join('');
+    s.querySelector('#sp-priv').innerHTML = ['private', 'crew', 'groups', 'public'].map(function(k){ return '<span class="chip' + (st.privacy === k ? ' on' : '') + '" data-pv="' + k + '">' + PRIV[k][0] + ' ' + PRIV[k][1] + '</span>'; }).join('');
+    s.querySelector('#sp-pnote').textContent = PRIV_NOTE[st.privacy];
+    var gbox = s.querySelector('#sp-groups');
+    if (st.privacy !== 'groups') { gbox.innerHTML = ''; return; }
+    gbox.innerHTML = '<div class="hint">Loading your crews…</div>';
+    loadCrews().then(function(cs){
+      if (st.privacy !== 'groups') return;
+      gbox.innerHTML = cs.length ? '<div class="chips" style="margin-top:8px">' + cs.map(function(g){ return '<span class="chip sm' + (st.groups.indexOf(g.id) >= 0 ? ' on' : '') + '" data-gp="' + esc(g.id) + '">' + esc(g.name) + '</span>'; }).join('') + '</div>'
+        : '<div class="hint">You’re not in any crews yet. Make one in Friend Calendar (Groups), then come back.</div>';
+    });
+  }
+  draw();
+  s.addEventListener('click', function(e){
+    var t = e.target.closest('[data-sp],[data-pv],[data-gp]'); if (!t) return;
+    if (t.dataset.sp) { var i = st.sports.indexOf(t.dataset.sp); if (i >= 0) st.sports.splice(i, 1); else if (st.sports.length < 12) st.sports.push(t.dataset.sp); }
+    if (t.dataset.pv) st.privacy = t.dataset.pv;
+    if (t.dataset.gp) { var j = st.groups.indexOf(t.dataset.gp); if (j >= 0) st.groups.splice(j, 1); else if (st.groups.length < 10) st.groups.push(t.dataset.gp); }
+    draw();
+  });
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#sp-go').onclick = function(){
+    var name = s.querySelector('#sp-name').value.trim(), err = s.querySelector('#sp-err');
+    if (!name) { err.textContent = 'Give it a name (only people you share it with see it).'; return; }
+    if (st.privacy === 'groups' && !st.groups.length) { err.textContent = 'Pick at least one crew, or choose another option.'; return; }
+    var row = { name:name, sports:st.sports, notes:s.querySelector('#sp-notes').value.trim() || null, privacy:st.privacy, share_groups:st.privacy === 'groups' ? st.groups : [] };
+    var b = this; b.disabled = true;
+    var q = spot.id ? sb().from('as_spots').update(row).eq('id', spot.id) : sb().from('as_spots').insert(row);
+    q.select('*').single().then(function(r){
+      b.disabled = false;
+      if (r.error) { err.textContent = errText(r.error); return; }
+      closeSheet(); after(r.data);
+    });
+  };
+  var del = s.querySelector('#sp-del');
+  if (del) del.onclick = function(){
+    if (!confirm('Delete “' + spot.name + '” and everything in it? This can’t be undone.')) return;
+    sb().from('as_spots').delete().eq('id', spot.id).then(function(r){
+      if (r.error) { s.querySelector('#sp-err').textContent = errText(r.error); return; }
+      closeSheet(); toast('Deleted.'); go('list');
+    });
+  };
+}
+
+// ============================================================
+// EDITOR
+// ============================================================
+var ED = null;   // { spot, items }
+function openEditor(id){
+  ED = null; DRAW = null; LAYER.clearLayers(); DRAWL.clearLayers();
+  document.getElementById('mtop').innerHTML = '<button class="pill" id="ed-back">‹ Spots</button><div class="mtitle">Loading…</div>';
+  document.getElementById('ed-back').onclick = function(){ go('list'); };
+  document.getElementById('mbot').innerHTML = '';
+  if (!ME) return openSignIn(function(){ openEditor(id); });
+  var c = sb();
+  c.from('as_spots').select('*').eq('id', id).maybeSingle().then(function(r){
+    if (r.error || !r.data) { toast(r.error ? errText(r.error) : 'That spot isn’t yours or doesn’t exist.'); go('list'); return; }
+    if (r.data.user_id !== ME.id) { go('view', id); return; }
+    c.from('as_spot_items').select('*').eq('spot_id', id).order('created_at').then(function(ri){
+      ED = { spot:r.data, items:(ri.data || []).map(function(i){ i.mine = true; return i; }) };
+      renderEditor(true);
+    });
+  });
+}
+function renderEditor(fit){
+  var sp = ED.spot, p = PRIV[sp.privacy];
+  document.getElementById('mtop').innerHTML = '<button class="pill" id="ed-back">‹</button><div class="mtitle" id="ed-title">' + esc(sp.name) + ' <span style="color:var(--soft);font-weight:500">· ' + p[0] + ' ' + p[1] + '</span></div>'
+    + '<button class="pill" id="ed-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button><button class="pill dark" id="ed-donebtn">Done</button>';
+  document.getElementById('ed-back').onclick = function(){ go('list'); };
+  document.getElementById('ed-donebtn').onclick = function(){ go('view', sp.id); };
+  document.getElementById('ed-title').onclick = function(){ spotSheet(sp, function(s2){ ED.spot = s2; renderEditor(); }); };
+  document.getElementById('ed-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderEditor(); };
+  LAYER.clearLayers();
+  ED.items.forEach(function(it){ drawItem(it, function(x){ if (!DRAW) itemSheet(x); }); });
+  renderEditorBottom();
+  if (fit) fitTo(ED.items);
+}
+function renderEditorBottom(){
+  var bot = document.getElementById('mbot'); if (!bot || VIEW !== 'edit' || !ED) return;
+  if (DRAW) {
+    var k = KINDS[DRAW.kind], n = DRAW.pts.length, info = '';
+    if (DRAW.shape === 'line' && n >= 2) info = fmtLen(lineLen(DRAW.pts));
+    if (DRAW.shape === 'polygon' && n >= 3) info = fmtArea(ringArea(DRAW.pts));
+    bot.innerHTML = '<div class="drawbar"><b>' + k.icon + ' ' + (DRAW.item ? 'Reshape' : 'Draw') + ' ' + esc(k.label.toLowerCase()) + '</b>' + (info ? ' <span class="meta">· ' + info + '</span>' : '')
+      + '<div class="hint">' + esc(DRAW.kind === 'picking' || DRAW.kind === 'fishing' ? SHAPE_HINT[DRAW.shape] : k.hint) + (DRAW.shape !== 'point' ? ' Tap a point to remove it; drag the small dots to add one.' : '') + '</div>'
+      + '<div class="row"><button class="btn ghost" id="dr-x">Cancel</button>' + (DRAW.shape !== 'point' ? '<button class="btn ghost" id="dr-undo"' + (n ? '' : ' disabled') + '>Undo</button>' : '') + '<button class="btn" id="dr-ok">Done</button></div></div>';
+    bot.querySelector('#dr-x').onclick = cancelDraw;
+    var u = bot.querySelector('#dr-undo'); if (u) u.onclick = function(){ DRAW.pts.pop(); renderDraw(); };
+    bot.querySelector('#dr-ok').onclick = finishDraw;
+    return;
+  }
+  var cnt = {}; ED.items.forEach(function(i){ cnt[i.kind] = (cnt[i.kind] || 0) + 1; });
+  bot.innerHTML = '<div class="tools">' + KIND_ORDER.map(function(k){ return '<div class="tool" data-add="' + k + '"><span>' + KINDS[k].icon + '</span>' + KINDS[k].label + (cnt[k] ? ' · ' + cnt[k] : '') + '</div>'; }).join('')
+    + '<div class="tool" data-add="gpx"><span>📥</span>GPX</div><div class="tool" data-add="list"><span>☰</span>All (' + ED.items.length + ')</div></div>';
+  bot.querySelector('.tools').onclick = function(e){
+    var t = e.target.closest('[data-add]'); if (!t) return;
+    var k = t.dataset.add;
+    if (k === 'gpx') return pickGpx(function(parsed){ importGpxInto(ED.spot.id, parsed).then(function(){ openEditor(ED.spot.id); }); });
+    if (k === 'list') return itemsListSheet();
+    addItem(k);
+  };
+}
+function addItem(kind){
+  var shapes = KINDS[kind].shapes;
+  function go2(shape){ startDraw(kind, shape, null, function(pts){ itemSheet({ kind:kind, shape:shape, pts:pts, props:defaultProps(kind), privacy:(kind === 'picking' || kind === 'fishing') ? 'private' : 'same', fuzz:(kind === 'picking' || kind === 'fishing'), name:'' }); }); }
+  if (shapes.length === 1) return go2(shapes[0]);
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + KINDS[kind].icon + ' ' + KINDS[kind].label + '</h3><div class="hint">How do you want to mark it?</div><div class="btnrow">'
+    + shapes.map(function(sh){ return '<button class="btn ghost" data-sh="' + sh + '">' + SHAPE_LABEL[sh] + '</button>'; }).join('') + '</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelectorAll('[data-sh]').forEach(function(b){ b.onclick = function(){ closeSheet(); go2(b.dataset.sh); }; });
+}
+function defaultProps(kind){
+  var sp = (ED && ED.spot.sports) || [];
+  if (kind === 'line') return { sport:sp.filter(function(s){ return s !== 'foraging' && s !== 'fishing'; })[0] || 'hiking', type:'trail', dir:'both', surfaces:[], months:[] };
+  if (kind === 'bailout') return { cell:'', months:[] };
+  if (kind === 'picking') return { species:[], months:[], habitat:[], yield:0 };
+  if (kind === 'fishing') return { species:[], water:'', tech:[], months:[] };
+  if (kind === 'pin') return { type:'parking' };
+  return { months:[] };
+}
+function itemsListSheet(){
+  var s = openSheet('<button class="x" id="x">×</button><h3>In this spot</h3>'
+    + (ED.items.length ? ED.items.map(function(it, i){ return '<div class="irow" data-i="' + i + '"><div class="ic">' + itemIcon(it) + '</div><div class="bd"><b>' + esc(it.name || KINDS[it.kind].label) + '</b><div class="meta">' + esc(itemSummary(it, ED.spot)) + '</div></div></div>'; }).join('')
+      : '<div class="empty">Nothing yet. Pick a tool along the bottom.</div>'));
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelectorAll('[data-i]').forEach(function(r){ r.onclick = function(){ var it = ED.items[Number(r.dataset.i)]; closeSheet(); fitTo([it]); itemSheet(it); }; });
+}
+function itemSummary(it, spot){
+  var p = it.props || {}, bits = [];
+  if (it.kind === 'line') { bits.push(sportName(p.sport)); var d = diffOf(p.sport, p.diff); if (d) bits.push(d[1]); }
+  if (it.kind === 'pin') bits.push(pinType(p.type)[2]);
+  if ((it.kind === 'picking' || it.kind === 'fishing') && p.species && p.species.length) bits.push(p.species.slice(0, 3).join(', ') + (p.species.length > 3 ? '…' : ''));
+  if (it.length_m) bits.push(fmtLen(it.length_m));
+  if (p.months && p.months.length) bits.push(monthsText(p.months));
+  if (it.mine !== false && spot) bits.push((it.privacy === 'same' ? PRIV[spot.privacy][0] : it.privacy === 'private' ? '🔒' : it.privacy === 'crew' ? '👥' : '🫂') + ' ' + itemPrivText(it, spot) + (it.fuzz && it.privacy !== 'private' ? ', blurred' : ''));
+  if (it.fuzz && it.mine === false) bits.push('General area only');
+  return bits.join(' · ');
+}
+
+// ---------- the item form ----------
+function monthsHtml(sel){ return '<div class="months">' + MONTHS.map(function(m, i){ return '<span class="chip' + (sel.indexOf(i) >= 0 ? ' on' : '') + '" data-mo="' + i + '">' + m + '</span>'; }).join('') + '</div>'; }
+function chipsHtml(list, sel, attr){ return '<div class="chips">' + list.map(function(x){ var k = Array.isArray(x) ? x[0] : x, l = Array.isArray(x) ? x[1] : x; return '<span class="chip sm' + (sel.indexOf(k) >= 0 ? ' on' : '') + '" data-' + attr + '="' + esc(k) + '">' + esc(l) + '</span>'; }).join('') + '</div>'; }
+function oneHtml(list, cur, attr){ return '<div class="chips">' + list.map(function(x){ return '<span class="chip sm' + (cur === x[0] ? ' on' : '') + '" data-' + attr + '="' + esc(x[0]) + '">' + esc(x[1]) + '</span>'; }).join('') + '</div>'; }
+function speciesHtml(groups, sel){
+  return '<div class="sp-list">' + Object.keys(groups).map(function(g){ return '<div class="sec" style="margin:6px 2px 2px">' + esc(g) + '</div>' + groups[g].map(function(x){
+    return '<span class="chip sm' + (sel.indexOf(x[0]) >= 0 ? ' on' : '') + '" data-spc="' + esc(x[0]) + '">' + esc(x[0]) + ' <i>' + esc(x[1]) + '</i></span>'; }).join(''); }).join('') + '</div>';
+}
+function itemSheet(it){
+  var isNew = !it.id, k = KINDS[it.kind], p = JSON.parse(JSON.stringify(it.props || {}));
+  var st = { privacy:it.privacy || 'same', fuzz:!!it.fuzz };
+  p.months = p.months || [];
+  var sp = ED.spot;
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + k.icon + ' ' + (isNew ? 'New ' + k.label.toLowerCase() : esc(it.name || k.label)) + '</h3><div id="it-meta" class="meta"></div><div id="it-body"></div>'
+    + '<div class="err" id="it-err"></div><button class="btn wide" id="it-go">Save</button>'
+    + '<div class="btnrow">' + (isNew ? '<button class="btn ghost small" id="it-redo">Redraw</button>' : '<button class="btn ghost small" id="it-shape">Reshape on the map</button><button class="btn ghost small" id="it-gpx">GPX</button>'
+      + ((it.kind === 'line' || it.kind === 'bailout') ? '<button class="btn ghost small" id="it-bb">⏱ Back by on this</button>' : '') + '<button class="btn danger small" id="it-del">Delete</button>') + '</div>');
+  var body = s.querySelector('#it-body');
+  // the size / length line
+  var meta = s.querySelector('#it-meta');
+  if (it.shape === 'line') { meta.textContent = fmtLen(lineLen(it.pts)) + ' · working out the climb…'; climbOf(it.pts).then(function(c){ p.climb = c; meta.textContent = fmtLen(lineLen(it.pts)) + (c ? ' · ↗ ' + c.up + ' m ↘ ' + c.down + ' m · ' + c.lo + '–' + c.hi + ' m' : ''); }); }
+  else if (it.shape === 'polygon') meta.textContent = fmtArea(ringArea(it.pts));
+  function privHtml(){
+    // An item can follow the spot or be tighter: never wider.
+    var opts = [['same', 'Same as the spot (' + PRIV[sp.privacy][1] + ')']];
+    if (sp.privacy === 'public') opts.push(['crew', 'Friends only']);
+    if (sp.privacy !== 'private') opts.push(['private', 'Just me']);
+    var h = '<div class="sec">Who sees this</div>' + (opts.length > 1 ? oneHtml(opts, st.privacy, 'ipv') : '<div class="hint">Just you, same as the spot. Change it in the spot’s settings (tap the name up top).</div>');
+    if (it.kind === 'picking' || it.kind === 'fishing') {
+      h += '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="it-fz"' + (st.fuzz ? ' checked' : '') + '/> <span>Share only the general area (about 1 km). Others get a blurred dot, never the exact spot or your notes.</span></label>';
+      if (st.privacy === 'private' && sp.privacy !== 'private') h += '<div class="hint">🍄🎣 Stays just you by default, even in a shared spot.</div>';
+    }
+    return h;
+  }
+  function draw(){
+    if (body.innerHTML) grabText();
+    var h = '<div class="field" style="margin-top:10px"><label>Name</label><input type="text" id="it-name" maxlength="80" value="' + esc(it.name || '') + '" placeholder="' + esc({ area:'e.g. Upper basin', line:'e.g. Lefty’s, North ridge, Skin up', bailout:'e.g. Creek exit to FSR', picking:'e.g. Chanterelle bank', fishing:'e.g. Tailout below the bridge', pin:'e.g. Lower lot' }[it.kind]) + '"/></div>';
+    if (it.kind === 'line') {
+      h += '<div class="field"><label>Sport</label><select id="it-sport">' + SPORTS.filter(function(x){ return x[0] !== 'foraging' && x[0] !== 'fishing'; }).map(function(x){ return '<option value="' + x[0] + '"' + (p.sport === x[0] ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></div>'
+        + '<div class="field"><label>How hard</label>' + oneHtml(diffSet(p.sport).map(function(d){ return [d[0], d[1]]; }), p.diff, 'df') + '</div>'
+        + (p.sport === 'mtb' ? '<div class="field"><label>Style</label>' + oneHtml(MTB_STYLE, p.style, 'sty') + '</div>' : '')
+        + '<div class="field"><label>Type</label>' + oneHtml(LINE_TYPES, p.type, 'lt') + '</div>'
+        + '<div class="field"><label>Direction</label>' + oneHtml(DIRECTIONS, p.dir, 'dir') + '</div>'
+        + '<div class="field"><label>Surface</label>' + chipsHtml(SURFACES, p.surfaces || [], 'srf') + '</div>'
+        + '<div class="field"><label>Good in</label>' + monthsHtml(p.months) + '</div>';
+      if (p.sport === 'ski_touring' || p.sport === 'backcountry_skiing') h += '<div class="safety">ATES is about the terrain, not today’s danger. Check the avalanche forecast (<a href="https://avalanche.ca" target="_blank" rel="noopener">avalanche.ca</a>) before you go.</div>';
+    } else if (it.kind === 'bailout') {
+      h += '<div class="field"><label>Where it comes out</label><input type="text" id="it-out" maxlength="120" value="' + esc(p.out || '') + '" placeholder="e.g. Km 12 on the FSR, the lower lot"/></div>'
+        + '<div class="row2"><div class="field"><label>Time to get out</label><input type="number" id="it-mins" min="0" max="2000" value="' + esc(p.mins || '') + '" placeholder="minutes"/></div>'
+        + '<div class="field"><label>Cell signal at the end</label><select id="it-cell"><option value="">Not sure</option>' + CELL.map(function(c){ return '<option value="' + c[0] + '"' + (p.cell === c[0] ? ' selected' : '') + '>' + c[1] + '</option>'; }).join('') + '</select></div></div>'
+        + '<div class="field"><label>Works in</label>' + monthsHtml(p.months) + '</div>';
+    } else if (it.kind === 'picking') {
+      h += '<div class="field"><label>What grows here</label>' + speciesHtml(PICK_SPECIES, p.species) + '<div class="row2" style="margin-top:6px"><input type="text" id="it-own" placeholder="Something else? Type it and hit Add"/><button class="btn ghost small" id="it-addown" style="flex:none">Add</button></div>'
+        + (p.species.filter(function(n){ return !listHas(PICK_SPECIES, n); }).length ? '<div class="chips" style="margin-top:6px">' + p.species.filter(function(n){ return !listHas(PICK_SPECIES, n); }).map(function(n){ return '<span class="chip sm on" data-spc="' + esc(n) + '">' + esc(n) + ' ×</span>'; }).join('') + '</div>' : '')
+        + '<button class="btn ghost small" id="it-inat" style="margin-top:8px">🔎 Seen near here (iNaturalist)</button><div id="it-inatbox"></div></div>'
+        + '<div class="field"><label>When</label>' + monthsHtml(p.months) + '</div>'
+        + '<div class="field"><label>Habitat</label>' + chipsHtml(HABITATS, p.habitat || [], 'hab') + '</div>'
+        + '<div class="field"><label>How good is it</label>' + oneHtml([[1, 'A few'], [2, 'Decent'], [3, 'Loaded']].map(function(x){ return [String(x[0]), x[1]]; }), String(p.yield || ''), 'yl') + '</div>'
+        + '<div class="safety">⚠️ Never eat anything on an app’s word, or a stranger’s. If you’re not 100% sure, leave it. Parks and some land don’t allow picking, so check first.</div>';
+    } else if (it.kind === 'fishing') {
+      h += '<div class="field"><label>Water</label>' + oneHtml(WATER, p.water, 'wt') + '</div>'
+        + '<div class="field"><label>What’s in here</label>' + speciesHtml(FISH_SPECIES, p.species) + '<div class="row2" style="margin-top:6px"><input type="text" id="it-own" placeholder="Something else? Type it and hit Add"/><button class="btn ghost small" id="it-addown" style="flex:none">Add</button></div>'
+        + (p.species.filter(function(n){ return !listHas(FISH_SPECIES, n); }).length ? '<div class="chips" style="margin-top:6px">' + p.species.filter(function(n){ return !listHas(FISH_SPECIES, n); }).map(function(n){ return '<span class="chip sm on" data-spc="' + esc(n) + '">' + esc(n) + ' ×</span>'; }).join('') + '</div>' : '')
+        + '<button class="btn ghost small" id="it-inat" style="margin-top:8px">🔎 Seen near here (iNaturalist)</button><div id="it-inatbox"></div></div>'
+        + '<div class="field"><label>How</label>' + chipsHtml(TECH, p.tech || [], 'tc') + '</div>'
+        + '<div class="field"><label>Best months</label>' + monthsHtml(p.months) + '</div>'
+        + '<div class="field"><label>Getting there</label><input type="text" id="it-access" maxlength="200" value="' + esc(p.access || '') + '" placeholder="e.g. Short bushwhack from the pullout"/></div>'
+        + '<div class="safety">🎣 Check the regs before you go. Openings, limits and closures change, and this app doesn’t know them: '
+        + REGS.map(function(r){ return '<a href="' + r[1] + '" target="_blank" rel="noopener">' + esc(r[0]) + '</a>'; }).join(' · ') + '</div>';
+    } else if (it.kind === 'pin') {
+      h += '<div class="field"><label>What is it</label><div class="chips">' + PIN_TYPES.map(function(x){ return '<span class="chip sm' + (p.type === x[0] ? ' on' : '') + '" data-pt="' + x[0] + '">' + x[1] + ' ' + esc(x[2]) + '</span>'; }).join('') + '</div></div>';
+    } else if (it.kind === 'area') {
+      h += '<div class="field"><label>Good in</label>' + monthsHtml(p.months) + '</div>';
+    }
+    h += '<div class="field"><label>Notes</label><textarea id="it-notes" rows="3" maxlength="1500" placeholder="' + esc({ bailout:'Hazards, water, creek crossings, how to find the start…', picking:'Your notes stay with you if you blur it.', fishing:'Flies, depth, when it fishes best…' }[it.kind] || 'Anything worth knowing') + '">' + esc(p.notes || '') + '</textarea></div>';
+    h += privHtml();
+    var keep = { name:(s.querySelector('#it-name') || {}).value, notes:(s.querySelector('#it-notes') || {}).value };
+    body.innerHTML = h;
+    if (keep.name != null) s.querySelector('#it-name').value = keep.name;
+    if (keep.notes != null) s.querySelector('#it-notes').value = keep.notes;
+    var sel = s.querySelector('#it-sport'); if (sel) sel.onchange = function(){ p.sport = sel.value; p.diff = null; draw(); };
+    var fz = s.querySelector('#it-fz'); if (fz) fz.onchange = function(){ st.fuzz = fz.checked; };
+    var add = s.querySelector('#it-addown'); if (add) add.onclick = function(){ var v = s.querySelector('#it-own').value.trim().slice(0, 60); if (v && p.species.indexOf(v) < 0 && p.species.length < 30) p.species.push(v); draw(); };
+    var inat = s.querySelector('#it-inat'); if (inat) inat.onclick = function(){ inatNearby(it, p, s.querySelector('#it-inatbox'), draw); };
+  }
+  function grabText(){
+    var g = function(id){ var el = s.querySelector('#' + id); return el ? el.value.trim() : undefined; };
+    if (g('it-out') !== undefined) p.out = g('it-out') || undefined;
+    if (g('it-mins') !== undefined) p.mins = g('it-mins') ? Math.max(0, Math.min(2000, Number(g('it-mins')))) : undefined;
+    if (g('it-cell') !== undefined) p.cell = g('it-cell') || undefined;
+    if (g('it-access') !== undefined) p.access = g('it-access') || undefined;
+    p.notes = g('it-notes') || undefined;
+  }
+  draw();
+  body.addEventListener('click', function(e){
+    var t = e.target.closest('[data-mo],[data-df],[data-sty],[data-lt],[data-dir],[data-srf],[data-spc],[data-hab],[data-yl],[data-wt],[data-tc],[data-pt],[data-ipv]'); if (!t) return;
+    var d = t.dataset;
+    function tog(arr, v){ var i = arr.indexOf(v); if (i >= 0) arr.splice(i, 1); else arr.push(v); }
+    grabText();
+    if (d.mo != null) tog(p.months, Number(d.mo));
+    if (d.df) p.diff = p.diff === d.df ? null : d.df;
+    if (d.sty) p.style = p.style === d.sty ? null : d.sty;
+    if (d.lt) p.type = d.lt;
+    if (d.dir) p.dir = d.dir;
+    if (d.srf) tog(p.surfaces = p.surfaces || [], d.srf);
+    if (d.spc) { if (p.species.indexOf(d.spc) < 0 && p.species.length >= 30) return; tog(p.species, d.spc); }
+    if (d.hab) tog(p.habitat = p.habitat || [], d.hab);
+    if (d.yl) p.yield = Number(d.yl) === p.yield ? 0 : Number(d.yl);
+    if (d.wt) p.water = p.water === d.wt ? '' : d.wt;
+    if (d.tc) tog(p.tech = p.tech || [], d.tc);
+    if (d.pt) p.type = d.pt;
+    if (d.ipv) st.privacy = d.ipv;
+    draw();
+  });
+  s.querySelector('#x').onclick = function(){ closeSheet(); };
+  s.querySelector('#it-go').onclick = function(){
+    grabText();
+    var name = s.querySelector('#it-name').value.trim(), err = s.querySelector('#it-err');
+    if (it.kind === 'pin' && !name) name = pinType(p.type)[2];
+    Object.keys(p).forEach(function(key){ if (p[key] === undefined || p[key] === null || p[key] === '' || (key === 'yield' && !p[key]) || (Array.isArray(p[key]) && !p[key].length)) delete p[key]; });
+    var row = { kind:it.kind, shape:it.shape, name:name || null, pts:it.pts, props:p, privacy:st.privacy, fuzz:(it.kind === 'picking' || it.kind === 'fishing') ? st.fuzz : false,
+      length_m:it.shape === 'line' ? Math.round(lineLen(it.pts)) : null };
+    var b = this; b.disabled = true;
+    var q = isNew ? sb().from('as_spot_items').insert(Object.assign({ spot_id:sp.id }, row)) : sb().from('as_spot_items').update(row).eq('id', it.id);
+    q.select('*').single().then(function(r){
+      b.disabled = false;
+      if (r.error) { err.textContent = errText(r.error); return; }
+      r.data.mine = true;
+      if (isNew) ED.items.push(r.data); else ED.items = ED.items.map(function(x){ return x.id === it.id ? r.data : x; });
+      closeSheet(); renderEditor(); toast(isNew ? 'Saved.' : 'Updated.');
+    });
+  };
+  var redo = s.querySelector('#it-redo'); if (redo) redo.onclick = function(){ closeSheet(); startDraw(it.kind, it.shape, it, function(pts){ it.pts = pts; it.props = p; itemSheet(it); }); };
+  var shp = s.querySelector('#it-shape'); if (shp) shp.onclick = function(){ closeSheet(); startDraw(it.kind, it.shape, it, function(pts){
+    sb().from('as_spot_items').update({ pts:pts, length_m:it.shape === 'line' ? Math.round(lineLen(pts)) : null }).eq('id', it.id).select('*').single().then(function(r){
+      if (r.error) { toast(errText(r.error)); return; }
+      r.data.mine = true; ED.items = ED.items.map(function(x){ return x.id === it.id ? r.data : x; }); renderEditor(); toast('Reshaped.');
+    });
+  }); };
+  var gx = s.querySelector('#it-gpx'); if (gx) gx.onclick = function(){ downloadGpx(it.name || KINDS[it.kind].label, [it]); };
+  var bb = s.querySelector('#it-bb'); if (bb) bb.onclick = function(){ closeSheet(); backBySheet(sp, it, ED.items); };
+  var del = s.querySelector('#it-del'); if (del) del.onclick = function(){
+    if (!confirm('Delete “' + (it.name || k.label) + '”?')) return;
+    sb().from('as_spot_items').delete().eq('id', it.id).then(function(r){
+      if (r.error) { s.querySelector('#it-err').textContent = errText(r.error); return; }
+      ED.items = ED.items.filter(function(x){ return x.id !== it.id; }); closeSheet(); renderEditor(); toast('Deleted.');
+    });
+  };
+}
+function listHas(groups, name){ return Object.keys(groups).some(function(g){ return groups[g].some(function(x){ return x[0] === name; }); }); }
+
+// ---------- iNaturalist: what's been seen nearby (research grade, names + counts only) ----------
+function inatNearby(it, p, box, redraw){
+  var c = centre(it.pts), taxa = it.kind === 'fishing' ? 'Actinopterygii,Mollusca' : 'Fungi,Plantae';
+  box.innerHTML = '<div class="hint">Looking…</div>';
+  var url = 'https://api.inaturalist.org/v1/observations/species_counts?verifiable=true&quality_grade=research&radius=10&per_page=30&locale=en'
+    + '&lat=' + c[0].toFixed(3) + '&lng=' + c[1].toFixed(3) + '&iconic_taxa=' + encodeURIComponent(taxa);
+  fetch(url).then(function(r){ return r.json(); }).then(function(j){
+    var rs = (j && j.results) || [];
+    if (!rs.length) { box.innerHTML = '<div class="hint">Nothing logged within 10 km yet.</div>'; return; }
+    box.innerHTML = '<div class="hint" style="margin-top:6px">Logged within 10 km on iNaturalist (research grade). Tap to add. Sightings aren’t a promise, and some rare ones are hidden on purpose.</div><div class="chips">'
+      + rs.map(function(x){ var t = x.taxon || {}, nm = t.preferred_common_name ? t.preferred_common_name.charAt(0).toUpperCase() + t.preferred_common_name.slice(1) : t.name;
+        return '<span class="chip sm" data-inat="' + esc(nm) + '">' + esc(nm) + ' <i style="color:var(--soft)">' + x.count + '</i></span>'; }).join('')
+      + '</div><div class="hint">Data: <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> community.</div>';
+    box.onclick = function(e){ var t = e.target.closest('[data-inat]'); if (!t) return; var n = t.dataset.inat.slice(0, 60); if (p.species.indexOf(n) < 0 && p.species.length < 30) p.species.push(n); redraw(); };
+  }, function(){ box.innerHTML = '<div class="hint">Couldn’t reach iNaturalist right now.</div>'; });
+}
+
+// ============================================================
+// SPOT PAGE (read-only, for you and whoever you shared it with)
+// ============================================================
+var VW = null;
+function openView(id){
+  VW = null; DRAW = null; LAYER.clearLayers(); DRAWL.clearLayers();
+  document.getElementById('mtop').innerHTML = '<button class="pill" id="vw-back">‹ Spots</button><div class="mtitle">Loading…</div>';
+  document.getElementById('vw-back').onclick = function(){ go('list'); };
+  document.getElementById('mbot').innerHTML = '';
+  getSpot(id).then(function(d){
+    if (!d || !d.spot) {
+      document.getElementById('mbot').innerHTML = '<div class="infobar"><h2>Can’t open this spot</h2><div class="meta">It’s private, it was deleted, or it hasn’t been shared with you' + (ME ? '' : '. Signing in might help') + '.</div>'
+        + '<div class="btnrow">' + (ME ? '' : '<button class="btn" id="vw-si">Sign in</button>') + '<button class="btn ghost" id="vw-l">My spots</button></div></div>';
+      var si = document.getElementById('vw-si'); if (si) si.onclick = function(){ openSignIn(function(){ openView(id); }); };
+      document.getElementById('vw-l').onclick = function(){ go('list'); };
+      return;
+    }
+    d.items.forEach(function(i){ i.mine = !!d.spot.mine; i.spotOther = !d.spot.mine; });
+    VW = d; renderView(true);
+  }, function(err){ toast(errText(err)); go('list'); });
+}
+function renderView(fit){
+  var sp = VW.spot, items = VW.items, p = PRIV[sp.privacy];
+  document.getElementById('mtop').innerHTML = '<button class="pill" id="vw-back">‹</button><div class="mtitle">' + esc(sp.name) + '</div>'
+    + '<button class="pill" id="vw-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button>' + (sp.mine ? '<button class="pill dark" id="vw-edit">✏️ Edit</button>' : '');
+  document.getElementById('vw-back').onclick = function(){ go('list'); };
+  document.getElementById('vw-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderView(); };
+  var eb = document.getElementById('vw-edit'); if (eb) eb.onclick = function(){ go('edit', sp.id); };
+  LAYER.clearLayers();
+  var ord = items.slice().sort(function(a, b){ return KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind); });
+  ord.forEach(function(it){ drawItem(it, function(x){ itemInfo(x); }); });
+  var c = spotCentre();
+  var bot = document.getElementById('mbot');
+  bot.innerHTML = '<div class="infobar"><h2>' + esc(sp.name) + '</h2><div class="meta">' + (sp.official ? '<span class="badge off">🏷️ Set up by the folks who run it</span> ' : '')
+    + '<span class="badge' + (sp.privacy === 'private' ? ' priv' : '') + '">' + p[0] + ' ' + p[1] + '</span>' + (sp.mine ? '' : (sp.who ? ' by ' + esc(sp.who) : ''))
+    + ((sp.sports || []).length ? ' · ' + sp.sports.map(sportName).map(esc).join(' · ') : '') + '</div>'
+    + (sp.notes ? '<div style="margin-top:6px;white-space:pre-wrap;font-size:14px">' + esc(sp.notes) + '</div>' : '')
+    + '<div class="btnrow">' + (c ? '<a class="btn small" href="' + planUrl(sp, c) + '">📅 Plan here</a>' : '')
+    + (items.some(function(i){ return i.kind === 'line' || i.kind === 'bailout'; }) && ME ? '<button class="btn ghost small" id="vw-bb">⏱ Back by</button>' : '')
+    + (c ? '<a class="btn ghost small" href="' + MAP_BASE + '?at=' + c[0].toFixed(5) + ',' + c[1].toFixed(5) + ',14">🗺 On the map</a>' : '')
+    + '<button class="btn ghost small" id="vw-share">🔗 Link</button><button class="btn ghost small" id="vw-gpx">GPX</button>'
+    + (!sp.mine && ME ? '<button class="btn ghost small" id="vw-rep">Report</button>' : '') + '</div>'
+    + (items.length ? ord.map(function(it, i){ return '<div class="irow" data-vi="' + items.indexOf(it) + '"><div class="ic">' + itemIcon(it) + '</div><div class="bd"><b>' + esc(it.name || KINDS[it.kind].label) + '</b><div class="meta">' + esc(itemSummary(it, sp.mine ? sp : null)) + '</div></div></div>'; }).join('')
+      : '<div class="meta" style="margin-top:8px">' + (sp.mine ? 'Nothing drawn yet. Hit ✏️ Edit.' : 'Nothing in here is shared with you.') + '</div>')
+    + '</div>';
+  bot.querySelectorAll('[data-vi]').forEach(function(r){ r.onclick = function(){ itemInfo(items[Number(r.dataset.vi)]); }; });
+  var bb = bot.querySelector('#vw-bb'); if (bb) bb.onclick = function(){ var first = ord.filter(function(i){ return i.kind === 'line'; })[0] || ord.filter(function(i){ return i.kind === 'bailout'; })[0]; backBySheet(sp, first, items); };
+  bot.querySelector('#vw-share').onclick = function(){ shareLink(sp); };
+  bot.querySelector('#vw-gpx').onclick = function(){ downloadGpx(sp.name, items.filter(function(i){ return !(i.fuzz && !sp.mine); })); };
+  var rep = bot.querySelector('#vw-rep'); if (rep) rep.onclick = function(){ reportSheet(sp); };
+  if (fit) fitTo(items, sp.s != null ? [(sp.s + sp.n) / 2, (sp.w + sp.e) / 2] : null);
+}
+function spotCentre(){
+  var sp = VW.spot, area = VW.items.filter(function(i){ return i.kind === 'area'; })[0];
+  if (area) return centre(area.pts);
+  var all = []; VW.items.forEach(function(i){ all = all.concat(i.pts); });
+  if (all.length) return centre(all);
+  return sp.s != null ? [(sp.s + sp.n) / 2, (sp.w + sp.e) / 2] : null;
+}
+function planUrl(sp, c){
+  return CAL_BASE + '?open=planat&pid=pin&lat=' + c[0].toFixed(5) + '&lng=' + c[1].toFixed(5) + '&pn=' + encodeURIComponent(sp.name) + '&spot=' + encodeURIComponent(sp.id);
+}
+function itemInfo(it){
+  var p = it.props || {}, k = KINDS[it.kind], rows = [];
+  function kv(a, b){ if (b) rows.push('<b>' + esc(a) + '</b><span>' + esc(b) + '</span>'); }
+  if (it.kind === 'line') { kv('Sport', sportName(p.sport)); var d = diffOf(p.sport, p.diff); kv('How hard', d && d[1]); kv('Style', (MTB_STYLE.filter(function(x){ return x[0] === p.style; })[0] || [])[1]);
+    kv('Type', (LINE_TYPES.filter(function(x){ return x[0] === p.type; })[0] || [])[1]); kv('Direction', p.dir && p.dir !== 'both' ? (DIRECTIONS.filter(function(x){ return x[0] === p.dir; })[0] || [])[1] : ''); kv('Surface', (p.surfaces || []).join(', ')); }
+  if (it.length_m) kv('Length', fmtLen(it.length_m));
+  if (p.climb) kv('Climb', '↗ ' + p.climb.up + ' m  ↘ ' + p.climb.down + ' m  (' + p.climb.lo + '–' + p.climb.hi + ' m)');
+  if (it.shape === 'polygon') kv('Size', fmtArea(ringArea(it.pts)));
+  if (it.kind === 'bailout') { kv('Comes out at', p.out); kv('Time out', p.mins ? p.mins + ' min' : ''); kv('Cell at the end', (CELL.filter(function(x){ return x[0] === p.cell; })[0] || [])[1]); }
+  if (it.kind === 'picking' || it.kind === 'fishing') { kv(it.kind === 'picking' ? 'Grows here' : 'Fish', (p.species || []).join(', ')); kv('Habitat', (p.habitat || []).join(', ')); kv('How good', ['', 'A few', 'Decent', 'Loaded'][p.yield || 0]);
+    kv('Water', (WATER.filter(function(x){ return x[0] === p.water; })[0] || [])[1]); kv('How', (p.tech || []).join(', ')); kv('Getting there', p.access); }
+  if (it.kind === 'pin') kv('What', pinType(p.type)[2]);
+  kv(it.kind === 'bailout' ? 'Works in' : 'When', monthsText(p.months));
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + itemIcon(it) + ' ' + esc(it.name || k.label) + '</h3>'
+    + (it.fuzz && !it.mine ? '<div class="lock">Shared as a general area only (within about 1 km). The exact spot and notes stay with whoever found it.</div>' : '')
+    + '<div class="kv">' + rows.join('') + '</div>' + (p.notes ? '<div style="white-space:pre-wrap;font-size:14px;margin:6px 0">' + esc(p.notes) + '</div>' : '')
+    + (it.kind === 'picking' ? '<div class="safety">⚠️ Never eat anything on an app’s word, or a stranger’s. If you’re not 100% sure, leave it.</div>' : '')
+    + (it.kind === 'fishing' ? '<div class="safety">🎣 Check the regs before you go: ' + REGS.map(function(r){ return '<a href="' + r[1] + '" target="_blank" rel="noopener">' + esc(r[0]) + '</a>'; }).join(' · ') + '</div>' : '')
+    + '<div class="btnrow">' + ((it.kind === 'line' || it.kind === 'bailout') && ME ? '<button class="btn small" id="ii-bb">⏱ Back by on this</button>' : '')
+    + (!(it.fuzz && !it.mine) ? '<button class="btn ghost small" id="ii-gpx">GPX</button>' : '') + '<button class="btn ghost small" id="ii-zoom">Zoom to it</button></div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#ii-zoom').onclick = function(){ closeSheet(); fitTo([it]); };
+  var g = s.querySelector('#ii-gpx'); if (g) g.onclick = function(){ downloadGpx(it.name || k.label, [it]); };
+  var b = s.querySelector('#ii-bb'); if (b) b.onclick = function(){ closeSheet(); backBySheet(VW.spot, it, VW.items); };
+}
+function shareLink(sp){
+  var url = location.origin + '/spots/?s=' + sp.id;
+  var note = sp.privacy === 'private' ? 'This spot is just you right now, so the link only works for you. Change who sees it in ✏️ Edit, then tap the name.'
+    : sp.privacy === 'public' ? 'Anyone with this link can see it, signed in or not.' : 'Only people it’s shared with can open it. Others see “can’t open this spot”.';
+  var s = openSheet('<button class="x" id="x">×</button><h3>Link to this spot</h3><div class="hint">' + esc(note) + '</div><input type="text" readonly value="' + esc(url) + '" id="sh-u" style="margin-top:10px"/>'
+    + '<div class="btnrow"><button class="btn" id="sh-c">Copy</button>' + (navigator.share ? '<button class="btn ghost" id="sh-s">Share…</button>' : '') + '</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#sh-c').onclick = function(){ var i = s.querySelector('#sh-u'); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function(){ toast('Copied.'); }, function(){ document.execCommand('copy'); toast('Copied.'); }); };
+  var sh = s.querySelector('#sh-s'); if (sh) sh.onclick = function(){ navigator.share({ title:sp.name, url:url }).catch(function(){}); };
+}
+function reportSheet(sp){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Report this spot</h3><div class="hint">Wrong, unsafe, on private land, or giving away someone else’s stash? Two reports hide it until we take a look.</div>'
+    + '<div class="field" style="margin-top:10px"><textarea id="rp-t" rows="3" maxlength="200" placeholder="What’s wrong (optional)"></textarea></div><div class="err" id="rp-err"></div><button class="btn wide" id="rp-go">Send report</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#rp-go').onclick = function(){
+    sb().from('as_spot_reports').insert({ spot_id:sp.id, reason:s.querySelector('#rp-t').value.trim() || null }).then(function(r){
+      if (r.error && !/duplicate/i.test(r.error.message)) { s.querySelector('#rp-err').textContent = errText(r.error); return; }
+      closeSheet(); toast('Thanks, we’ll take a look.');
+    });
+  };
+}
+
+// ============================================================
+// BACK BY on a route (writes to as_backby, same as the map's Back by)
+// ============================================================
+function backBySheet(sp, route, items){
+  if (!ME) return openSignIn(function(){ backBySheet(sp, route, items); });
+  var bails = items.filter(function(i){ return i.kind === 'bailout' && !(i.fuzz && !i.mine); });
+  var lines = items.filter(function(i){ return (i.kind === 'line' || i.kind === 'bailout') && !(i.fuzz && !i.mine); });
+  var d = new Date(Date.now() + 4 * 3600e3); d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
+  var st = { route:route ? route.id : (lines[0] && lines[0].id), when:new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16), grace:30, who:{} };
+  var s = openSheet('<button class="x" id="x">×</button><h3>⏱ Back by</h3><div class="hint">If you don’t tap <b>I’m back</b> in time, the friends you pick get an alert with where you went, the route and its bail-outs.</div><div id="bb-b"></div>'
+    + '<div class="err" id="bb-err"></div><button class="btn wide" id="bb-go">Start Back by</button>');
+  s.querySelector('#x').onclick = closeSheet;
+  function draw(){
+    var w = FRIENDS;
+    s.querySelector('#bb-b').innerHTML = '<div class="field" style="margin-top:10px"><label>Route</label>' + oneHtml(lines.map(function(l){ return [l.id, (l.kind === 'bailout' ? '🟥 ' : '〰️ ') + (l.name || KINDS[l.kind].label)]; }), st.route, 'rt') + '</div>'
+      + (bails.length ? '<div class="hint">Bail-outs that go with it: ' + bails.map(function(b){ return esc(b.name || 'Bail-out'); }).join(', ') + '</div>' : '<div class="hint">No bail-outs drawn in this spot.</div>')
+      + '<div class="field" style="margin-top:10px"><label>Back by</label><input type="datetime-local" id="bb-when" value="' + esc(st.when) + '"/></div>'
+      + '<div class="field"><label>Alert my friends if I’m this late</label>' + oneHtml([[0, 'Right away'], [15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']].map(function(x){ return [String(x[0]), x[1]]; }), String(st.grace), 'gr') + '</div>'
+      + '<div class="field"><label>Who to tell</label>' + (!w ? '<div class="hint">Loading your friends…</div>' : w.length ? chipsHtml(w.map(function(f){ return [f.id, f.name]; }), Object.keys(st.who).filter(function(k){ return st.who[k]; }), 'fr')
+        : '<div class="hint">Back by alerts go to friends. Add a friend in Friend Calendar first.</div>') + '</div>'
+      + '<div class="field"><label>Note for them</label><textarea id="bb-note" rows="2" maxlength="300" placeholder="Who you’re with, the plan, the car…"></textarea></div>';
+    s.querySelector('#bb-when').onchange = function(){ st.when = this.value; };
+  }
+  draw(); loadFriends().then(draw);
+  s.querySelector('#bb-b').addEventListener('click', function(e){
+    var t = e.target.closest('[data-rt],[data-gr],[data-fr]'); if (!t) return;
+    var note = s.querySelector('#bb-note').value;
+    if (t.dataset.rt) st.route = t.dataset.rt;
+    if (t.dataset.gr) st.grace = Number(t.dataset.gr);
+    if (t.dataset.fr) st.who[t.dataset.fr] = !st.who[t.dataset.fr];
+    draw(); s.querySelector('#bb-note').value = note;
+  });
+  s.querySelector('#bb-go').onclick = function(){
+    var err = s.querySelector('#bb-err'), who = Object.keys(st.who).filter(function(k){ return st.who[k]; }), when = new Date(st.when), rt = lines.filter(function(l){ return l.id === st.route; })[0];
+    if (!rt) { err.textContent = 'Pick a route.'; return; }
+    if (!(when > new Date())) { err.textContent = 'Pick a time later than now.'; return; }
+    if (!who.length) { err.textContent = 'Pick at least one friend to tell.'; return; }
+    var parts = ['Route: ' + (rt.name || 'unnamed') + (rt.length_m ? ' (' + fmtLen(rt.length_m) + ')' : '')];
+    if (bails.length) parts.push('Bail-outs: ' + bails.map(function(b){ return (b.name || 'bail-out') + ((b.props || {}).out ? ' → ' + b.props.out : ''); }).join('; '));
+    var mine = s.querySelector('#bb-note').value.trim(); if (mine) parts.push(mine);
+    if (sp.privacy !== 'private') parts.push('Map: ' + location.origin + '/spots/?s=' + sp.id);
+    var note = parts.join('\n').slice(0, 500), start = rt.pts[0], sport = (rt.props || {}).sport || (sp.sports || [])[0] || null;
+    var b = this; b.disabled = true;
+    sb().from('as_backby').insert({ where_text:(sp.name + ' · ' + (rt.name || KINDS[rt.kind].label)).slice(0, 200), sport:sport ? String(sport).slice(0, 40) : null, lat:start[0], lng:start[1],
+      note:note, back_by:when.toISOString(), grace_min:st.grace, contacts:who }).select('id').single().then(function(r){
+      b.disabled = false;
+      if (r.error) { err.textContent = /as_backby|schema cache|does not exist/i.test(r.error.message) ? 'Back by needs its database update first (section 108).' : 'Couldn’t start it: ' + r.error.message; return; }
+      closeSheet(); toast('Back by is on: ' + who.length + (who.length === 1 ? ' friend' : ' friends') + ' will know. Tap I’m back on the map when you’re out.');
+    });
+  };
+}
+
+// ============================================================
+// GPX in / out
+// ============================================================
+function pickGpx(cb){
+  var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.gpx,application/gpx+xml,application/xml,text/xml';
+  inp.onchange = function(){
+    var f = inp.files[0]; if (!f) return;
+    if (f.size > 8e6) { toast('That file is too big (8 MB max).'); return; }
+    f.text().then(function(t){
+      var g = parseGpx(t);
+      if (!g.lines.length && !g.pins.length) { toast('No tracks, routes or waypoints in that file.'); return; }
+      cb(g, f.name.replace(/\.gpx$/i, '').slice(0, 80));
+    });
+  };
+  inp.click();
+}
+function parseGpx(text){
+  var doc = new DOMParser().parseFromString(text, 'application/xml'), out = { lines:[], pins:[] };
+  function pt(n){ var la = Number(n.getAttribute('lat')), lo = Number(n.getAttribute('lon')); return isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? [r5(la), r5(lo)] : null; }
+  function nm(n){ var e = n.getElementsByTagName('name')[0]; return e ? e.textContent.trim().slice(0, 80) : ''; }
+  Array.prototype.forEach.call(doc.getElementsByTagName('trk'), function(t){
+    var pts = []; Array.prototype.forEach.call(t.getElementsByTagName('trkpt'), function(n){ var p = pt(n); if (p) pts.push(p); });
+    if (pts.length >= 2) out.lines.push({ name:nm(t), pts:thin(pts) });
+  });
+  Array.prototype.forEach.call(doc.getElementsByTagName('rte'), function(t){
+    var pts = []; Array.prototype.forEach.call(t.getElementsByTagName('rtept'), function(n){ var p = pt(n); if (p) pts.push(p); });
+    if (pts.length >= 2) out.lines.push({ name:nm(t), pts:thin(pts) });
+  });
+  Array.prototype.forEach.call(doc.getElementsByTagName('wpt'), function(n){ var p = pt(n); if (p) out.pins.push({ name:nm(n), pts:[p] }); });
+  out.lines = out.lines.slice(0, 50); out.pins = out.pins.slice(0, 100);
+  return out;
+}
+// Keep lines light: drop points closer than ~5 m in a row, then Douglas–Peucker down to 3000.
+function thin(pts){
+  var a = [pts[0]]; for (var i = 1; i < pts.length; i++) if (hav(a[a.length - 1], pts[i]) >= 5 || i === pts.length - 1) a.push(pts[i]);
+  var tol = 0.00002; while (a.length > 3000) { a = dp(a, tol); tol *= 2; }
+  return a;
+}
+function dp(pts, tol){
+  if (pts.length < 3) return pts;
+  var keep = new Array(pts.length); keep[0] = keep[pts.length - 1] = true; var stack = [[0, pts.length - 1]];
+  while (stack.length) { var se = stack.pop(), s0 = se[0], e0 = se[1], mx = 0, ix = -1, A = pts[s0], B = pts[e0];
+    for (var i = s0 + 1; i < e0; i++) { var P = pts[i], dx = B[1] - A[1], dy = B[0] - A[0], L2 = dx * dx + dy * dy, t = L2 ? ((P[1] - A[1]) * dx + (P[0] - A[0]) * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+      var qx = A[1] + t * dx - P[1], qy = A[0] + t * dy - P[0], dd = Math.sqrt(qx * qx + qy * qy); if (dd > mx) { mx = dd; ix = i; } }
+    if (mx > tol && ix > 0) { keep[ix] = true; stack.push([s0, ix], [ix, e0]); } }
+  return pts.filter(function(_, i){ return keep[i]; });
+}
+function importGpxInto(spotId, g){
+  var rows = g.lines.map(function(l){ return { spot_id:spotId, kind:'line', shape:'line', name:l.name || null, pts:l.pts, props:{ sport:'hiking', type:'trail', dir:'both' }, privacy:'same', fuzz:false, length_m:Math.round(lineLen(l.pts)) }; })
+    .concat(g.pins.map(function(p){ return { spot_id:spotId, kind:'pin', shape:'point', name:p.name || 'Waypoint', pts:p.pts, props:{ type:'other' }, privacy:'same', fuzz:false }; }));
+  return sb().from('as_spot_items').insert(rows).then(function(r){
+    if (r.error) toast(errText(r.error)); else toast('Brought in ' + g.lines.length + ' line' + (g.lines.length === 1 ? '' : 's') + (g.pins.length ? ' and ' + g.pins.length + ' pin' + (g.pins.length === 1 ? '' : 's') : '') + '. Tap one to set the sport and how hard.');
+  });
+}
+function xesc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+function downloadGpx(name, items){
+  var x = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="ActionSync Spots" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>' + xesc(name) + '</name></metadata>\n';
+  items.forEach(function(it){
+    var nm = '<name>' + xesc(it.name || KINDS[it.kind].label) + '</name>';
+    if (it.shape === 'point') x += '<wpt lat="' + it.pts[0][0] + '" lon="' + it.pts[0][1] + '">' + nm + '<type>' + it.kind + '</type></wpt>\n';
+    else { var pts = it.shape === 'polygon' ? it.pts.concat([it.pts[0]]) : it.pts;
+      x += '<trk>' + nm + '<type>' + it.kind + '</type><trkseg>' + pts.map(function(p){ return '<trkpt lat="' + p[0] + '" lon="' + p[1] + '"/>'; }).join('') + '</trkseg></trk>\n'; }
+  });
+  x += '</gpx>\n';
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type:'application/gpx+xml' }));
+  a.download = (name || 'spot').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) + '.gpx';
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+// ============================================================
+// SIGN IN (same account as every ActionSync app)
+// ============================================================
+function openSignIn(after){
+  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as Friend Calendar and the map.</div>'
+    + '<div class="field" style="margin-top:10px"><label>Email</label><input type="email" id="si-e" autocomplete="email"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-p" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button>'
+    + '<div class="hint" style="margin-top:10px">New here? <a href="' + CAL_BASE + '">Make a free account in Friend Calendar</a>, then come back.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#si-go').onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Signing in…';
+    AS.auth.signIn(s.querySelector('#si-e').value, s.querySelector('#si-p').value).then(function(r){
+      if (!r.ok) { b.disabled = false; b.textContent = 'Sign in'; s.querySelector('#si-err').textContent = r.error || 'Couldn’t sign in'; return; }
+      closeSheet(); setMe(AS.auth.user()); if (after) after();
+    });
+  };
+}
+document.getElementById('me').addEventListener('click', function(){
+  if (!ME) return openSignIn(function(){ go('list'); });
+  var p = AS.auth.profile && AS.auth.profile();
+  var s = openSheet('<button class="x" id="x">×</button><h3>' + esc((p && (p.display_name || p.name)) || 'Signed in') + '</h3>'
+    + '<a class="btn wide" href="' + PROFILE_URL + '?from=spots" style="margin-top:8px">My profile</a><button class="btn ghost wide" id="a-out" style="margin-top:8px">Sign out</button>'
+    + '<div class="hint" style="margin-top:12px">Spots ' + STAMP + '. Your spots are never sold or farmed for anything.</div>');
+  s.querySelector('#x').onclick = closeSheet;
+  s.querySelector('#a-out').onclick = function(){ AS.auth.signOut().then(function(){ closeSheet(); setMe(null); go('list'); }); };
+});
+function setMe(u){
+  ME = u || null; CREWS = null; FRIENDS = null;
+  var p = AS.auth.profile && AS.auth.profile();
+  document.getElementById('me').textContent = ME ? ((p && (p.first_name || (p.display_name || p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
+}
+
+// ---------- start ----------
+function start(){
+  var qs = new URLSearchParams(location.search);
+  ensureMap();
+  if (qs.get('s')) go('view', qs.get('s'));
+  else if (qs.get('edit')) go('edit', qs.get('edit'));
+  else { if (qs.get('tab') && /^(mine|shared|public)$/.test(qs.get('tab'))) TAB = qs.get('tab'); go('list'); if (qs.get('new')) newSpot(); }
+}
+if (window.AS && AS.auth) {
+  AS.auth.ready().then(function(r){ setMe(r && r.user); start(); }, function(){ start(); });
+  AS.auth.onChange(function(u){ if (!!u !== !!ME) { setMe(u); if (VIEW === 'list') renderList(); } });
+} else start();
+</script>
+</body>
+</html>
