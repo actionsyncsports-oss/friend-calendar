@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"/>
+<title>ActionSync Business</title>
+<meta name="description" content="One place for your café, pub, shop, club or resort on ActionSync: post events, see your totals, run your spot."/>
+<meta property="og:title" content="ActionSync Business"/>
+<meta property="og:description" content="One place for your café, pub, shop, club or resort on ActionSync: post events, see your totals, run your spot."/>
+<meta name="theme-color" content="#f3f5f3"/>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script>
+(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
+<style>
+  :root{
+    --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
+    --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --scrim:rgba(31,42,46,.4);
+    --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+  }
+  :root[data-theme="dark"]{
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
+  button{font-family:var(--sans)}
+  a{color:var(--accent)}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 90px}
+  header{position:sticky;top:0;z-index:20;background:var(--paper)}
+  .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+  .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
+  .btn.danger{background:transparent;color:var(--bad);border:1.5px solid var(--bad-bg)}
+  .btn.small{padding:6px 12px;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:default}
+  .wide{width:100%;display:block}
+  .mt6{margin-top:6px}
+  .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:22px 0 6px}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:13px;font-weight:700;margin-bottom:3px}
+  input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=date],input[type=tel],select,textarea{width:100%;padding:9px 10px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font:500 15px var(--sans);color:var(--ink)}
+  textarea{resize:vertical}
+  .row2{display:flex;gap:8px}.row2>*{flex:1;min-width:0}
+  .hint{font-size:12.5px;color:var(--soft);margin:2px 0 10px;line-height:1.45}
+  .err{color:var(--bad);font-size:13px;min-height:1em;margin:6px 0}
+  .empty{color:var(--soft);text-align:center;padding:26px 10px}
+  .box{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;margin:8px 0}
+  .box .t{font-weight:700}
+  .box .m{font-size:13px;color:var(--soft);margin-top:2px}
+  .box .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .hero{border-radius:14px;padding:16px;margin:14px 0 6px;background:var(--accent-bg)}
+  .hero .big{font:400 26px/1.15 var(--serif)}
+  .hero .sub{font-size:14px;margin-top:6px;line-height:1.45}
+  .bizhead{display:flex;align-items:center;gap:12px;margin:16px 0 8px}
+  .lg{width:54px;height:54px;border-radius:14px;background:var(--accent-bg);color:var(--accent);display:flex;align-items:center;justify-content:center;font:700 19px var(--sans);overflow:hidden;flex-shrink:0}
+  .lg img{width:100%;height:100%;object-fit:cover}
+  .bizhead .nm{font:400 23px/1.15 var(--serif)}
+  .bizhead .sub{font-size:13px;color:var(--soft)}
+  .ok{color:var(--good);font:700 13px var(--sans);white-space:nowrap}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0 4px}
+  .stats>div{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:10px 6px;text-align:center}
+  .stats b{display:block;font:400 24px var(--serif)}
+  .stats span{font-size:11.5px;color:var(--soft);line-height:1.2;display:block}
+  @media (max-width:430px){ .stats{grid-template-columns:repeat(2,1fr)} }
+  .tabs{display:flex;gap:6px;margin:14px 0 4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.tabs::-webkit-scrollbar{display:none}
+  .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap;text-decoration:none}
+  .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
+  .post{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .post button{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:12px;padding:12px 6px;cursor:pointer;font:700 14px var(--sans)}
+  .post button span{display:block;font-size:22px;margin-bottom:2px}
+  .post button small{display:block;font-weight:500;font-size:11.5px;color:var(--soft);margin-top:2px}
+  .post button:disabled{opacity:.5;cursor:default}
+  @media (max-width:430px){ .post{grid-template-columns:1fr} .post button{display:flex;align-items:center;gap:10px;text-align:left} .post button span{margin:0} }
+  .spb{display:inline-block;background:var(--larch-bg);color:var(--ink);font:700 11px var(--sans);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+  .tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin:4px 4px 0 0;background:var(--accent-bg);color:var(--accent)}
+  .ohrow{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .ohrow.off select{opacity:.35}
+  .ohday{width:118px;flex-shrink:0;font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px}
+  .ohrow select{width:auto;flex:1;padding:7px 6px;font-size:14px}
+  .bf-row{border:1px solid var(--rule);border-radius:10px;padding:8px;margin-bottom:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .bf-row .bf-label{flex:1 1 100%}
+  .bf-row select{flex:1;width:auto}
+  .bf-r{font-size:13px;display:flex;align-items:center;gap:4px}
+  .offers{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+  .offers .chip{font-size:13px;padding:5px 10px}
+  .poster-img{max-width:100%;max-height:52vh;border-radius:10px;border:1px solid var(--rule)}
+  .scrim{position:fixed;inset:0;background:var(--scrim);z-index:50;display:none}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--paper);border-radius:18px 18px 0 0;max-height:90vh;overflow:auto;padding:18px 16px 28px;display:none;max-width:760px;margin:0 auto}
+  .sheet h3{font:400 21px var(--serif);margin:0 30px 6px 0}
+  .sheet .x{position:absolute;right:12px;top:10px;border:none;background:none;font-size:26px;color:var(--soft);cursor:pointer}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:100;display:none;max-width:90vw;text-align:center}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--rule);border-top-color:var(--ink);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-3px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .foot{font-size:12px;color:var(--soft);margin-top:30px;line-height:1.55;border-top:1px solid var(--rule);padding-top:12px}
+  .code{font:700 18px ui-monospace,monospace;letter-spacing:3px}
+  .ph{display:block;width:100%;max-height:260px;object-fit:cover;border-radius:10px;margin:6px 0 2px;background:var(--rule)}
+</style>
+</head>
+<body>
+<header id="as-header"></header>
+<div class="wrap" id="app"><div class="empty"><span class="spin"></span></div></div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<script src="/actionsync-auth.js"></script>
+<script src="/actionsync-header.js"></script>
+<script src="/actionsync-place-search.js"></script>
+<script src="/catalog.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script>
+/* ============================================================
+   ActionSync Business — the home for business accounts (B01).
+   ------------------------------------------------------------
+   Apply → an admin checks it's real (admin app) → post events, specials,
+   bounties and sign-ups; QR posters; your place on the map, hours and
+   what you offer; the spots you run; totals.
+   Same tables and functions the calendar's old Business tools used: no
+   new SQL. Businesses see counts, never names. The one exception is what
+   people type into a business's own sign-up form (SQL 121), and that
+   form tells them so. Businesses stay out of event chats: they can send
+   one-way notes and polls to guests in Messages (SQL 115).
+   ============================================================ */
+'use strict';
+var $ = function(s, r){ return (r || document).querySelector(s); };
+var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
+function safeUrl(u){ u = String(u || '').trim(); return /^https?:\/\/[^\s]+$/i.test(u) ? u : ''; }
+function safeImg(u){ return /^(https:|data:image\/(jpeg|png|webp|gif);)/.test(u || '') ? u : ''; }
+function p2(n){ return (n < 10 ? '0' : '') + n; }
+function dstr(d){ return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
+var TODAY = dstr(new Date());
+function addDays(s, n){ var d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return dstr(d); }
+function longDate(s){ var d = new Date(s + 'T12:00:00'); return d.toLocaleDateString('en', { weekday:'short', month:'short', day:'numeric' }) + (d.getFullYear() !== new Date().getFullYear() ? ', ' + d.getFullYear() : ''); }
+function hourLabel(h){ h = ((h % 24) + 24) % 24; var m = Math.round((h % 1) * 60), hh = Math.floor(h); return (hh % 12 || 12) + (m ? ':' + p2(m) : '') + (hh < 12 ? 'am' : 'pm'); }
+function lateLabel(h){ return h === 24 ? 'midnight' : h > 24 ? hourLabel(h - 24) + ' (next day)' : hourLabel(h); }
+function evWhen(e){ return longDate(e.date) + (e.all_day || e.start_hour == null ? ', all day' : ', ' + hourLabel(e.start_hour) + '–' + (e.end_hour === 24 ? 'midnight' : hourLabel(e.end_hour))); }
+function timeOptions(sel, from, to){ var o = ''; for (var h = from; h <= to; h++) o += '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + hourLabel(h) + '</option>'; return o; }
+function newId(p){ return p + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10); }
+var WEEKDAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'], DAY3 = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function openRange(oh, wd){ var r = oh && oh[wd] && oh[wd][0]; return r && r.length === 2 ? r : null; }
+function openHoursLines(oh){
+  if (!oh) return [];
+  var out = [], i = 0, key = function(d){ var r = openRange(oh, d); return r ? r.join('-') : 'x'; };
+  while (i < 7) {
+    var j = i; while (j + 1 < 7 && key(j + 1) === key(i)) j++;
+    var r = openRange(oh, i);
+    out.push((i === j ? DAY3[i] : DAY3[i] + '–' + DAY3[j]) + ' ' + (r ? lateLabel(r[0]) + '–' + lateLabel(r[1]) : 'closed'));
+    i = j + 1;
+  }
+  return out;
+}
+// Other apps' addresses. On *.actionsync.com every app has its own; elsewhere they're paths on this site.
+function appUrl(k, rest){ var u = window.ASHeader ? ASHeader.url(k, rest || '') : '/' + (rest || ''); try { return new URL(u, location.href).href; } catch (e) { return u; } }
+function eventLink(id){ return appUrl('calendar', '?e=' + encodeURIComponent(id)); }
+function regLink(id){ return appUrl('calendar', '?reg=' + encodeURIComponent(id)); }
+function bizLink(id){ return appUrl('calendar', '?b=' + encodeURIComponent(id)); }
+function bountyLink(id, key){ return appUrl('map', '?bounty=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key)); }
+function mapAt(lat, lng){ return appUrl('map', '?local=1&at=' + lat + ',' + lng + ',16'); }
+function guestsLink(id){ return appUrl('messenger', '?event=' + encodeURIComponent(id) + '&from=business'); }
+function dbErr(m){ return /column|relation|function|schema cache/i.test(m || '') ? 'The database needs an update for this. Tell the manager: “' + m + '”' : m; }
+
+// What a business can be. Keys are stored on the application (business_type) and show on the map and calendar.
+// Keys never change once shipped. New ones (2026-12-28): bakery, brewery, gearshop, hall, resort, trailsoc, park.
+var BIZ_TYPES = [
+  ['cafe','Café'], ['bakery','Bakery'], ['bar','Bar or pub'], ['brewery','Brewery, cidery or distillery'], ['restaurant','Restaurant'],
+  ['venue','Venue or events'], ['hall','Legion, Eagles, Lions or other club hall'], ['club','Club or league'],
+  ['gearshop','Gear or bike shop'], ['shop','Other shop'], ['rental','Rentals (bikes, boats, skis…)'], ['repair','Repair & tuning (bike, ski)'],
+  ['resort','Ski resort or bike park'], ['trailsoc','Trail society or land trust'], ['park','Park or conservation area'],
+  ['gym','Gym or studio'], ['lodging','Campground or lodging'], ['guide','Guide or outfitter'], ['lessons','Lessons & coaching'],
+  ['dogwalk','Dog walking & pet sitting'], ['petcare','Dog training, grooming & pet care'], ['other','Something else']
+];
+var BIZ_ICON = { cafe:'☕', bakery:'🥐', bar:'🍺', brewery:'🍻', restaurant:'🍽️', venue:'🎤', hall:'🎖️', club:'👥', gearshop:'🚲', shop:'🛍️', rental:'🚲', repair:'🔧',
+  resort:'🎿', trailsoc:'🌲', park:'🏞️', gym:'🏋️', lodging:'🏕️', guide:'🧭', lessons:'🎓', dogwalk:'🐕', petcare:'🐾', other:'🏪' };
+function typeLabel(k){ var t = BIZ_TYPES.filter(function(x){ return x[0] === k; })[0]; return t ? t[1] : ''; }
+
+/* ---------------- sheet, toast ---------------- */
+var _onClose = null;
+function openSheet(html, onClose){
+  var s = $('#sheet'); s.innerHTML = '<button class="x" aria-label="Close" id="sh-x">×</button>' + html; s.style.display = 'block'; $('#scrim').style.display = 'block'; s.scrollTop = 0;
+  _onClose = onClose || null;
+  $('#sh-x').onclick = closeSheet;
+  return s;
+}
+function closeSheet(){ $('#sheet').style.display = 'none'; $('#scrim').style.display = 'none'; $('#sheet').innerHTML = ''; var f = _onClose; _onClose = null; if (f) f(); }
+$('#scrim').addEventListener('click', closeSheet);
+var _tt = null;
+function toast(t){ var e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(_tt); _tt = setTimeout(function(){ e.style.display = 'none'; }, 2800); }
+function sureClick(b, text, fn){ if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = text; return; } fn(); }
+
+/* ---------------- state ---------------- */
+var ME = null;        // auth user
+var PROF = null;      // { kind, verified, business_type, display_name, name, location, photo_url }
+var APP = null;       // latest business application
+var FCP = null;       // friend_calendar_profiles row: taste, open_hours, biz_*
+var D = null;         // dashboard data once verified: { stats, events, bounties, signups, guests, spots }
+var TAB = (location.hash || '').replace('#', '') || 'home';
+
+function bizName(){ return (PROF && (PROF.display_name || PROF.name)) || (APP && APP.business_name) || 'Your business'; }
+function bizTown(){ return (PROF && PROF.location) || (APP && APP.location) || ''; }
+function bizType(){ return (PROF && PROF.business_type) || (APP && APP.business_type) || ''; }
+function bizLoc(){ return FCP && FCP.biz_lat != null ? { lat:FCP.biz_lat, lng:FCP.biz_lng, address:FCP.biz_address || '', place_id:FCP.biz_place_id || '' } : null; }
+function state(){
+  if (PROF && PROF.kind === 'business' && PROF.verified) return 'verified';
+  return (APP && APP.status) || '';
+}
+function initials(n){ return String(n || '?').split(/\s+/).filter(function(w){ return w && !/^the$/i.test(w); }).slice(0, 2).map(function(w){ return w[0]; }).join('').toUpperCase() || '?'; }
+function logoHtml(){ var ph = safeImg(PROF && PROF.photo_url); return '<div class="lg">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : esc(initials(bizName()))) + '</div>'; }
+
+function loadMe(){
+  var c = sb(); if (!c || !ME) return Promise.resolve();
+  return Promise.all([
+    c.from('profiles').select('kind,verified,business_type,display_name,name,location,photo_url').eq('id', ME.id).maybeSingle(),
+    c.from('business_applications').select('business_name,business_type,website,location,description,claims,contact_phone,status,reviewer_note,submitted_at').eq('applicant_id', ME.id).order('submitted_at', { ascending:false }).limit(1),
+    c.from('friend_calendar_profiles').select('user_id,taste,open_hours,biz_lat,biz_lng,biz_address,biz_place_id').eq('user_id', ME.id).maybeSingle()
+  ]).then(function(rs){
+    PROF = rs[0].data || null; APP = (rs[1].data || [])[0] || null; FCP = rs[2].error ? null : (rs[2].data || { user_id:ME.id });
+  });
+}
+function loadDash(){
+  var c = sb(); if (!c || state() !== 'verified') return Promise.resolve();
+  var safe = function(p){ return p.then(function(r){ return r; }, function(e){ return { error:{ message:(e && e.message) || 'no connection' } }; }); };
+  return Promise.all([
+    safe(c.rpc('fc_business_stats')),
+    safe(c.from('friend_calendar_events').select('*').eq('by_user_id', ME.id).eq('public', true)),
+    safe(c.from('friend_calendar_bounties').select('*').eq('by_user_id', ME.id).order('created_at', { ascending:false })),
+    safe(c.rpc('fc_signup_counts', { p_events:null })),
+    safe(c.rpc('as_my_business_events')),
+    safe(c.from('as_spots').select('id,name,sports,privacy,official,updated_at').eq('user_id', ME.id).order('updated_at', { ascending:false }).limit(50))
+  ]).then(function(rs){
+    var by = {}; ((rs[0].data && rs[0].data.events) || []).forEach(function(e){ by[e.id] = e; });
+    var guests = {}; (Array.isArray(rs[4].data) ? rs[4].data : []).forEach(function(g){ guests[g.event_id] = g.guests; });
+    D = { stats:rs[0].data || null, statsErr:rs[0].error || (!rs[0].data ? { message:'not a verified business yet' } : null), byEv:by,
+          events:(rs[1].data || []).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start_hour || 0) - (b.start_hour || 0); }),
+          bounties:rs[2].error ? null : (rs[2].data || []), signups:rs[3].data || {}, guests:guests, guestsOk:!rs[4].error,
+          spots:rs[5].error ? null : (rs[5].data || []) };
+  });
+}
+function reload(){ return loadMe().then(loadDash).then(render); }
+
+/* ---------------- pages ---------------- */
+function render(){
+  var app = $('#app');
+  if (!ME) return renderSignedOut(app);
+  var st = state();
+  if (st === 'verified') return renderDash(app);
+  return renderApply(app, st);
+}
+function foot(){
+  return '<div class="foot">Free for people. No ads in feeds, no algorithm, and we never sell anyone’s data. You see totals, never who follows you, scanned or is going. '
+    + 'The one exception: answers people type into your own sign-up form, and the form tells them so.</div>';
+}
+function renderSignedOut(app){
+  app.innerHTML = '<div class="hero"><div class="big">Your place, on the crew’s calendar</div><div class="sub">Cafés, pubs, bakeries, gear shops, club halls, trail societies and resorts: post what’s on, '
+    + 'and the people who follow you see it in their calendar and on the map. Free. We check every business is real before it can post.</div></div>'
+    + '<button class="btn wide" id="so-in">Sign in</button>'
+    + '<a class="btn ghost wide mt6" href="' + esc(appUrl('calendar', '')) + '">New here? Make a free account</a>'
+    + '<div class="hint" style="text-align:center;margin-top:8px">One ActionSync sign-in works for every app. Once you’re in, come back here to set up your business.</div>'
+    + '<div class="sec">How it works</div>'
+    + '<div class="box"><div class="t">People choose you</div><div class="m">You show up for people who follow you (from your QR code or link), and as a suggestion only when you have what a whole crew likes. Never as ads.</div></div>'
+    + '<div class="box"><div class="t">Counts, never names</div><div class="m">Followers, scans, who’s going, plans made with friends: all totals.</div></div>'
+    + '<div class="box"><div class="t">Events, specials, bounties, sign-ups</div><div class="m">QR posters for everything. People can sign up from a poster without an account.</div></div>'
+    + foot();
+  $('#so-in').onclick = signInSheet;
+}
+function signInSheet(){
+  var s = openSheet('<h3>Sign in</h3><div class="hint">Your ActionSync account, the same one you use for the calendar and map.</div>'
+    + '<div class="field"><label for="si-e">Email</label><input type="email" id="si-e" autocomplete="email"/></div>'
+    + '<div class="field"><label for="si-p">Password</label><input type="password" id="si-p" autocomplete="current-password"/></div>'
+    + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button>');
+  $('#si-go', s).onclick = function(){
+    var b = this; b.disabled = true; b.textContent = 'Signing in…';
+    AS.auth.signIn($('#si-e', s).value.trim(), $('#si-p', s).value).then(function(r){
+      if (!r || !r.ok) { b.disabled = false; b.textContent = 'Sign in'; $('#si-err', s).textContent = (r && r.error) || 'Couldn’t sign in'; return; }
+      ME = AS.auth.user(); closeSheet(); app0(); reload();
+    });
+  };
+}
+function app0(){ $('#app').innerHTML = '<div class="empty"><span class="spin"></span></div>'; }
+
+/* ---------------- applying ---------------- */
+function bizFields(b){
+  b = b || {};
+  function f(id, label, val, ph, max, type){ return '<div class="field"><label for="' + id + '">' + label + '</label><input type="' + (type || 'text') + '" id="' + id + '" maxlength="' + max + '" placeholder="' + ph + '" value="' + esc(val || '') + '"/></div>'; }
+  return f('bz-name', 'Business name', b.name, 'e.g. The Copper Tap', 80)
+    + '<div class="field"><label for="bz-type">What kind of place</label><select id="bz-type"><option value="">Pick one…</option>' + BIZ_TYPES.map(function(t){ return '<option value="' + t[0] + '"' + (b.type === t[0] ? ' selected' : '') + '>' + (BIZ_ICON[t[0]] || '') + ' ' + esc(t[1]) + '</option>'; }).join('') + '</select></div>'
+    + f('bz-town', 'Town', b.town, 'Start typing a town…', 80)
+    + f('bz-web', 'Website or social page', b.web, 'e.g. coppertap.ca', 200)
+    + f('bz-phone', 'Business phone', b.phone, 'So we can check it’s you', 30, 'tel')
+    + '<div class="field"><label for="bz-about">About (optional)</label><textarea id="bz-about" rows="2" maxlength="400" placeholder="What you do, what kind of events">' + esc(b.about || '') + '</textarea></div>'
+    + '<div class="field"><label for="bz-claims">Anything that helps us check it’s real (optional)</label><textarea id="bz-claims" rows="2" maxlength="400" placeholder="Business licence or society number, your role, etc.">' + esc(b.claims || '') + '</textarea></div>';
+}
+function renderApply(app, st){
+  var a = APP || {}, nm = esc(a.business_name || bizName()), note = a.reviewer_note ? '<div class="m"><i>“' + esc(a.reviewer_note) + '”</i></div>' : '';
+  if (st === 'pending') {
+    app.innerHTML = '<div class="bizhead">' + logoHtml() + '<div><div class="nm">' + nm + '</div><div class="sub">' + esc(typeLabel(a.business_type) || '') + (a.location ? ' · ' + esc(a.location) : '') + '</div></div></div>'
+      + '<div class="box"><div class="t">⏳ Waiting on review</div><div class="m">An admin checks the business is real, usually within a few days. Until then your account works like a regular one. Check back here, or in the calendar.</div></div>'
+      + '<div class="sec">While you wait</div><div class="box"><div class="t">What you’ll be able to do</div><div class="m">Post events and quiet-time specials to your followers, run bounties and sign-ups, put your place on the map, and see your totals. Everything gets a QR poster.</div></div>'
+      + foot();
+    return;
+  }
+  var head = st === 'more_info' ? '<div class="box"><div class="t">We need a bit more</div>' + note + '<div class="m">Update it below and send it again.</div></div>'
+           : st === 'rejected' ? '<div class="box"><div class="t">' + nm + ' wasn’t approved</div>' + note + '<div class="m">You can fix it up and apply again.</div></div>'
+           : '<div class="hero"><div class="big">Set up your business</div><div class="sub">For a café, pub, bakery, gear shop, club hall, trail society, resort or club that wants to post events. '
+             + 'An admin checks it’s real before it can post. Once it’s approved, your name across ActionSync becomes the business name.</div></div>';
+  app.innerHTML = head + '<div class="sec">' + (st ? 'Your application' : 'About the business') + '</div>'
+    + bizFields({ name:a.business_name || '', type:a.business_type || '', town:a.location || '', web:a.website || '', phone:a.contact_phone || '', about:a.description || '', claims:a.claims || '' })
+    + '<div class="err" id="bz-err"></div><button class="btn wide" id="bz-send">Send for review</button>' + foot();
+  if (window.ASPlaceSearch) ASPlaceSearch.attach($('#bz-town'), { mode:'town', onPick:function(p){ $('#bz-town').value = p.label; } });
+  $('#bz-send').onclick = function(){
+    var v = function(id){ return $('#' + id).value.trim(); }, b = { name:v('bz-name'), type:$('#bz-type').value, town:v('bz-town'), web:v('bz-web'), phone:v('bz-phone'), about:v('bz-about'), claims:v('bz-claims') };
+    var err = $('#bz-err'), btn = this;
+    if (b.name.length < 2) return void (err.textContent = 'What is the business called?');
+    if (!b.type) return void (err.textContent = 'Pick what kind of place it is.');
+    if (!b.town) return void (err.textContent = 'Add the town it’s in.');
+    if (!b.web && !b.phone) return void (err.textContent = 'Add a website or a phone number so we can check it’s real.');
+    var t = function(x){ return x || null; }, u = AS.auth.user() || {};
+    btn.disabled = true; btn.textContent = 'Sending…';
+    sb().rpc('as_apply_business', { p_name:b.name, p_type:b.type, p_website:t(b.web), p_location:b.town, p_service_area:b.town, p_description:t(b.about), p_claims:t(b.claims), p_email:u.email || null, p_phone:t(b.phone) }).then(function(r){
+      if (r.error || (r.data && r.data.ok === false)) { btn.disabled = false; btn.textContent = 'Send for review'; err.textContent = 'Couldn’t send: ' + ((r.error && r.error.message) || r.data.error); return; }
+      toast('Sent. An admin will check ' + b.name); reload();
+    }, function(e){ btn.disabled = false; btn.textContent = 'Send for review'; err.textContent = 'Couldn’t send: ' + ((e && e.message) || 'no connection'); });
+  };
+}
+
+/* ---------------- the dashboard ---------------- */
+var TABS = [['home','Home'], ['events','Events'], ['bounties','Bounties'], ['place','Your place'], ['spots','Spots']];
+function setTab(t){ TAB = t; try { history.replaceState(null, '', '#' + t); } catch (e) {} render(); window.scrollTo(0, 0); }
+function evCount(id, k){ return ((D.byEv[id] || {})[k]) || 0; }
+function sumEv(k){ return D.events.reduce(function(a, e){ return a + evCount(e.id, k); }, 0); }
+function renderDash(app){
+  if (!D) { app.innerHTML = '<div class="empty"><span class="spin"></span></div>'; loadDash().then(render); return; }
+  var st = D.stats || {}, loc = bizLoc(), tp = bizType();
+  var html = '<div class="bizhead">' + logoHtml() + '<div style="min-width:0"><div class="nm">' + esc(bizName()) + ' <span class="ok">✓ Verified</span></div><div class="sub">'
+    + esc([(BIZ_ICON[tp] ? BIZ_ICON[tp] + ' ' : '') + typeLabel(tp), bizTown()].filter(Boolean).join(' · ')) + '</div></div></div>'
+    + '<div class="tabs">' + TABS.map(function(t){ return '<button class="chip' + (TAB === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  if (D.statsErr) html += '<div class="box"><div class="t">Couldn’t load your totals</div><div class="m">' + esc(dbErr(D.statsErr.message)) + '</div></div>';
+  if (TAB === 'events') html += eventsHtml();
+  else if (TAB === 'bounties') html += bountiesHtml();
+  else if (TAB === 'place') html += placeHtml(loc);
+  else if (TAB === 'spots') html += spotsHtml();
+  else html += homeHtml(st, loc);
+  app.innerHTML = html + foot();
+  $$('[data-tab]', app).forEach(function(b){ b.onclick = function(){ setTab(b.dataset.tab); }; });
+  bindDash(app);
+}
+function leftCounts(){
+  var st = D.stats || {}, run = (D.bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; }).length;
+  return { ev:Math.max(0, 5 - (st.posted_this_week || 0)), sp:Math.max(0, 14 - (st.specials_this_week || 0)), run:run, by:D.bounties ? Math.max(0, 10 - run) : 0 };
+}
+function postButtons(){
+  var l = leftCounts();
+  return '<div class="post"><button data-post="event"' + (l.ev ? '' : ' disabled') + '><span>📅</span>Post an event<small>' + l.ev + ' of 5 left this week</small></button>'
+    + '<button data-post="special"' + (l.sp ? '' : ' disabled') + '><span>🏷️</span>Quiet-time special<small>' + l.sp + ' of 14 left this week</small></button>'
+    + '<button data-post="bounty"' + (l.by ? '' : ' disabled') + '><span>🎯</span>Post a bounty<small>' + (D.bounties ? l.run + ' of 10 running' : 'Needs a database update') + '</small></button></div>';
+}
+function homeHtml(st, loc){
+  var signed = Object.keys(D.signups).reduce(function(a, k){ return a + ((D.signups[k] || {}).signed || 0); }, 0);
+  var up = D.events.filter(function(e){ return e.date >= TODAY; });
+  var todo = [];
+  if (!loc) todo.push(['📍', 'Put your place on the map', 'People who follow you, or like what you offer, find you on the map’s Local view.', 'place']);
+  if (!(FCP && FCP.open_hours)) todo.push(['🕐', 'Add your opening hours', 'Friends only get pointed your way while you’re open, unless you’ve posted something then.', 'hours']);
+  if (!offerKeys().length) todo.push(['🍔', 'Say what you offer', 'Burgers, live music, bike tune-ups… You come up as a suggestion when a whole crew likes what you have.', 'offers']);
+  return '<div class="stats"><div><b>' + (st.followers || 0) + '</b><span>followers</span></div><div><b>' + ((st.page_opens || 0) + sumEv('opens')) + '</b><span>QR scans and links opened</span></div>'
+    + '<div><b>' + sumEv('going') + '</b><span>people going</span></div><div><b>' + sumEv('plans') + '</b><span>plans made with friends</span></div></div>'
+    + '<div class="hint">' + (signed ? signed + ' signed up for your events · ' : '') + 'Totals only. You never see who follows, scanned or is going.</div>'
+    + '<div class="sec">Post</div>' + postButtons()
+    + (todo.length ? '<div class="sec">Get set up</div>' + todo.map(function(t){ return '<div class="box" data-go="' + t[3] + '" style="cursor:pointer"><div class="t">' + t[0] + ' ' + t[1] + '</div><div class="m">' + t[2] + '</div></div>'; }).join('') : '')
+    + '<div class="sec">Coming up</div>' + (up.length ? up.slice(0, 3).map(evRow).join('') + (up.length > 3 ? '<button class="btn ghost small" data-tab="events">All ' + up.length + ' coming up</button>' : '') : '<div class="hint">Nothing posted yet. Post your first event, and print the QR poster for the door.</div>')
+    + '<div class="sec">Grow your followers</div><div class="box"><div class="t">Follow QR code and link</div><div class="m">' + (st.page_opens || 0) + ' opens so far. Put it by the door, on the menu, or post it online. People follow you from it, with or without an account.</div><div class="acts"><button class="btn small" data-follow="1">Get the QR code</button></div></div>';
+}
+function evRow(e){
+  var su = e.signup, c = D.signups[e.id] || {}, g = D.guests[e.id], past = e.date < TODAY;
+  return '<div class="box"><div class="t">' + (e.special ? '<span class="spb">App special</span>' : '') + esc(e.title) + '</div><div class="m">' + esc(evWhen(e)) + (e.area ? ' · ' + esc(e.area) : '') + '</div>'
+    + '<div class="m">' + evCount(e.id, 'opens') + ' scans/links · ' + evCount(e.id, 'going') + ' going · ' + evCount(e.id, 'plans') + ' plans with friends</div>'
+    + (e.lat != null ? '<div class="m">📍 <a href="' + esc(mapAt(e.lat, e.lng)) + '">' + esc(e.place_name || 'On the map') + '</a></div>' : '')
+    + (su ? '<div class="m">' + (su.mode === 'form' ? '📝 ' : '✋ ') + (c.signed || 0) + (su.cap ? ' of ' + su.cap : '') + ' signed up</div>' : '')
+    + '<div class="acts"><button class="btn small" data-poster="' + esc(e.id) + '">QR poster</button>'
+    + (su ? '<button class="btn small" data-regqr="' + esc(e.id) + '">Sign-up QR</button><button class="btn small ghost" data-signups="' + esc(e.id) + '">See sign-ups</button>' : '')
+    + (su && !past ? '<a class="btn small ghost" href="' + esc(guestsLink(e.id)) + '">📣 Message your guests' + (g != null ? ' (' + g + ')' : '') + '</a>' : '')
+    + '<a class="btn small ghost" href="' + esc(eventLink(e.id)) + '">Open</a><button class="btn small danger" data-del="' + esc(e.id) + '">Delete</button></div></div>';
+}
+function eventsHtml(){
+  var plain = D.events.filter(function(e){ return !e.special; }), sp = D.events.filter(function(e){ return e.special && e.date >= TODAY; });
+  var up = plain.filter(function(e){ return e.date >= TODAY; }), past = plain.filter(function(e){ return e.date < TODAY; }).reverse();
+  return '<div class="sec">Post</div>' + postButtons()
+    + '<div class="hint">Events go to your followers’ Following calendar and onto the map. For an event with sign-ups, you can send guests one-way notes and polls in Messages. You see poll totals, never who voted. Businesses stay out of event chats; those are for friends.</div>'
+    + '<div class="sec">Coming up</div>' + (up.length ? up.map(evRow).join('') : '<div class="hint">Nothing posted yet.</div>')
+    + '<div class="sec">Specials</div>' + (sp.length ? sp.map(evRow).join('') : '<div class="hint">No specials coming up. Post one for a slow afternoon or a quiet weeknight.</div>')
+    + (past.length ? '<div class="sec">Past</div>' + past.slice(0, 15).map(evRow).join('') : '');
+}
+function bountyRow(y){
+  var on = y.active && y.ends >= TODAY;
+  return '<div class="box"><div class="t">🎯 ' + esc(y.title) + '</div><div class="m">🎁 ' + esc(y.reward) + ' · ' + esc(y.place_name || 'On the map') + '</div>'
+    + '<div class="m">' + (on ? 'Running until ' + esc(longDate(y.ends)) : 'Ended') + ' · up to ' + y.max_claims + ' rewards</div>'
+    + '<div class="acts"><button class="btn small" data-claims="' + esc(y.id) + '">See claims</button>' + (y.proof === 'qr' ? '<button class="btn small" data-bqr="' + esc(y.id) + '">QR code</button>' : '')
+    + (y.lat != null ? '<a class="btn small ghost" href="' + esc(mapAt(y.lat, y.lng)) + '">On the map</a>' : '')
+    + (on ? '<button class="btn small danger" data-end="' + esc(y.id) + '">End it</button>' : '') + '</div></div>';
+}
+function bountiesHtml(){
+  if (!D.bounties) return '<div class="box"><div class="t">Bounties need a database update</div><div class="m">Sections 87–89. Ask the manager.</div></div>';
+  var run = D.bounties.filter(function(y){ return y.active && y.ends >= TODAY; }), done = D.bounties.filter(function(y){ return !(y.active && y.ends >= TODAY); });
+  return '<div class="hint" style="margin-top:14px">A task at a spot on the map, with a reward. “Bring back a bag of trash from the river trail: free coffee.” People claim it with a note, a photo, a QR code at the spot, or a tap, and get a code to show you. You see the code and their note or photo, never who they are.</div>'
+    + '<button class="btn wide" data-post="bounty"' + (run.length < 10 ? '' : ' disabled') + '>🎯 Post a bounty (' + run.length + ' of 10 running)</button>'
+    + '<div class="sec">Running</div>' + (run.length ? run.map(bountyRow).join('') : '<div class="hint">None running.</div>')
+    + (done.length ? '<div class="sec">Ended</div>' + done.slice(0, 20).map(bountyRow).join('') : '');
+}
+function offerKeys(){ var t = (FCP && FCP.taste) || {}; return Object.keys(t).filter(function(k){ return typeof t[k] === 'number' && t[k] > 0; }); }
+function catLabel(k){ var c = (window.CATALOG || []).filter(function(x){ return x[0] === k; })[0]; return c ? c[1] : String(k).replace(/^[a-z]+:/, '').replace(/[-_]/g, ' '); }
+function placeHtml(loc){
+  var oh = openHoursLines(FCP && FCP.open_hours), off = offerKeys();
+  return '<div class="sec">On the map</div><div class="box"><div class="t">' + (loc ? '📍 On the Local map' : 'Not on the map yet') + '</div><div class="m">'
+    + (loc ? esc(loc.address || 'Pinned') + ' · <a href="' + esc(mapAt(loc.lat, loc.lng)) + '">See it</a>' : 'Pin your place so people who follow you, or like what you offer, find you on the map.') + '</div>'
+    + '<div class="acts"><button class="btn small" data-go="place">' + (loc ? 'Change it' : '📍 Put your place on the map') + '</button></div></div>'
+    + '<div class="sec">Opening hours</div><div class="box"><div class="m" style="color:var(--ink)">' + (oh.length ? esc(oh.join(' · ')) : 'Not set yet') + '</div><div class="m">Friends only get pointed your way while you’re open, unless you’ve posted an event or special then.</div><div class="acts"><button class="btn small" data-go="hours">Set hours</button></div></div>'
+    + '<div class="sec">What you offer</div><div class="box"><div>' + (off.length ? off.map(function(k){ return '<span class="tag">' + esc(catLabel(k)) + '</span>'; }).join('') : '<span class="m">Nothing picked yet.</span>') + '</div>'
+    + '<div class="m">Picked from the same list people rate. You come up as a suggestion only for people who follow you, when a whole crew likes what you offer, and you’re open then.</div><div class="acts"><button class="btn small" data-go="offers">Pick what you offer</button></div></div>'
+    + '<div class="sec">Name, logo and town</div><div class="box"><div class="m">Your name, logo and town come from your ActionSync profile.</div><div class="acts"><a class="btn small ghost" href="' + esc(appUrl('profile', '?from=business')) + '">Edit in Profile</a></div></div>'
+    + '<div class="sec">Follow QR code</div><div class="box"><div class="m">Your page with your upcoming events. Anyone can follow you from it.</div><div class="acts"><button class="btn small" data-follow="1">Get the QR code</button><a class="btn small ghost" href="' + esc(bizLink(ME.id)) + '">See your page</a></div></div>';
+}
+function spotsHtml(){
+  if (!D.spots) return '<div class="box"><div class="t">Spots isn’t set up yet</div><div class="m">It needs the Spots database update (section 111).</div></div>';
+  var off = D.spots.filter(function(s){ return s.official; }), other = D.spots.filter(function(s){ return !s.official; });
+  function row(s){ return '<div class="box"><div class="t">' + (s.official ? '🏷️ ' : '📍 ') + esc(s.name) + '</div><div class="m">' + (s.official ? 'Official: shows as set up by the folks who run it' : (s.privacy === 'public' ? 'Public' : 'Only you or your crews')) + '</div>'
+    + '<div class="acts"><a class="btn small" href="' + esc(appUrl('spots', '?s=' + encodeURIComponent(s.id))) + '">Open</a><a class="btn small ghost" href="' + esc(appUrl('spots', '?edit=' + encodeURIComponent(s.id))) + '">Edit</a></div></div>'; }
+  return '<div class="hint" style="margin-top:14px">Run a trail network, a bike park, a crag or a ski hill? Set it up in Spots: areas, lines, bail-outs and pins. Any spot your business shares publicly gets the 🏷️ official badge on the map and in Spots.</div>'
+    + '<a class="btn wide" href="' + esc(appUrl('spots', '?new=1')) + '">📍 Set up a spot</a>'
+    + '<div class="sec">Official spots</div>' + (off.length ? off.map(row).join('') : '<div class="hint">None yet.</div>')
+    + (other.length ? '<div class="sec">Your other spots</div>' + other.map(row).join('') : '');
+}
+function findEv(id){ return D.events.filter(function(e){ return e.id === id; })[0]; }
+function findBy(id){ return (D.bounties || []).filter(function(y){ return y.id === id; })[0]; }
+function bindDash(app){
+  $$('[data-post]', app).forEach(function(b){ b.onclick = function(){ ({ event:eventForm, special:specialForm, bounty:bountyForm })[b.dataset.post](); }; });
+  $$('[data-go]', app).forEach(function(b){ b.onclick = function(){ ({ place:placeForm, hours:hoursForm, offers:offersForm })[b.dataset.go](); }; });
+  $$('[data-follow]', app).forEach(function(b){ b.onclick = function(){ openPoster({ follow:true }); }; });
+  $$('[data-poster]', app).forEach(function(b){ b.onclick = function(){ openPoster(findEv(b.dataset.poster)); }; });
+  $$('[data-regqr]', app).forEach(function(b){ b.onclick = function(){ openPoster(Object.assign({}, findEv(b.dataset.regqr), { reg:true })); }; });
+  $$('[data-signups]', app).forEach(function(b){ b.onclick = function(){ signupsSheet(findEv(b.dataset.signups)); }; });
+  $$('[data-claims]', app).forEach(function(b){ b.onclick = function(){ claimsSheet(findBy(b.dataset.claims)); }; });
+  $$('[data-bqr]', app).forEach(function(b){ b.onclick = function(){ bountyPoster(findBy(b.dataset.bqr)); }; });
+  $$('[data-del]', app).forEach(function(b){ b.onclick = function(){ sureClick(b, 'Tap again to delete', function(){
+    sb().from('friend_calendar_events').delete().eq('id', b.dataset.del).eq('by_user_id', ME.id).then(function(r){ if (r.error) toast('Couldn’t delete: ' + r.error.message); else { toast('Deleted'); refresh(); } });
+  }); }; });
+  $$('[data-end]', app).forEach(function(b){ b.onclick = function(){ sureClick(b, 'Tap again to end it', function(){
+    sb().from('friend_calendar_bounties').update({ active:false }).eq('id', b.dataset.end).eq('by_user_id', ME.id).then(function(r){ if (r.error) toast('Couldn’t end it: ' + r.error.message); else { toast('Ended'); refresh(); } });
+  }); }; });
+}
+function refresh(){ return loadDash().then(render); }
+
+/* ---------------- spot picking (place search, our place, or here) ---------------- */
+// A "where on the map" picker: our own place, a place you search for, or not on the map. Returns { get() }.
+function wherePicker(box, opts){
+  var loc = bizLoc(), spot = opts.spot || null;
+  box.innerHTML = '<div class="field"><label>On the map</label><select class="wp-sel">' + (loc ? '<option value="biz">At our place</option>' : '') + '<option value="spot">Somewhere else…</option>' + (opts.optional ? '<option value="none">Not on the map</option>' : '') + '</select></div>'
+    + '<div class="wp-find" style="display:none"><div class="field"><input type="search" class="wp-q" placeholder="Search a trailhead, park, beach, town…" autocomplete="off"/></div><div class="hint wp-got"></div>'
+    + '<button type="button" class="btn ghost small wp-here" style="margin:-4px 0 10px">Use where I am now</button></div>'
+    + (loc ? '' : '<div class="hint" style="margin-top:-4px">Put your own place on the map (Your place tab) and things can default to it.</div>');
+  var sel = $('.wp-sel', box), find = $('.wp-find', box), got = $('.wp-got', box);
+  if (opts.optional && !loc) sel.value = 'none';
+  function draw(){ find.style.display = sel.value === 'spot' ? 'block' : 'none'; got.textContent = spot ? '📍 ' + spot.name : 'Pick a place from the list.'; if (opts.onChange) opts.onChange(); }
+  sel.onchange = draw;
+  if (window.ASPlaceSearch) ASPlaceSearch.attach($('.wp-q', box), { keepText:true, near:function(){ return loc ? { lat:loc.lat, lng:loc.lng } : null; },
+    onPick:function(p){ spot = { id:p.id || null, name:p.name + (p.sub ? ', ' + String(p.sub).split(',')[0] : ''), lat:+p.lat, lng:+p.lng }; draw(); } });
+  $('.wp-here', box).onclick = function(){
+    var b = this; if (!navigator.geolocation) return void (got.textContent = 'This phone won’t share its location.');
+    b.disabled = true; b.textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition(function(pos){ b.disabled = false; b.textContent = 'Use where I am now'; spot = { id:null, name:'Dropped pin', lat:Math.round(pos.coords.latitude * 1e5) / 1e5, lng:Math.round(pos.coords.longitude * 1e5) / 1e5 }; draw(); },
+      function(){ b.disabled = false; b.textContent = 'Use where I am now'; got.textContent = 'Couldn’t get your location. Search for the place instead.'; }, { enableHighAccuracy:true, timeout:15000 });
+  };
+  draw();
+  return {
+    value:function(){ return sel.value; },
+    get:function(){
+      if (sel.value === 'biz' && loc) return { place_id:loc.place_id || null, place_name:bizName(), lat:loc.lat, lng:loc.lng };
+      if (sel.value === 'spot' && spot) return { place_id:spot.id, place_name:spot.name, lat:spot.lat, lng:spot.lng };
+      return null;
+    },
+    label:function(){ return sel.value === 'biz' && loc ? (loc.address || bizName()) : sel.value === 'spot' && spot ? spot.name : ''; }
+  };
+}
+function itemOptions(){ return '<option value="">Not sure</option>' + (window.CATALOG || []).filter(function(c){ return c[2] !== 'vibe'; }).map(function(c){ return '<option value="' + esc(c[0]) + '">' + esc(c[1]) + '</option>'; }).join(''); }
+
+/* ---------------- post an event ---------------- */
+var SIGNUP_TYPES = [['text', 'Short answer'], ['long', 'Paragraph'], ['email', 'Email'], ['phone', 'Phone'], ['number', 'Number'], ['choice', 'Pick one'], ['check', 'Tick box (e.g. waiver)']];
+function eventForm(){
+  var fields = [{ id:'name', label:'Name', type:'text', req:true }, { id:'email', label:'Email', type:'email', req:true }];
+  var s = openSheet('<h3>Post an event</h3><div class="hint">Your followers see it in their Following calendar, and you get a QR poster for it. Anyone with the link or QR code can open it.</div>'
+    + '<div class="field"><label for="be-title">What’s on</label><input type="text" id="be-title" maxlength="80" placeholder="e.g. Thursday trivia, or Ugly sweater ride"/></div>'
+    + '<div class="field"><label for="be-date">Date</label><input type="date" id="be-date" min="' + TODAY + '" value="' + TODAY + '"/></div>'
+    + '<div class="row2"><div class="field"><label for="be-start">From</label><select id="be-start">' + timeOptions(19, 6, 23) + '</select></div><div class="field"><label for="be-end">To</label><select id="be-end">' + timeOptions(22, 7, 24) + '</select></div></div>'
+    + '<div class="field"><label for="be-area">Where (shown on the event)</label><input type="text" id="be-area" maxlength="100" value="' + esc(bizTown()) + '" autocomplete="off"/></div>'
+    + '<div id="be-where"></div>'
+    + '<div class="field"><label for="be-item">Kind of thing (so it matches people’s tastes)</label><select id="be-item">' + itemOptions() + '</select></div>'
+    + '<div class="field"><label for="be-note">Details (optional)</label><input type="text" id="be-note" maxlength="140" placeholder="e.g. Teams up to 6. $5 pints till 9."/></div>'
+    + '<div class="field"><label for="be-url">Link (optional)</label><input type="text" id="be-url" maxlength="300" placeholder="https://"/></div>'
+    + '<div class="sec">Sign-ups</div>'
+    + '<div class="field"><select id="be-su"><option value="">No sign-ups</option><option value="count">Headcount: people say they’re coming and how many</option><option value="form">Registration form: your own questions</option></select></div>'
+    + '<div id="be-su-box" style="display:none"><div class="field"><label for="be-cap">Most people (optional)</label><input type="number" id="be-cap" min="1" max="5000" placeholder="No limit"/></div>'
+    + '<div id="be-fields"></div><button type="button" class="btn ghost small" id="be-addf">+ Add a question</button>'
+    + '<div class="hint" style="margin-top:6px">People can sign up from a QR code without an account. The form tells them their answers go to you. With a headcount you only see numbers. People who sign up with an account can get your notes and polls in Messages.</div></div>'
+    + '<div class="err" id="be-err"></div><button class="btn wide" id="be-save">Post to followers</button>');
+  if (window.ASPlaceSearch) ASPlaceSearch.attach($('#be-area', s), { mode:'where', onPick:function(p){ $('#be-area', s).value = p.label; } });
+  var wp = wherePicker($('#be-where', s), { optional:true, onChange:function(){ var l = wp && wp.label(); if (l && l !== 'Dropped pin') $('#be-area', s).value = l; } });
+  var suSel = $('#be-su', s), suBox = $('#be-su-box', s);
+  function readFields(){
+    return $$('.bf-row', s).map(function(r, i){
+      var t = $('.bf-type', r).value;
+      return { id:r.dataset.id || ('q' + i), label:$('.bf-label', r).value.trim(), type:t, req:$('.bf-req', r).checked,
+               opts:t === 'choice' ? $('.bf-opts', r).value.split(',').map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 12) : undefined };
+    });
+  }
+  function drawFields(){
+    var show = suSel.value === 'form';
+    suBox.style.display = suSel.value ? 'block' : 'none';
+    $('#be-addf', s).style.display = show ? '' : 'none';
+    $('#be-fields', s).innerHTML = !show ? '' : '<div style="font-size:13px;font-weight:700;margin-bottom:4px">Questions</div>' + fields.map(function(f, i){
+      return '<div class="bf-row" data-id="' + esc(f.id) + '"><input type="text" class="bf-label" maxlength="80" placeholder="Question, e.g. T-shirt size" value="' + esc(f.label) + '"/>'
+        + '<select class="bf-type">' + SIGNUP_TYPES.map(function(t){ return '<option value="' + t[0] + '"' + (f.type === t[0] ? ' selected' : '') + '>' + t[1] + '</option>'; }).join('') + '</select>'
+        + '<label class="bf-r"><input type="checkbox" class="bf-req"' + (f.req ? ' checked' : '') + '/> Required</label><button type="button" class="btn danger small bf-del" data-i="' + i + '" aria-label="Remove">×</button>'
+        + '<input type="text" class="bf-opts" maxlength="300" placeholder="Choices, separated by commas" value="' + esc((f.opts || []).join(', ')) + '" style="display:' + (f.type === 'choice' ? 'block' : 'none') + '"/></div>';
+    }).join('');
+    $$('.bf-del', s).forEach(function(b){ b.onclick = function(){ fields = readFields(); fields.splice(+b.dataset.i, 1); drawFields(); }; });
+    $$('.bf-type', s).forEach(function(sl){ sl.onchange = function(){ $('.bf-opts', sl.closest('.bf-row')).style.display = sl.value === 'choice' ? 'block' : 'none'; }; });
+  }
+  suSel.onchange = function(){ if ($('.bf-row', s)) fields = readFields(); drawFields(); };
+  $('#be-addf', s).onclick = function(){ fields = readFields(); if (fields.length >= 12) return toast('Up to 12 questions.'); fields.push({ id:'q' + Date.now().toString(36), label:'', type:'text', req:false }); drawFields(); };
+  drawFields();
+  $('#be-save', s).onclick = function(){
+    var v = function(id){ return $('#' + id, s).value; }, err = $('#be-err', s), btn = this;
+    var title = v('be-title').trim(), date = v('be-date').trim(), st = Number(v('be-start')), en = Number(v('be-end')), url = v('be-url').trim();
+    if (!title) return void (err.textContent = 'What’s on? Give it a name.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void (err.textContent = 'Pick a date.');
+    if (date < TODAY) return void (err.textContent = 'That date has already passed.');
+    if (en <= st) return void (err.textContent = 'The end has to be after the start.');
+    if (url && !safeUrl(url)) return void (err.textContent = 'The link should start with http:// or https://.');
+    if (wp.value() === 'spot' && !wp.get()) return void (err.textContent = 'Pick the place from the list, or choose Not on the map.');
+    var su = suSel.value, cap = parseInt(v('be-cap'), 10), signup = null;
+    if (su) {
+      var fs = su === 'form' ? readFields() : [];
+      if (fs.some(function(f){ return !f.label; })) return void (err.textContent = 'Every question needs a label (or remove it).');
+      if (fs.some(function(f){ return f.type === 'choice' && (!f.opts || f.opts.length < 2); })) return void (err.textContent = 'A choice question needs at least two choices.');
+      if (su === 'form' && !fs.length) return void (err.textContent = 'Add at least one question, or pick Headcount.');
+      signup = { mode:su, cap:cap > 0 ? Math.min(cap, 5000) : null, fields:fs };
+    }
+    var row = Object.assign({ id:newId('ev'), by_user_id:ME.id, title:title, date:date, start_hour:st, end_hour:en, all_day:false, area:v('be-area').trim(), item:v('be-item'),
+      note:v('be-note').trim(), url:safeUrl(url), visible_to:'all', public:true }, wp.get() || {}, signup ? { signup:signup } : {});
+    btn.disabled = true; btn.textContent = 'Posting…';
+    sb().from('friend_calendar_events').insert(row).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Post to followers'; err.textContent = dbErr(r.error.message); return; }
+      toast('Posted. Here’s its QR poster');
+      D.events.push(row); openPoster(row, refresh);
+    });
+  };
+}
+
+/* ---------------- quiet-time special ---------------- */
+function specialForm(){
+  var s = openSheet('<h3>Post a quiet-time special</h3><div class="hint">A deal for a slow time, only for people with the app. Your followers see it in their Following calendar, and it comes up first in plan ideas when friends are free then.</div>'
+    + '<div class="field"><label for="sp-title">The deal</label><input type="text" id="sp-title" maxlength="80" placeholder="e.g. 2-for-1 wings, or Day-old loaves half price"/></div>'
+    + '<div class="field"><label for="sp-note">Details (optional)</label><input type="text" id="sp-note" maxlength="140" placeholder="e.g. Show it in the app when you order."/></div>'
+    + '<div class="field"><label for="sp-date">Date</label><input type="date" id="sp-date" min="' + TODAY + '" value="' + TODAY + '"/></div>'
+    + '<div class="row2"><div class="field"><label for="sp-start">From</label><select id="sp-start">' + timeOptions(14, 6, 23) + '</select></div><div class="field"><label for="sp-end">To</label><select id="sp-end">' + timeOptions(17, 7, 24) + '</select></div></div>'
+    + '<div class="field"><label for="sp-rep">Repeat</label><select id="sp-rep"><option value="1">Just this day</option><option value="2">Same day and time, 2 weeks</option><option value="4">Same day and time, 4 weeks</option></select></div>'
+    + '<div class="field"><label for="sp-item">Kind of thing (so it matches people’s tastes)</label><select id="sp-item">' + itemOptions() + '</select></div>'
+    + '<div class="err" id="sp-err"></div><button class="btn wide" id="sp-save">Post special</button>');
+  $('#sp-save', s).onclick = function(){
+    var v = function(id){ return $('#' + id, s).value; }, err = $('#sp-err', s), btn = this;
+    var title = v('sp-title').trim(), date = v('sp-date'), st = Number(v('sp-start')), en = Number(v('sp-end')), rep = Number(v('sp-rep')) || 1;
+    if (!title) return void (err.textContent = 'What’s the deal?');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < TODAY) return void (err.textContent = 'Pick a date from today on.');
+    if (en <= st) return void (err.textContent = 'The end has to be after the start.');
+    var left = leftCounts().sp; if (rep > left) return void (err.textContent = 'You have ' + left + ' specials left this week.');
+    var rows = []; for (var k = 0; k < rep; k++) rows.push({ id:newId('sp'), by_user_id:ME.id, title:title, date:addDays(date, 7 * k), start_hour:st, end_hour:en, all_day:false, area:bizTown(), item:v('sp-item'), note:v('sp-note').trim(), url:'', visible_to:'all', public:true, special:true });
+    btn.disabled = true; btn.textContent = 'Posting…';
+    sb().from('friend_calendar_events').insert(rows).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Post special'; err.textContent = dbErr(r.error.message); return; }
+      toast(rep > 1 ? 'Posted for ' + rep + ' weeks' : 'Special posted'); closeSheet(); refresh();
+    });
+  };
+}
+
+/* ---------------- bounties ---------------- */
+function bountyForm(){
+  var s = openSheet('<h3>Post a bounty</h3><div class="hint">A task at a spot on the map, with a reward. People claim it on the map and get a code to show you. You see the code and their note or photo, never who they are. Rewards are your promise, so keep them to things you hand over yourself. No cash or prize draws.</div>'
+    + '<div class="field"><label for="by-title">Bounty</label><input type="text" id="by-title" maxlength="80" placeholder="e.g. River trail cleanup"/></div>'
+    + '<div class="field"><label for="by-task">What to do</label><textarea id="by-task" rows="3" maxlength="400" placeholder="e.g. Fill a bag with trash along the trail and bring it by the shop."></textarea></div>'
+    + '<div class="field"><label for="by-reward">Reward</label><input type="text" id="by-reward" maxlength="120" placeholder="e.g. A free coffee"/></div>'
+    + '<div id="by-where"></div>'
+    + '<div class="row2"><div class="field"><label for="by-ends">Runs until</label><input type="date" id="by-ends" min="' + TODAY + '" max="' + addDays(TODAY, 90) + '" value="' + addDays(TODAY, 14) + '"/></div><div class="field"><label for="by-max">Rewards to give</label><input type="number" id="by-max" min="1" max="500" value="20"/></div></div>'
+    + '<div class="field"><label for="by-proof">To claim it, people…</label><select id="by-proof"><option value="note">Say what they did</option><option value="photo">Send a photo</option><option value="qr">Scan a QR code you put at the spot</option><option value="none">Just tap I did it</option></select></div>'
+    + '<div class="hint" id="by-hint"></div>'
+    + '<div class="field"><label for="by-info">Reward details (optional, private)</label><input type="text" id="by-info" maxlength="300" placeholder="e.g. Use code TRAIL10 online, or ask for Sam"/></div>'
+    + '<div class="hint" style="margin-top:-6px">Only shown to people once you OK their claim. Handy for a discount code.</div>'
+    + '<div class="err" id="by-err"></div><button class="btn wide" id="by-save">Post bounty</button>');
+  var HINT = { note:'They write a line about what they did. You see it with their code.', photo:'They take or pick a photo. You see it with their code, and only you can open it.',
+    qr:'You get a QR code to print and put at the spot, or hand out. Scanning it claims the bounty, so they have to be there.', none:'Anyone can claim it from the map. Best for small rewards.' };
+  var bp = $('#by-proof', s); bp.onchange = function(){ $('#by-hint', s).textContent = HINT[bp.value]; }; bp.onchange();
+  var wp = wherePicker($('#by-where', s), {});
+  $('#by-save', s).onclick = function(){
+    var v = function(id){ return $('#' + id, s).value; }, err = $('#by-err', s), btn = this;
+    var title = v('by-title').trim(), reward = v('by-reward').trim(), ends = v('by-ends'), mx = parseInt(v('by-max'), 10), at = wp.get();
+    if (title.length < 2) return void (err.textContent = 'Give the bounty a name.');
+    if (!reward) return void (err.textContent = 'What’s the reward?');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ends) || ends < TODAY) return void (err.textContent = 'Pick an end date from today on.');
+    if (ends > addDays(TODAY, 90)) return void (err.textContent = 'A bounty can run for up to 90 days.');
+    if (!(mx >= 1 && mx <= 500)) return void (err.textContent = 'Rewards to give: 1 to 500.');
+    if (!at) return void (err.textContent = 'Pick a spot on the map for it.');
+    var row = Object.assign({ id:newId('bt'), by_user_id:ME.id, title:title, task:v('by-task').trim() || null, reward:reward, ends:ends, max_claims:mx, proof:bp.value }, at);
+    btn.disabled = true; btn.textContent = 'Posting…';
+    sb().from('friend_calendar_bounties').insert(row).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Post bounty'; err.textContent = dbErr(r.error.message); return; }
+      var info = v('by-info').trim();
+      if (info) sb().from('friend_calendar_bounty_keys').update({ reward_info:info }).eq('bounty_id', row.id).then(function(r2){ if (r2.error) toast(dbErr(r2.error.message)); });
+      toast('Bounty posted. It’s on the map');
+      if (row.proof === 'qr') { (D.bounties || []).unshift(row); bountyPoster(row, refresh); } else { closeSheet(); refresh(); }
+    });
+  };
+}
+function bountyPoster(y, after){
+  if (!y) return;
+  openSheet('<h3>Bounty QR code</h3><div class="empty"><span class="spin"></span></div>', after);
+  sb().from('friend_calendar_bounty_keys').select('qr_key').eq('bounty_id', y.id).maybeSingle().then(function(r){
+    var key = r.data && r.data.qr_key;
+    if (!key) { openSheet('<h3>Bounty QR code</h3><div class="err">' + esc(r.error ? dbErr(r.error.message) : 'No QR code for this one yet.') + '</div>', after); return; }
+    openPoster({ id:y.id, title:y.title, bounty:true, reward:y.reward, place:y.place_name, link:bountyLink(y.id, key) }, after);
+  });
+}
+function claimShareText(ok, at){ return ok ? '✓ OK to use in your marketing' + (at ? ' · since ' + new Date(at).toLocaleDateString('en', { month:'short', day:'numeric', year:'numeric' }) : '') : 'Only for checking this claim. Not OK to use outside the app'; }
+function claimsSheet(y){
+  if (!y) return;
+  var q = '', urls = {};
+  openSheet('<h3>Claims</h3><div class="empty"><span class="spin"></span></div>');
+  function load(){
+    sb().rpc('fc_bounty_claims', { p_bounty:y.id }).then(function(r){
+      var list = r.data || [];
+      function draw(){
+        var given = list.filter(function(c){ return c.status === 'redeemed'; }).length, check = list.filter(function(c){ return c.status === 'claimed'; }).length;
+        var shown = list.filter(function(c){ return !q || String(c.code).indexOf(q.toUpperCase()) !== -1; });
+        var s = openSheet('<h3>🎯 ' + esc(y.title) + '</h3><div class="hint">🎁 ' + esc(y.reward) + ' · ' + list.length + ' claimed · ' + (check ? check + ' to check · ' : '') + given + ' rewards given · up to ' + y.max_claims + '</div>'
+          + (r.error ? '<div class="err">' + esc(dbErr(r.error.message)) + '</div>' : '')
+          + '<div class="hint">“Looks good” OKs their claim and sends their code. When they show you the code, tap “Reward given”.</div>'
+          + '<div class="field"><input type="text" id="bc-q" maxlength="6" placeholder="Type a code to find it" value="' + esc(q) + '" style="text-transform:uppercase;letter-spacing:3px"/></div>'
+          + (shown.length ? shown.map(function(c){
+              var SL = { claimed:['Needs your OK', 'var(--larch)'], approved:['OK’d · reward not given yet', 'var(--soft)'], redeemed:['✓ Reward given', 'var(--good)'], rejected:['Not valid', 'var(--bad)'] }[c.status] || ['', 'var(--soft)'];
+              return '<div class="box"><div class="t"><span class="code">' + esc(c.code) + '</span> <span style="font-size:12px;color:' + SL[1] + '">' + SL[0] + '</span></div>'
+                + (c.photo_path ? '<img class="ph" data-ph="' + esc(c.photo_path) + '" alt="Photo sent with this claim"/><div class="m">' + esc(claimShareText(c.photo_share, c.photo_share_at)) + '</div>' : '')
+                + (c.note ? '<div class="m">“' + esc(c.note) + '”</div>' : '') + '<div class="m">' + esc(new Date(c.created_at).toLocaleString()) + '</div>'
+                + '<div class="acts">' + (c.status === 'claimed' ? '<button class="btn small" data-cl="' + esc(c.id) + '" data-st="approved">✓ Looks good</button>' : '')
+                + (c.status === 'claimed' || c.status === 'approved' ? '<button class="btn small' + (c.status === 'claimed' ? ' ghost' : '') + '" data-cl="' + esc(c.id) + '" data-st="redeemed">🎁 Reward given</button><button class="btn small ghost" data-cl="' + esc(c.id) + '" data-st="rejected">Not valid</button>' : '')
+                + (c.status === 'redeemed' ? '<button class="btn small ghost" data-cl="' + esc(c.id) + '" data-st="approved">Undo</button>' : '')
+                + (c.status === 'rejected' ? '<button class="btn small ghost" data-cl="' + esc(c.id) + '" data-st="claimed">Undo</button>' : '') + '</div></div>';
+            }).join('') : '<div class="hint">' + (q ? 'No claim with that code.' : 'No claims yet.') + '</div>'));
+        $$('.ph', s).forEach(function(im){
+          var p = im.dataset.ph; im.onclick = function(){ if (im.src) window.open(im.src, '_blank', 'noopener'); };
+          if (urls[p]) { im.src = urls[p]; return; }
+          sb().storage.from('photos').createSignedUrl(p, 3600).then(function(x){ if (x.data && x.data.signedUrl) { urls[p] = x.data.signedUrl; im.src = x.data.signedUrl; } else im.alt = 'Photo not available'; });
+        });
+        var qi = $('#bc-q', s); qi.oninput = function(){ q = qi.value.trim(); var pos = qi.selectionStart; draw(); var n = $('#bc-q'); n.focus(); n.setSelectionRange(pos, pos); };
+        $$('[data-cl]', s).forEach(function(b){ b.onclick = function(){
+          b.disabled = true;
+          sb().rpc('fc_review_claim', { p_claim:b.dataset.cl, p_status:b.dataset.st }).then(function(r2){
+            if (r2.error) toast(dbErr(r2.error.message));
+            else toast({ approved:'OK’d. They’ve been sent their code', redeemed:'Reward given. They’ve been told', rejected:'Marked not valid. They’ve been told', claimed:'Undone' }[b.dataset.st]);
+            load();
+          });
+        }; });
+      }
+      draw();
+    });
+  }
+  load();
+}
+
+/* ---------------- sign-ups (SQL 121: counts, plus only what people typed into your form) ---------------- */
+function csvCell(v){ v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+function signupsSheet(row){
+  if (!row) return;
+  var fs = (row.signup && row.signup.fields) || [], isForm = row.signup && row.signup.mode === 'form', c = sb();
+  openSheet('<h3>Sign-ups</h3><div class="empty"><span class="spin"></span></div>');
+  Promise.all([c.rpc('fc_signup_counts', { p_events:[row.id] }), isForm ? c.rpc('fc_signup_list', { p_event:row.id }) : Promise.resolve({ data:[] })]).then(function(rs){
+    var n = (rs[0].data || {})[row.id] || { signed:0, signups:0, choices:{}, ticked:{} }, list = rs[1].data || [], cap = row.signup && row.signup.cap, err = rs[0].error || rs[1].error;
+    function ans(g, f){ var v = (g.answers || {})[f.id]; return f.type === 'check' ? (v === 'true' ? '✓' : '') : v || ''; }
+    var tallies = fs.filter(function(f){ return f.type === 'choice' || f.type === 'check'; }).map(function(f){
+      if (f.type === 'check') return '<div class="m"><b>' + esc(f.label) + ':</b> ' + ((n.ticked || {})[f.id] || 0) + ' of ' + n.signups + ' ticked</div>';
+      var ch = (n.choices || {})[f.id] || {};
+      return '<div class="m"><b>' + esc(f.label) + ':</b> ' + (Object.keys(ch).map(function(k){ return esc(k) + ' ' + ch[k]; }).join(' · ') || '—') + '</div>';
+    }).join('');
+    var s = openSheet('<h3>Sign-ups: ' + esc(row.title) + '</h3><div class="hint">' + esc(longDate(row.date)) + ' · <b style="color:var(--ink)">' + n.signed + (cap ? ' of ' + cap : '') + '</b> people · ' + n.signups + (n.signups === 1 ? ' sign-up' : ' sign-ups') + '</div>'
+      + (err ? '<div class="err">' + esc(dbErr(err.message)) + '</div>' : '')
+      + (tallies ? '<div class="box">' + tallies + '</div>' : '')
+      + (!isForm ? '<div class="hint">' + (n.signups ? 'You see how many are coming, never who. That’s the deal with people on ActionSync.' : 'Nobody yet. Share the sign-up QR code.') + '</div>'
+        : (list.length ? '<button class="btn small" id="su-csv">Download as a spreadsheet (CSV)</button><div class="hint">Only what people typed into your form, never their ActionSync account.</div>'
+            + list.map(function(g){
+                return '<div class="box"><div class="t">' + esc((fs[0] && ans(g, fs[0])) || 'Sign-up') + ' <span style="color:var(--soft);font-weight:500">· ' + g.party + (g.party === 1 ? ' person' : ' people') + '</span></div>'
+                  + fs.slice(1).map(function(f){ var a = ans(g, f); return a ? '<div class="m"><b>' + esc(f.label) + ':</b> ' + esc(a) + '</div>' : ''; }).join('')
+                  + '<div class="m">' + esc(new Date(g.created_at).toLocaleString()) + '</div><div class="acts"><button class="btn small danger" data-sud="' + esc(g.id) + '">Remove</button></div></div>';
+              }).join('') : '<div class="hint">Nobody yet. Share the sign-up QR code.</div>')));
+    var cv = $('#su-csv', s); if (cv) cv.onclick = function(){
+      var lines = [['Signed up', 'People'].concat(fs.map(function(f){ return f.label; })).map(csvCell).join(',')].concat(list.map(function(g){
+        return [new Date(g.created_at).toLocaleString(), g.party].concat(fs.map(function(f){ return ans(g, f); })).map(csvCell).join(','); }));
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv' }));
+      a.download = String(row.title).replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-signups.csv'; document.body.appendChild(a); a.click(); a.remove();
+    };
+    $$('[data-sud]', s).forEach(function(b){ b.onclick = function(){ sureClick(b, 'Tap again to remove', function(){
+      c.rpc('fc_signup_remove', { p_id:b.dataset.sud }).then(function(r2){ if (r2.error) toast(r2.error.message); signupsSheet(row); });
+    }); }; });
+  });
+}
+
+/* ---------------- your place: map pin, hours, what you offer ---------------- */
+function saveFcp(patch){
+  return sb().from('friend_calendar_profiles').upsert(Object.assign({ user_id:ME.id }, patch), { onConflict:'user_id' }).then(function(r){
+    if (!r.error) FCP = Object.assign({}, FCP || {}, patch);
+    return r;
+  });
+}
+function placeForm(){
+  var loc = bizLoc(), pick = null;
+  var s = openSheet('<h3>On the map</h3><div class="hint">Your place shows on the map’s <b>Local</b> view for people who follow you and people who like what you offer. Your events and bounties can sit at it.</div>'
+    + (loc ? '<div class="box">📍 <b>Pinned</b> ' + esc(loc.address || (loc.lat.toFixed(4) + ', ' + loc.lng.toFixed(4))) + ' · <a href="' + esc(mapAt(loc.lat, loc.lng)) + '">See it on the map</a></div>' : '')
+    + '<div class="field"><label for="bp-q">Find your place</label><input type="search" id="bp-q" placeholder="Search your street address or business" autocomplete="off"/></div><div class="hint" id="bp-got"></div>'
+    + '<button class="btn ghost small" id="bp-gps" style="margin-bottom:10px">Use where I am now (stand at the door)</button>'
+    + '<div class="field"><label for="bp-addr">Street address (shown on the map)</label><input type="text" id="bp-addr" maxlength="120" placeholder="e.g. 502 Baker St, Nelson" value="' + esc((loc && loc.address) || '') + '"/></div>'
+    + '<div class="err" id="bp-err"></div><button class="btn wide" id="bp-save">Save</button>'
+    + (loc ? '<button class="btn danger wide mt6" id="bp-del">Take it off the map</button>' : ''));
+  function got(){ $('#bp-got', s).textContent = pick ? '📍 ' + pick.lat.toFixed(5) + ', ' + pick.lng.toFixed(5) + ' picked' : ''; }
+  if (window.ASPlaceSearch) ASPlaceSearch.attach($('#bp-q', s), { keepText:true, near:function(){ return loc ? { lat:loc.lat, lng:loc.lng } : null; },
+    onPick:function(p){ pick = { lat:+p.lat, lng:+p.lng, place_id:p.id || '' }; if (!$('#bp-addr', s).value) $('#bp-addr', s).value = [p.name, p.sub].filter(Boolean).join(', ').slice(0, 120); got(); } });
+  $('#bp-gps', s).onclick = function(){
+    var b = this; if (!navigator.geolocation) return void ($('#bp-err', s).textContent = 'This phone won’t share its location.');
+    b.disabled = true; b.textContent = 'Finding you…';
+    navigator.geolocation.getCurrentPosition(function(pos){ b.disabled = false; b.textContent = 'Use where I am now (stand at the door)'; pick = { lat:Math.round(pos.coords.latitude * 1e5) / 1e5, lng:Math.round(pos.coords.longitude * 1e5) / 1e5, place_id:'' }; got(); },
+      function(){ b.disabled = false; b.textContent = 'Use where I am now (stand at the door)'; $('#bp-err', s).textContent = 'Couldn’t get your location. Search for it instead.'; }, { enableHighAccuracy:true, timeout:15000 });
+  };
+  function save(v, msg){
+    saveFcp({ biz_lat:v ? v.lat : null, biz_lng:v ? v.lng : null, biz_address:v ? (v.address || null) : null, biz_place_id:v ? (v.place_id || null) : null }).then(function(r){
+      if (r.error) { $('#bp-err', s).textContent = dbErr(r.error.message); return; }
+      toast(msg); closeSheet(); render();
+    });
+  }
+  $('#bp-save', s).onclick = function(){
+    var at = pick || loc; if (!at) return void ($('#bp-err', s).textContent = 'Find your place first, or use where you are now.');
+    save({ lat:at.lat, lng:at.lng, place_id:at.place_id || '', address:$('#bp-addr', s).value.trim() }, 'Your place is on the map');
+  };
+  var dl = $('#bp-del', s); if (dl) dl.onclick = function(){ sureClick(dl, 'Tap again to take it off', function(){ save(null, 'Taken off the map'); }); };
+}
+function hoursForm(){
+  var oh = FCP && FCP.open_hours, fresh = !oh;
+  var opts = function(sel, from, to){ var o = ''; for (var h = from; h <= to; h++) o += '<option value="' + h + '"' + (h === sel ? ' selected' : '') + '>' + lateLabel(h) + '</option>'; return o; };
+  var h = '<h3>Opening hours</h3><div class="hint">Shown on your page. Friends are only pointed your way at times you’re open, unless you’ve posted an event or special then.</div>';
+  for (var i = 0; i < 7; i++) {
+    var r = openRange(oh, i), on = fresh || !!r;
+    h += '<div class="ohrow' + (on ? '' : ' off') + '" data-d="' + i + '"><label class="ohday"><input type="checkbox" class="oh-on"' + (on ? ' checked' : '') + '/> ' + WEEKDAYS[i] + '</label>'
+      + '<select class="oh-s" aria-label="Opens">' + opts(r ? r[0] : 11, 5, 23) + '</select> to <select class="oh-e" aria-label="Closes">' + opts(r ? r[1] : 22, 6, 28) + '</select></div>';
+  }
+  var s = openSheet(h + '<button class="btn ghost small" id="oh-copy">Same hours as Monday every open day</button><div class="err" id="oh-err"></div><button class="btn wide" id="oh-save">Save opening hours</button>');
+  $$('.oh-on', s).forEach(function(c){ c.onchange = function(){ c.closest('.ohrow').classList.toggle('off', !c.checked); }; });
+  $('#oh-copy', s).onclick = function(){
+    var rows = $$('.ohrow', s), s0 = $('.oh-s', rows[0]).value, e0 = $('.oh-e', rows[0]).value;
+    rows.forEach(function(r){ if ($('.oh-on', r).checked) { $('.oh-s', r).value = s0; $('.oh-e', r).value = e0; } });
+  };
+  $('#oh-save', s).onclick = function(){
+    var out = {}, bad = '', btn = this;
+    $$('.ohrow', s).forEach(function(r){
+      if (!$('.oh-on', r).checked) return;
+      var a = Number($('.oh-s', r).value), b = Number($('.oh-e', r).value);
+      if (b <= a) bad = bad || WEEKDAYS[Number(r.dataset.d)];
+      out[r.dataset.d] = [[a, b]];
+    });
+    if (bad) return void ($('#oh-err', s).textContent = bad + ': closing has to be after opening.');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    saveFcp({ open_hours:out }).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Save opening hours'; $('#oh-err', s).textContent = dbErr(r.error.message); return; }
+      toast('Opening hours saved'); closeSheet(); render();
+    });
+  };
+}
+// What we offer: keys from the shared catalog, saved as positive ratings on the business's own taste map (the same
+// shape people's likes use), which is what fc_followed_offers and the map's Local view match against.
+function offersForm(){
+  var picked = {}; offerKeys().forEach(function(k){ picked[k] = 1; });
+  var groups = (window.CATS || []).filter(function(c){ return c[0] !== 'vibe'; }).concat((window.CATS || []).filter(function(c){ return c[0] === 'vibe'; })), q = '';
+  var s = openSheet('<h3>What you offer</h3><div class="hint">Pick what people can get or do at your place. You show up as a suggestion only for your followers, and only when the whole crew likes something you have.</div>'
+    + '<div class="field"><input type="search" id="of-q" placeholder="Find something, e.g. pizza, live music, tune-ups" autocomplete="off"/></div><div id="of-list"></div>'
+    + '<div class="err" id="of-err"></div><button class="btn wide" id="of-save">Save</button>');
+  function draw(){
+    var n = q.toLowerCase();
+    $('#of-list', s).innerHTML = groups.map(function(g){
+      var items = (window.CATALOG || []).filter(function(c){ return c[2] === g[0] && (!n || c[1].toLowerCase().indexOf(n) !== -1); });
+      return items.length ? '<div class="sec" style="margin-top:12px">' + esc(g[1]) + '</div><div class="offers">' + items.map(function(c){ return '<button type="button" class="chip' + (picked[c[0]] ? ' on' : '') + '" data-of="' + esc(c[0]) + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' : '';
+    }).join('') || '<div class="hint">Nothing like that on the list.</div>';
+    $$('[data-of]', s).forEach(function(b){ b.onclick = function(){ var k = b.dataset.of; if (picked[k]) delete picked[k]; else picked[k] = 1; b.classList.toggle('on', !!picked[k]); }; });
+  }
+  $('#of-q', s).oninput = function(){ q = this.value.trim(); draw(); };
+  draw();
+  $('#of-save', s).onclick = function(){
+    var t = Object.assign({}, (FCP && FCP.taste) || {}), btn = this;
+    Object.keys(t).forEach(function(k){ if (typeof t[k] === 'number' && t[k] > 0 && !picked[k]) delete t[k]; });
+    Object.keys(picked).forEach(function(k){ if (!(typeof t[k] === 'number' && t[k] > 0)) t[k] = 2; });
+    btn.disabled = true; btn.textContent = 'Saving…';
+    saveFcp({ taste:t }).then(function(r){
+      if (r.error) { btn.disabled = false; btn.textContent = 'Save'; $('#of-err', s).textContent = dbErr(r.error.message); return; }
+      toast('Saved'); closeSheet(); render();
+    });
+  };
+}
+
+/* ---------------- QR posters ---------------- */
+function posterSpec(ev){
+  var b = { name:bizName(), town:bizTown() }, town = String(b.town || '').split(',').slice(0, 2).join(',');
+  if (ev.reg) return { kicker:b.name, title:ev.title, s1:evWhen(ev), s2:'Sign up here', link:regLink(ev.id), cta:'Scan to sign up, no account needed', what:'Sign-up QR code',
+    blurb:'Anyone who scans this goes straight to the sign-up for ' + ev.title + ', no account needed. You see the totals here, under See sign-ups.' };
+  if (ev.bounty) return { kicker:'🎯 Bounty · ' + b.name, title:ev.title, s1:'Reward: ' + (ev.reward || ''), s2:ev.place || '', link:ev.link, cta:'Scan to claim your reward', what:'Bounty QR code',
+    blurb:'Put this at ' + (ev.place || 'the spot') + ', or hand it out when someone does the task. Scanning it claims the bounty and gives them a code to show you. Keep the link to yourself: anyone with it can claim.' };
+  if (ev.follow) return { kicker:'Follow us on ActionSync', title:b.name, s1:town, s2:'Our events, right in your calendar', link:bizLink(ME.id), cta:'Scan to follow us and see what’s on', what:'Follow QR code and link',
+    blurb:'Put it by the door, on the menu, or post it online. Anyone who scans it sees your page and upcoming events and can follow you. They can make a free account right there.' };
+  if (ev.special) return { kicker:b.name, title:'App-only special', s1:evWhen(ev), s2:'Only for people on ActionSync', link:eventLink(ev.id), cta:'Scan to see the deal in the app', what:'Special poster',
+    blurb:'The poster says there’s an app-only special, but not what it is. People who scan it see the deal once they’re signed in.' };
+  return { kicker:b.name, title:ev.title, s1:evWhen(ev), s2:String(ev.area || '').split(',').slice(0, 2).join(','), link:eventLink(ev.id), cta:'Scan to save it, follow us, and bring friends', what:'QR poster',
+    blurb:'Print it, put it on the tables, or post it online. Anyone who scans it can see the event, follow ' + b.name + ' and invite friends, with or without an account.' };
+}
+var _logo = null;
+function logoImg(){
+  if (_logo) return _logo;
+  _logo = new Promise(function(res){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = function(){ res(null); }; im.src = '/actionsync-logo-dark.png'; });
+  return _logo;
+}
+function posterCanvas(sp, logo){
+  var W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H;
+  var x = c.getContext('2d');
+  x.fillStyle = '#1f2a2e'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#e2862a'; x.fillRect(0, 0, W, 14);
+  x.textAlign = 'center'; x.fillStyle = '#e2862a'; x.font = '700 40px Karla, Arial, sans-serif';
+  x.fillText(String(sp.kicker).slice(0, 40), W / 2, 100);
+  x.fillStyle = '#ffffff'; x.font = '400 76px "Young Serif", Georgia, serif';
+  var words = String(sp.title).split(/\s+/), lines = [], cur = '';
+  words.forEach(function(w){ var t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > W - 140 && cur) { lines.push(cur); cur = w; } else cur = t; });
+  if (cur) lines.push(cur); lines = lines.slice(0, 3);
+  lines.forEach(function(l, i){ x.fillText(l, W / 2, 200 + i * 86); });
+  var y = 200 + lines.length * 86;
+  x.fillStyle = '#c9d3cf'; x.font = '500 38px Karla, Arial, sans-serif';
+  if (sp.s1) x.fillText(sp.s1, W / 2, y + 6);
+  if (sp.s2) x.fillText(sp.s2, W / 2, y + 56);
+  var box = 560, qx = (W - box) / 2, qy = y + 100;
+  x.fillStyle = '#ffffff'; x.fillRect(qx - 30, qy - 30, box + 60, box + 60);
+  var tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-9999px;top:0'; document.body.appendChild(tmp);
+  try { new QRCode(tmp, { text:sp.link, width:box, height:box, colorDark:'#111111', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M }); var qc = tmp.querySelector('canvas'); if (qc) x.drawImage(qc, qx, qy, box, box); } catch (e) {}
+  document.body.removeChild(tmp);
+  x.fillStyle = '#ffffff'; x.font = '700 40px Karla, Arial, sans-serif';
+  x.fillText(sp.cta, W / 2, qy + box + 100);
+  // Footer: the ActionSync logo, then the address.
+  var host = (function(){ try { return new URL(sp.link).host; } catch (e) { return location.host; } })();
+  x.font = '500 28px Karla, Arial, sans-serif';
+  var lw = logo ? 220 : 0, lh = logo ? Math.round(lw * logo.height / logo.width) : 0, t2 = (logo ? '  ·  ' : 'ActionSync  ·  ') + host, w2 = x.measureText(t2).width, fx = (W - lw - w2) / 2;
+  if (logo) x.drawImage(logo, fx, H - 60 - lh + 8, lw, lh);
+  x.textAlign = 'left'; x.fillStyle = '#9fb0aa'; x.fillText(t2, fx + lw, H - 60);
+  return c;
+}
+function openPoster(ev, after){
+  if (!ev) return;
+  var sp = posterSpec(ev), blob = null, name = String(ev.follow ? 'follow ' + bizName() : ev.special ? 'special ' + bizName() : ev.title).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40) + '-qr.png';
+  var s = openSheet('<h3>' + esc(sp.what) + '</h3><div class="hint">' + esc(sp.blurb) + '</div>'
+    + '<div style="font-size:13px;margin:2px 0 8px;overflow-wrap:anywhere"><b>Link:</b> ' + esc(sp.link) + '</div>'
+    + '<div id="po-wrap" style="text-align:center;color:var(--soft);font-size:13px">Making it…</div>'
+    + '<div class="acts" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn" id="po-share">Share or save</button><button class="btn ghost" id="po-dl">Download image</button><button class="btn ghost" id="po-copy">Copy link</button></div>', after);
+  var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('76px "Young Serif"'), document.fonts.load('700 40px Karla')]).catch(function(){}) : Promise.resolve();
+  Promise.all([fonts, logoImg()]).then(function(rs){
+    var w = $('#po-wrap', s); if (!w) return;
+    if (typeof QRCode === 'undefined') { w.textContent = 'The QR maker didn’t load. Check the connection and try again.'; return; }
+    var c = posterCanvas(sp, rs[1]);
+    w.innerHTML = '<img class="poster-img" alt="' + esc(sp.what + ': ' + sp.title) + '" src="' + c.toDataURL('image/png') + '"/>';
+    c.toBlob(function(bl){ blob = bl; }, 'image/png');
+  });
+  function download(){ if (!blob) return; var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); URL.revokeObjectURL(a.href); }, 1000); }
+  $('#po-dl', s).onclick = download;
+  $('#po-share', s).onclick = function(){
+    if (!blob) return;
+    var file = new File([blob], name, { type:'image/png' });
+    if (navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file], title:sp.title, text:sp.title + ' · ' + sp.link }).catch(function(){});
+    else download();
+  };
+  $('#po-copy', s).onclick = function(){
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(sp.link).then(function(){ toast('Link copied'); }, function(){ prompt('Copy this link', sp.link); });
+    else prompt('Copy this link', sp.link);
+  };
+}
+
+/* ---------------- start ---------------- */
+if (window.ASHeader) ASHeader.mount('#as-header', { app:'business', title:'Business', theme:'auto', onSignIn:signInSheet });
+window.addEventListener('hashchange', function(){ var t = (location.hash || '').replace('#', ''); if (t && t !== TAB && TABS.some(function(x){ return x[0] === t; })) { TAB = t; render(); } });
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && ME && $('#sheet').style.display !== 'block') reload(); });
+if (window.AS && AS.auth) {
+  AS.auth.ready().then(function(r){ ME = (r && r.user) || AS.auth.user() || null; reload(); }, function(){ render(); });
+  AS.auth.onChange(function(u){ if (!!u !== !!ME) { ME = u || null; PROF = APP = FCP = D = null; app0(); reload(); } });
+} else render();
+</script>
+</body>
+</html>
