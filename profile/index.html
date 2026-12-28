@@ -289,9 +289,13 @@ function likesHtml(){
   CATALOG.forEach(function(c){ if (t[c[0]]) counts[c[2]] = (counts[c[2]] || 0) + 1; if (t[c[0]] === 2) counts.loved = (counts.loved || 0) + 1; if (t[c[0]] < 0) counts.dislike = (counts.dislike || 0) + 1; });
   // Besides the categories: everything you love, and everything you've said Nah / No way to, across all of them.
   var pick = function(c){ return LCAT === 'loved' ? t[c[0]] === 2 : LCAT === 'dislike' ? t[c[0]] < 0 : c[2] === LCAT; };
-  var rows = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : pick(c); }).map(function(c){
+  var list = CATALOG.filter(function(c){ return q ? c[1].toLowerCase().indexOf(q) !== -1 : pick(c); }), grp = !q && CATS.some(function(c){ return c[0] === LCAT; }), lastSub = null;
+  if (grp) { var ord = subOrder(LCAT); list = list.map(function(c, i){ return [c, i]; }).sort(function(a, b){ return (ord.indexOf(subOf(a[0])) - ord.indexOf(subOf(b[0]))) || (a[1] - b[1]); }).map(function(x){ return x[0]; }); }
+  var rows = list.map(function(c){
+    var head = '';
+    if (grp && subOf(c) !== lastSub) { lastSub = subOf(c); head = '<div class="sec" style="margin-top:14px">' + esc(lastSub) + '</div>'; }
     var cur = t[c[0]] || 0;
-    return '<div class="trow"><span class="tn">' + esc(c[1]) + (c[0].indexOf('c:') === 0 ? ' <i style="color:var(--soft);font-style:normal;font-size:11px">(added)</i>' : '') + '</span><span class="lv">'
+    return head + '<div class="trow"><span class="tn">' + esc(c[1]) + (c[0].indexOf('c:') === 0 ? ' <i style="color:var(--soft);font-style:normal;font-size:11px">(added)</i>' : '') + '</span><span class="lv">'
       + LEVELS.map(function(l){ return '<button class="lvbtn' + (cur === l[0] ? ' on ' + (l[0] < 0 ? 'n' : 'p') + Math.abs(l[0]) : '') + '" title="' + l[2] + '" data-rate="' + c[0] + '" data-lvl="' + l[0] + '">' + l[1] + '</button>'; }).join('')
       + '</span></div>';
   }).join('');
@@ -802,9 +806,9 @@ function asFriendSees(f, media){
 }
 function avoidLabel(k, e){ if (e && e.label) return e.label; var pr = AVOID_PRESETS.filter(function(x){ return x[0] === k; })[0]; return pr ? pr[1] : (k.indexOf('x:') === 0 ? k.slice(2) : k); }
 function chipList(items, keyName, mark){
-  var open = FR_OPEN[keyName], shown = open ? items : items.slice(0, 8);
+  var open = FR_OPEN[keyName], shown = open ? items : items.slice(0, 6);
   return '<div class="chips">' + shown.map(mark).join('')
-    + (items.length > 8 ? '<button class="chip" data-fmore="' + keyName + '" style="color:var(--soft)">' + (open ? 'Show less' : '+' + (items.length - 8) + ' more') + '</button>' : '') + '</div>';
+    + (items.length > 6 ? '<button class="chip" data-fmore="' + esc(keyName) + '" style="color:var(--soft)">' + (open ? 'Show less' : '+' + (items.length - 6) + ' more') + '</button>' : '') + '</div>';
 }
 function friendLikesHtml(f){
   (Array.isArray(f.custom_items) ? f.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
@@ -826,10 +830,19 @@ function friendLikesHtml(f){
   var likeChip = function(showBoth){ return function(it){ var g = showBoth && it.both;
     return '<span class="chip" style="cursor:default' + (g ? ';border-color:var(--good);background:var(--good-bg)' : '') + '"' + (g ? ' title="You like this too"' : '') + '>' + (it.v === 2 ? '❤️ ' : '') + esc(it.l) + '</span>'; }; };
   var sortLikes = function(a, b){ return (b.both - a.both) || (b.v - a.v) || a.l.localeCompare(b.l); };
-  var grouped = function(list, showBoth){ var out = '';
-    CATS.forEach(function(c){ var inCat = list.filter(function(x){ return x.cat === c[0]; }).sort(sortLikes); if (!inCat.length) return;
-      out += '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">' + esc(c[1]) + ' <span style="color:var(--soft);font-weight:400">' + inCat.length + '</span></div>' + chipList(inCat, FR_LTAB + ':' + c[0], likeChip(showBoth)); });
+  // A category's items as small sub-group lists (Food → Asian, Pub & comfort, Sweets…), each capped with "+N more".
+  var subLists = function(inCat, cat, keyBase, showBoth){ var out = '';
+    subOrder(cat).forEach(function(sg){ var l = inCat.filter(function(x){ return subOf([x.k]) === sg; }).sort(sortLikes); if (!l.length) return;
+      out += '<div style="margin:8px 0 2px;font-size:12px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.04em">' + esc(sg) + ' · ' + l.length + '</div>' + chipList(l, keyBase + ':' + sg, likeChip(showBoth)); });
     return out; };
+  // "In common" / "All likes": every category starts folded to one line (count + a peek at the top few); tap to open it.
+  var grouped = function(list, showBoth){ var out = '<div class="list">';
+    CATS.forEach(function(c){ var inCat = list.filter(function(x){ return x.cat === c[0]; }).sort(sortLikes); if (!inCat.length) return;
+      var key = 'fold:' + FR_LTAB + ':' + c[0], open = FR_OPEN[key];
+      out += '<button class="row" data-fmore="' + key + '"><span class="ic" style="font-size:14px;color:var(--soft)">' + (open ? '▾' : '▸') + '</span><span class="tx"><b>' + esc(c[1]) + ' <span style="color:var(--soft);font-weight:400">' + inCat.length + '</span></b>'
+        + (open ? '' : '<small>' + esc(inCat.slice(0, 3).map(function(x){ return x.l; }).join(', ')) + (inCat.length > 3 ? '…' : '') + '</small>') + '</span></button>'
+        + (open ? '<div style="padding:0 12px 10px">' + subLists(inCat, c[0], key, showBoth) + '</div>' : ''); });
+    return out + '</div>'; };
   if (FR_LTAB === 'both') h += grouped(both, false) + '<div class="note" style="margin-top:6px">Things you’ve both rated Like or Love. Plan ideas start here. ❤️ = they love it</div>';
   else if (FR_LTAB === 'all') h += grouped(likes, true) + '<div class="note" style="margin-top:6px">❤️ = loves · green = you like it too</div>';
   else if (FR_LTAB === 'allergy') {
@@ -843,8 +856,8 @@ function friendLikesHtml(f){
     h += (no.length ? '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">No way</div>' + chipList(no, 'dis:no', dc) : '')
       + (nah.length ? '<div style="margin:8px 0 2px;font-size:13px;font-weight:700">Nah</div>' + chipList(nah, 'dis:nah', dc) : '');
   } else {
-    var inCat = likes.filter(function(x){ return x.cat === FR_LTAB; }).sort(sortLikes);
-    h += chipList(inCat, 'cat:' + FR_LTAB, likeChip(true)) + '<div class="note" style="margin-top:6px">❤️ = loves · green = you like it too</div>';
+    var inCat = likes.filter(function(x){ return x.cat === FR_LTAB; });
+    h += subLists(inCat, FR_LTAB, 'cat:' + FR_LTAB, true) + '<div class="note" style="margin-top:6px">❤️ = loves · green = you like it too</div>';
   }
   return h;
 }
@@ -890,7 +903,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P06</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P07</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
   main.querySelectorAll('[data-fmore]').forEach(function(b){ b.addEventListener('click', function(){ FR_OPEN[b.dataset.fmore] = !FR_OPEN[b.dataset.fmore]; drawFriend(); }); });

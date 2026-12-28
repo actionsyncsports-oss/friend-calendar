@@ -104,3 +104,66 @@ var AVOID_PRESETS = [   // [key, label, group]   group: allergen | skip | diet
   ['seeds','Seeds','skip'],['tofu','Tofu','skip'],['bananas','Bananas','skip'],['licorice','Licorice','skip'],['fried','Deep-fried food','skip'],
   ['vegetarian','Vegetarian','diet'],['vegan','Vegan','diet'],['halal','Halal','diet'],['nopork','No pork','diet']
 ];
+
+// Smaller groups inside each category, so long lists read as a few short ones (profile page: your Likes tab and
+// friends' profiles). Display only: ratings still hang off the item keys. Anything not listed (new or custom items)
+// falls into "More".
+var SUB_GROUPS = {
+  food: [
+    ['Asian', 'f:sushi f:thai f:ramen f:pho f:vietnamese f:indian f:curry f:koreanbbq f:korean f:dimsum f:chinese f:dumplings f:hotpot f:izakaya f:noodles f:filipino f:malaysian f:nepali f:poke f:ricebowl'],
+    ['Pub & comfort', 'f:pizza f:burgers f:pub f:bbq f:wings f:fishchips f:poutine f:chicken f:southern f:cajun f:soup f:fastfood f:hotdogs f:subs f:deli f:wraps f:foodtruck f:buffet'],
+    ['Latin, Caribbean & African', 'f:tacos f:mexican f:burritos f:peruvian f:caribbean f:ethiopian'],
+    ['European & Mediterranean', 'f:pasta f:french f:german f:easteuro f:fondue f:greek f:med f:mideast f:falafel f:tapas'],
+    ['Steak, seafood & fancy', 'f:steak f:seafood f:oysters f:tasting f:charcuterie'],
+    ['Healthy & veg', 'f:veg f:vegan f:salad'],
+    ['Breakfast & brunch', 'f:brunch f:breakfast f:pancakes f:waffles f:crepes f:bagels'],
+    ['Sweets', 'f:bakery f:cakes f:icecream f:gelato f:donuts f:chocolate'],
+    ['At home', 'f:potluck f:dinnerparty']
+  ],
+  drink: [
+    ['Coffee & tea', 'd:coffee d:espresso d:coldbrew d:tea d:matcha d:chai d:bubble d:hotchoc'],
+    ['Beer, wine & cocktails', 'd:beer d:wine d:cider d:cocktails d:margarita d:whisky d:sake d:seltzer d:mimosa'],
+    ['Tours & tastings', 'd:distillery d:ciderhouse'],
+    ['Alcohol-free', 'd:nonalc d:mocktail d:kombucha d:craftsoda d:smoothie d:milkshake d:lemonade']
+  ],
+  outdoor: [
+    ['Snow', 'a:snow a:backcountry a:ski-touring a:xc a:skateski a:nightski a:snowshoe a:sled a:skate a:iceclimb a:fatbike'],
+    ['Hiking & mountains', 'a:hiking a:sunrise a:trailrun a:backpacking a:peakbag a:scramble a:climbing a:viaferrata a:waterfall a:viewpoint a:fall'],
+    ['Biking', 'a:biking a:mtb a:gravel a:roadbike a:ebike'],
+    ['Water', 'a:swim a:beach a:kayak a:sup a:rafting a:float a:sail a:fishing a:hotsprings a:coldplunge'],
+    ['Camping & cabins', 'a:camping a:glamping a:lakecabin a:firepit a:bonfire a:stars'],
+    ['Easy outings', 'a:bbq a:picnic a:sunset a:dogwalk a:birding a:forage a:farmwalk a:garden a:roadtrip a:drive a:horse a:outyoga a:slackline'],
+    ['Games & giving back', 'a:discgolf a:geocache a:orienteer a:trailwork a:cleanup']
+  ],
+  sport: [
+    ['Racquet sports', 's:pickleball s:tennis s:badminton s:squash s:tabletennis'],
+    ['Team sports', 's:soccer s:basketball s:volleyball s:ultimate s:hockey s:baseball s:rugby s:dodgeball s:curling'],
+    ['Fitness', 's:gym s:running s:swimlaps s:spin s:crossfit s:pilates s:martial s:rowing s:boulder s:skatepark'],
+    ['Bar & lawn games', 's:bowling s:minigolf s:golf s:darts s:billiards s:axe s:archery s:cornhole']
+  ],
+  indoor: [
+    ['Games', 'a:boardgames a:cards a:poker a:partygames a:dnd a:tcg a:puzzle a:videogames a:arcade a:escape a:lego'],
+    ['Movies & TV', 'a:movies a:movienight a:tv a:anime a:horror a:docs a:game'],
+    ['Cooking & food at home', 'a:cook a:bake a:mealprep a:winenight a:preserve a:ferment a:homebrew'],
+    ['Arts, crafts & music', 'a:paint a:drawing a:pottery a:crafts a:knit a:sew a:wood a:diy a:photo a:jam a:karaokehome a:vinyl'],
+    ['Wellness', 'a:yoga a:meditate a:sauna a:hottub'],
+    ['Learn, browse & community', 'a:museum a:bookstore a:library a:thrift a:bookclub a:podcast a:workshop a:danceclass a:language a:lecture a:cowork a:volunteer a:clothswap']
+  ],
+  out: [
+    ['Music & dancing', 'a:music o:concert o:dj o:dancing o:danceclass o:karaoke o:openmic o:openjam'],
+    ['Bars & pubs', 'o:patio o:pub o:barhop o:sportsbar o:brewtour o:trivia o:bingo o:housparty'],
+    ['Shows & culture', 'o:comedy o:theatre o:cinema o:openair o:art o:artshow o:readings'],
+    ['Festivals, markets & events', 'o:festival o:market o:foodfest o:beerfest o:tasting o:craftfair o:fair o:lights o:fireworks o:parade o:localgame']
+  ],
+  vibe: [
+    ['When', 'v:early v:late v:early9 v:allday v:short'],
+    ['Group', 'v:small v:big v:dog v:kid'],
+    ['Mood', 'v:chill v:active v:quiet v:loud v:cozy v:outside v:newthings v:regulars v:spont v:planned'],
+    ['Budget & distance', 'v:cheap v:splurge v:near v:drive'],
+    ['Needs', 'v:vegfriendly v:dryfriendly v:easy v:rainproof']
+  ]
+};
+var SUB_OF = {};
+Object.keys(SUB_GROUPS).forEach(function(cat){ SUB_GROUPS[cat].forEach(function(g){ g[1].split(' ').forEach(function(k){ if (!SUB_OF[k]) SUB_OF[k] = g[0]; }); }); });
+function subOf(item){ return SUB_OF[item[0]] || 'More'; }
+function subOrder(cat){ return (SUB_GROUPS[cat] || []).map(function(g){ return g[0]; }).concat(['More']); }
