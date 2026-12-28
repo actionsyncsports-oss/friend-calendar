@@ -22,6 +22,19 @@
        });
      </script>
 
+   Town boxes (calendar area, profile town, Gear pickup area, trips…) save a
+   "Town, PROV" label — "Squamish, BC", "Bellingham, WA" — which time zones,
+   "friends in your town" and trip matching all key off:
+
+     ASPlaceSearch.attach(input, { mode:'town', onPick: function (p) { p.label; } });
+       // towns only; the box keeps "Squamish, BC" and fires a 'change' event
+
+     ASPlaceSearch.attach(input, { mode:'where', onPick: fn });
+       // towns AND real places, saved as "Rossland, BC · Gyro Park" so the town part still matches
+
+   In these modes p = { label, name, town, region:'BC', state, country, countrycode, lat, lng, kind, source:'osm' }.
+   ASPlaceSearch.townLabel({ state, country }, town) builds the same label anywhere.
+
    Keyboard: ↑ ↓ to move, Enter to pick, Esc to close. The list sits under the
    box (position: fixed, so it never gets clipped by overflow:hidden parents).
    ============================================================ */
@@ -42,6 +55,28 @@ window.ASPlaceSearch = (function () {
     + '.asps-f{font-size:10.5px;color:var(--asps-soft,#9ca3af);padding:6px 12px;text-align:right}'
     + '.asps-e{padding:10px 12px;font-size:13px;color:var(--asps-soft,#9ca3af)}';
 
+  // Province / state codes for labels: "Squamish, BC", "Bellingham, WA". Same list as the calendar's REGION_ABBR.
+  var REGION_ABBR = {
+    'british columbia':'BC','alberta':'AB','saskatchewan':'SK','manitoba':'MB','ontario':'ON','quebec':'QC',
+    'new brunswick':'NB','nova scotia':'NS','prince edward island':'PE','newfoundland and labrador':'NL',
+    'yukon':'YT','northwest territories':'NT','nunavut':'NU',
+    'alabama':'AL','alaska':'AK','arizona':'AZ','arkansas':'AR','california':'CA','colorado':'CO','connecticut':'CT',
+    'delaware':'DE','florida':'FL','georgia':'GA','hawaii':'HI','idaho':'ID','illinois':'IL','indiana':'IN','iowa':'IA',
+    'kansas':'KS','kentucky':'KY','louisiana':'LA','maine':'ME','maryland':'MD','massachusetts':'MA','michigan':'MI',
+    'minnesota':'MN','mississippi':'MS','missouri':'MO','montana':'MT','nebraska':'NE','nevada':'NV','new hampshire':'NH',
+    'new jersey':'NJ','new mexico':'NM','new york':'NY','north carolina':'NC','north dakota':'ND','ohio':'OH',
+    'oklahoma':'OK','oregon':'OR','pennsylvania':'PA','rhode island':'RI','south carolina':'SC','south dakota':'SD',
+    'tennessee':'TN','texas':'TX','utah':'UT','vermont':'VT','virginia':'VA','washington':'WA','west virginia':'WV',
+    'wisconsin':'WI','wyoming':'WY','district of columbia':'DC'
+  };
+  // Same rule as the calendar's townLabel(): "Town, AB" with the code, else the region's name, else the country.
+  function townLabel(pr, town) {
+    var region = (pr && pr.state) || '', abbr = REGION_ABBR[region.toLowerCase()] || region, bits = [town];
+    if (abbr) bits.push(abbr); else if (pr && pr.country) bits.push(pr.country);
+    return bits.join(', ');
+  }
+  var TOWNISH = /^(city|town|village|hamlet|suburb|neighbourhood|borough|municipality|locality|island|quarter)$/;
+
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
 
   // What an OSM result is, in plain words, with an icon.
@@ -58,7 +93,7 @@ window.ASPlaceSearch = (function () {
   }
   function photonUrl(q, o) {
     var c = o.near && o.near();
-    return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=' + Math.min(15, (o.limit || 6) * 2) + '&lang=en'
+    return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=' + Math.min(15, (o.limit || 6) * 2) + '&lang=en' + (o.mode === 'town' ? '&osm_tag=place' : '')
       + (c && isFinite(c.lat) && isFinite(c.lng) ? '&lat=' + (+c.lat).toFixed(3) + '&lon=' + (+c.lng).toFixed(3) + '&location_bias_scale=0.3' : '');
   }
 
@@ -72,6 +107,7 @@ window.ASPlaceSearch = (function () {
     document.body.appendChild(box);
     var items = [], sel = -1, timer = null, seq = 0, ctl = null, lastQ = '';
     var countries = (opts.countries || ['CA', 'US']).map(function (c) { return String(c).toUpperCase(); });
+    var labelMode = opts.mode === 'town' || opts.mode === 'where', keepText = opts.keepText != null ? opts.keepText : labelMode;
 
     function place() {
       var r = input.getBoundingClientRect();
@@ -96,9 +132,11 @@ window.ASPlaceSearch = (function () {
     function pick(i) {
       var x = items[i]; if (!x) return;
       show(false);
-      input.value = opts.keepText ? x.name : '';
+      input.value = keepText ? (x.label || x.name) : '';
+      lastQ = input.value.trim();
       input.blur();
       if (opts.onPick) opts.onPick(x);
+      if (labelMode) input.dispatchEvent(new Event('change', { bubbles:true }));
     }
     function run(q) {
       var my = ++seq;
@@ -118,9 +156,19 @@ window.ASPlaceSearch = (function () {
             return f.geometry && pr.name && (!pr.countrycode || countries.indexOf(String(pr.countrycode).toUpperCase()) !== -1);
           }).map(function (f) {
             var pr = f.properties, k = kindOf(pr), c = f.geometry.coordinates;
+            if (labelMode) {
+              var isTown = pr.osm_key === 'place' && TOWNISH.test(pr.osm_value || '');
+              if (opts.mode === 'town' && !isTown) return null;
+              var town = isTown ? pr.name : (pr.city || pr.district || pr.locality);
+              if (!town) return null;
+              var tl = townLabel(pr, town), label = isTown ? tl : tl + ' · ' + pr.name;
+              return { label:label, name:label, sub:isTown ? (k[1] || 'Town') + (pr.county ? ' · ' + pr.county : '') : k[1] || 'Place', town:town,
+                region:REGION_ABBR[String(pr.state || '').toLowerCase()] || pr.state || '', state:pr.state || '', country:pr.country || '', countrycode:pr.countrycode || '',
+                lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
+            }
             var where = [pr.city !== pr.name ? pr.city : '', pr.county, pr.state].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(', ');
             return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
-          }).filter(function (x) { var key = x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; }).slice(0, opts.limit || 6);
+          }).filter(function (x) { if (!x) return false; var key = labelMode ? x.label : x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; }).slice(0, opts.limit || 6);
           items = items.concat(osm); if (sel < 0 && items.length) sel = 0;
           draw(false);
         }, function (e) { if (my === seq && !(e && e.name === 'AbortError')) draw(false); });
@@ -151,5 +199,5 @@ window.ASPlaceSearch = (function () {
     return input._asps;
   }
 
-  return { attach:attach };
+  return { attach:attach, townLabel:townLabel, regionCode:function (state) { return REGION_ABBR[String(state || '').toLowerCase()] || ''; } };
 })();
