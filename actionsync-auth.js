@@ -80,7 +80,7 @@ window.AS = window.AS || {};
   // rows) is treated as confirmed-missing, immediately, no retry.
   function queryProfile(user, attempt) {
     return _client
-      .from('profiles').select('id, name, display_name, first_name, last_name, photo_url')
+      .from('profiles').select('id, name, display_name, first_name, last_name, photo_url, kind')
       .eq('id', user.id).maybeSingle()
       .then(function (res) {
         if (res.error) {

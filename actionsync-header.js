@@ -11,7 +11,7 @@
      <script src="/actionsync-header.js"></script>
      <script>
        ASHeader.mount('#as-header', {
-         app: 'map',                      // calendar | map | gear | conditions | spots | messenger | profile
+         app: 'map',                      // calendar | map | gear | conditions | spots | messenger | profile | business
          title: 'Outdoors',               // optional, defaults to the app's name
          slot: [document.getElementById('my-search')],   // optional: your own controls, moved into the bar
          menu: [{ icon:'🗂', label:'Your stuff around here', onClick: fn }],  // optional extra switcher items
@@ -34,7 +34,8 @@ window.ASHeader = (function () {
     { k:'spots',      label:'Spots',      icon:'📍', host:'spots',      path:'/spots/' },
     { k:'gear',       label:'Gear',       icon:'🎒', host:'gear',       path:'/gear/' },
     { k:'messenger',  label:'Messages',   icon:'💬', host:'messenger',  path:'/messenger/', check:true },  // shown once /messenger/ is deployed
-    { k:'profile',    label:'Profile',    icon:'🧑', host:'profile',    path:'/profile/' }
+    { k:'profile',    label:'Profile',    icon:'🧑', host:'profile',    path:'/profile/' },
+    { k:'business',   label:'Business',   icon:'🏪', host:'business',   path:'/business/', check:true, bizOnly:true }   // business accounts only; a path on the calendar host for now
   ];
   var ON_AS = /(^|\.)actionsync\.com$/i.test(location.hostname);
   // The old separate map address (…outdoors….vercel.app) isn't this project: send its links to the main one.
@@ -116,7 +117,8 @@ window.ASHeader = (function () {
 
     var hidden = {};
     function drawMenu() {
-      menu.innerHTML = '<div class="ash-grid">' + APPS.filter(function (a) { return !hidden[a.k]; }).map(function (a) {
+      var A = window.AS && AS.auth, pr = A && A.profile && A.profile(), biz = !!(pr && pr.kind === 'business');
+      menu.innerHTML = '<div class="ash-grid">' + APPS.filter(function (a) { return !hidden[a.k] && (!a.bizOnly || biz || a.k === cur.k); }).map(function (a) {
           return '<a class="ash-app' + (a.k === cur.k ? ' on' : '') + '" role="menuitem" href="' + esc(url(a.k)) + '"><span>' + a.icon + '</span>' + esc(a.label) + '</a>';
         }).join('') + '</div>'
         + (opts.menu || []).map(function (m, i) { return '<button class="ash-extra" type="button" data-ash-x="' + i + '">' + (m.icon ? '<span>' + esc(m.icon) + '</span>' : '') + esc(m.label) + '</button>'; }).join('')
@@ -147,6 +149,7 @@ window.ASHeader = (function () {
       me.style.backgroundImage = ph ? 'url("' + ph.replace(/"/g, '%22') + '")' : '';
       me.innerHTML = ph ? '' : u ? esc((nm || 'Me').charAt(0).toUpperCase()) : USER_SVG;
       me.title = u ? (nm ? nm + ' · your profile' : 'Your profile') : 'Sign in';
+      drawMenu();   // business accounts also get Business in the switcher
     }
     if (window.AS && AS.auth) {
       if (AS.auth.ready) AS.auth.ready().then(drawMe, function () {});
