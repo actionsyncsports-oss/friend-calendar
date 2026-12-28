@@ -2510,7 +2510,7 @@ fetch('/conditions/index.html', { method:'HEAD', cache:'no-store' }).then(functi
   if (COND_OK && SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('pl-logs') && !document.getElementById('pl-good')) openPlace(SEL_SHEET, true);
 }, function(){});
 // Messenger: "💬 Chat about this spot" waits until /messenger/ is deployed, like the Conditions button.
-var MSG_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://messenger.actionsync.com/messenger/' : CAL + '/messenger/', MSG_OK = false;
+var MSG_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://chat.actionsync.com/messenger/' : CAL + '/messenger/', MSG_OK = false;
 fetch('/messenger/index.html', { method:'HEAD', cache:'no-store' }).then(function(r){
   MSG_OK = r.ok;
   if (MSG_OK && SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('pl-logs') && !document.getElementById('pl-chat')) openPlace(SEL_SHEET, true);
