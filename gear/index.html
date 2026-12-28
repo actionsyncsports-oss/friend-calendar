@@ -1060,12 +1060,15 @@ function mineSelling(){
     body.innerHTML = list.map(function(l){
       return '<div class="lrow" data-id="' + l.id + '"><div class="im" style="' + (cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + (l.kind === 'maker' ? '🧵 ' : '') + esc(l.title) + '</b><div class="meta">' + money(l.price) + (l.kind === 'maker' ? ' · ' + esc(mkStock(l)) : '') + ' · ' + ago(l.created_at) + '</div>' + statusBadge(l)
         + '<span class="badge b-del" data-oc="' + l.id + '" style="display:none"></span>'
+        + '<div class="hint" data-held="' + l.id + '" style="display:none;color:var(--bad)">⏸ On hold: a couple of people reported this, so it’s hidden until an admin takes a look. Nothing for you to do.</div>'
         + '<div class="acts">' + ((l.status === 'active' || l.status === 'pending') && (l.kind !== 'maker' || l.offers_ok) ? '<button class="btn small" data-act="offers">Offers</button>' : '')
         + (l.status === 'expired' || (l.status === 'active' && new Date(l.expires_at).getTime() - Date.now() < 5 * 86400000) ? '<button class="btn small good" data-act="renew">Renew 30 days</button>' : '')
         + (l.status === 'pending' && l.kind !== 'maker' ? '<button class="btn small ghost" data-act="relist">Fell through — relist</button>' : '')
         + (l.status !== 'sold' ? (l.kind !== 'maker' ? '<button class="btn small ghost" data-act="sold">Mark sold</button>' : '') + '<button class="btn small ghost" data-act="edit">' + (l.kind === 'maker' && l.status === 'pending' ? 'Add more' : 'Edit') + '</button>' : '')
         + '<button class="btn small ghost" data-act="view">View</button><button class="btn small danger" data-act="remove">Remove</button></div></div></div>';
     }).join('');
+    // SQL 120: 2 reports put a listing on hold until an admin looks (no-op until that SQL is in).
+    list.forEach(function(l){ if (l.status !== 'active') return; c.rpc('gear_held', { p_listing:l.id }).then(function(h){ var el = body.querySelector('[data-held="' + l.id + '"]'); if (el && h.data === true) el.style.display = 'block'; }); });
     list.forEach(function(l){ if ((l.status !== 'active' && l.status !== 'pending') || (l.kind === 'maker' && !l.offers_ok)) return; c.rpc('gear_seller_offers', { p_listing:l.id }).then(function(x){
       var d = x.data, el = body.querySelector('[data-oc="' + l.id + '"]'); if (!d || !el) return;
       var open = d.offers.filter(function(o){ return o.status === 'sent'; }).length;
