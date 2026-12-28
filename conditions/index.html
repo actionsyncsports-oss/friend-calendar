@@ -39,7 +39,22 @@
   .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;cursor:pointer}
   .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
   .brand{white-space:nowrap;min-width:0}
-  @media (max-width:420px){ .brand small{display:none} }
+  .bmark{display:inline-block;height:26px;aspect-ratio:240 / 130;background:url(/actionsync-mark.png) center / contain no-repeat;flex-shrink:0}
+  .wordmark{display:inline-block;height:20px;aspect-ratio:1920 / 420;background:url(/actionsync-logo-light.png) left center / contain no-repeat;vertical-align:middle}
+  .tabox{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--rule);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);z-index:30;max-height:60vh;overflow:auto;display:none}
+  .tah{font:700 11px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);padding:8px 12px 2px}
+  .tai{display:flex;gap:10px;align-items:center;padding:8px 12px;cursor:pointer}
+  .tai:hover,.tai.on{background:var(--accent-bg)}
+  .tai .ic{width:22px;text-align:center}
+  .tai .gr{min-width:0;flex:1}.tai b{display:block;font-weight:700}.tai small{display:block;color:var(--soft);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rad{display:flex;align-items:center;gap:10px;margin:10px 0 2px;font-size:14px}
+  .rad input{flex:1;accent-color:var(--accent)}
+  .rad b{min-width:58px;text-align:right}
+  .v-bc{background:var(--accent-bg);color:var(--ink)}
+  :root[data-theme="dark"] .bmark{background-image:url(/actionsync-mark-dark.png)} :root[data-theme="dark"] .wordmark{background-image:url(/actionsync-logo-dark.png)}
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]) .bmark{background-image:url(/actionsync-mark-dark.png)} :root:not([data-theme="light"]) .wordmark{background-image:url(/actionsync-logo-dark.png)} }
+  .avy{background:var(--larch-bg);border-radius:12px;padding:12px 14px;margin:8px 0;font-size:14px;line-height:1.45}
+  table.asp td,table.asp th{padding:6px 2px;font-size:13px}
   .me,.hl{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer;text-decoration:none}
   .btn{background:var(--ink);color:var(--paper);border:none;border-radius:999px;padding:10px 18px;font:700 14px var(--sans);cursor:pointer;text-decoration:none;display:inline-block}
   .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--rule)}
@@ -130,7 +145,7 @@
 <body>
 <header>
   <div class="hrow">
-    <a class="brand" id="home">🌤 Conditions <small>ActionSync</small></a>
+    <a class="brand" id="home" aria-label="ActionSync Conditions"><span class="bmark" role="img" aria-label="ActionSync"></span>Conditions</a>
     <a class="hl" href="/outdoors/" id="maplink">Map</a>
     <button class="me" id="me">Sign in</button>
   </div>
@@ -212,6 +227,7 @@ function isGym(p){ var t = p.t || {}; return t.indoor === 'yes' || t.leisure ===
 function kindOf(p){
   if (!p || !p.cat) return 'any';
   if (p.cat === 'climb' && !isGym(p)) return 'rock';
+  if (p.cat === 'run' && (p.sk === 'bc' || p.sk === 'tour')) return 'bc';   // no lift access: backcountry, never in-resort
   if (p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift') return 'snow';
   if (p.cat === 'skate') return (p.t || {}).leisure === 'ice_rink' ? 'any' : 'skate';
   if (p.cat === 'trail' || p.cat === 'bike' || p.cat === 'trailhead' || p.cat === 'dog') return /^(asphalt|paved|concrete|paving_stones|sett|metal|wood)/.test((p.t || {}).surface || '') ? 'any' : 'dirt';   // paved paths don't get muddy
@@ -221,9 +237,10 @@ function kindOf(p){
 }
 function isBikeTrail(p){ return p && (p.cat === 'bike' || (p.cat === 'trail' && /b/.test(p.f || ''))); }
 var CAT_IC = { skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
-function icOf(p){ return p && p.cat === 'trail' && isBikeTrail(p) && !/h/.test(p.f || '') ? '🚵' : (p && CAT_IC[p.cat]) || '📍'; }
+function icOf(p){ return p && p.cat === 'run' && (p.sk === 'bc' || p.sk === 'tour') ? '🏔️' : p && p.cat === 'trail' && isBikeTrail(p) && !/h/.test(p.f || '') ? '🚵' : (p && CAT_IC[p.cat]) || '📍'; }
 function catLabel(p){
   if (!p || !p.cat) return 'Dropped pin';
+  if (p.cat === 'run') return { bc:'Backcountry line', tour:'Touring route', xc:'Cross-country ski trail', shoe:'Snowshoe trail' }[p.sk] || 'Ski run';
   if (p.cat === 'trail') return isBikeTrail(p) ? (/h/.test(p.f || '') ? 'Hike & bike trail' : 'Bike trail') : 'Trail';
   return { skate:'Skatepark', bike:'Bike park / trail', dog:'Dog park', climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
 }
@@ -457,19 +474,23 @@ function roseSvg(lev){
 function terrain(p){
   var lat = p.lat, lng = p.lng, pts = [[lat, lng]], R = 100;
   for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); pts.push([lat + R * Math.cos(a) / 111320, lng + R * Math.sin(a) / (111320 * Math.cos(rad(lat)))]); }
-  var lifts = [];
+  var lifts = [], extra = [];
+  // A backcountry line's own points, or the ground up to 3 km around a dropped pin, give a touring zone its top and bottom.
+  if (p.cat === 'run' && p.pts && (p.sk === 'bc' || p.sk === 'tour')) { var np = p.pts.length / 2, step = Math.max(1, Math.ceil(np / 40)); for (var i = 0; i < np; i += step) extra.push([p.pts[2 * i], p.pts[2 * i + 1]]); }
+  else if (!p.cat) [1500, 3000].forEach(function(R2){ for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); extra.push([lat + R2 * Math.cos(a) / 111320, lng + R2 * Math.sin(a) / (111320 * Math.cos(rad(lat)))]); } });
   // Lifts first (they run base to top), then runs, so a big resort's upper mountain isn't missed.
-  var need = p.cat === 'ski' || p.cat === 'run' || p.cat === 'lift' ? placesNear(lat, lng, 6000).then(function(ps){
+  var need = p.cat === 'ski' || p.cat === 'lift' || (p.cat === 'run' && !extra.length) ? placesNear(lat, lng, 6000).then(function(ps){
     ps.filter(function(q){ return (q.cat === 'lift' || q.cat === 'run') && q.pts && q.pts.length >= 4; }).sort(function(a, b){ return (a.cat === 'lift' ? 0 : 1e6) + a._d - ((b.cat === 'lift' ? 0 : 1e6) + b._d); }).slice(0, 40).forEach(function(q){
       lifts.push([q.pts[0], q.pts[1]], [q.pts[q.pts.length - 2], q.pts[q.pts.length - 1]]);
     });
   }) : Promise.resolve();
-  return need.then(function(){ return elevations(pts.concat(lifts.slice(0, 80))); }).then(function(el){
+  return need.then(function(){ return elevations(pts.concat(extra, lifts.slice(0, 80))); }).then(function(el){
     var c = el[0], gx = 0, gy = 0;
     for (var k = 0; k < 16; k++) { var a = rad(k * 22.5); gx += (el[k + 1] - c) * Math.sin(a); gy += (el[k + 1] - c) * Math.cos(a); }
     var rise = Math.sqrt(gx * gx + gy * gy) / 8, face = rise > 6 ? Math.round(((deg(Math.atan2(-gx, -gy)) + 360) % 360) / 45) * 45 % 360 : null;
-    var le = el.slice(17).filter(function(x){ return isFinite(x); });
-    return { ele:c, face:face, rise:rise, base:le.length >= 2 ? Math.min.apply(null, le) : null, top:le.length >= 2 ? Math.max.apply(null, le) : null };
+    var ex = el.slice(17, 17 + extra.length).filter(function(x){ return isFinite(x); }), le = el.slice(17 + extra.length).filter(function(x){ return isFinite(x); });
+    return { ele:c, face:face, rise:rise, base:le.length >= 2 ? Math.min.apply(null, le) : null, top:le.length >= 2 ? Math.max.apply(null, le) : null,
+      bcBase:ex.length ? (p.cat ? Math.min.apply(null, ex) : c) : null, bcTop:ex.length ? Math.max.apply(null, ex.concat([c])) : null };
   }).catch(function(){ return { ele:null, face:null }; });
 }
 
@@ -517,8 +538,69 @@ function route(){
   renderHome();
 }
 
+// ---------------- place search: a dropdown as you type ----------------
+// Self-contained so the shared ActionSync search (coming from the map) can replace it: attach(input, { local(q) → items,
+// near() → {lat,lng}, onPick(item) }). Items: { label, sub, ic, lat, lng, ... }.
+var PlaceSearch = {
+  attach:function(input, opt){
+    var wrap = input.parentNode; wrap.style.position = 'relative';
+    var box = document.createElement('div'); box.className = 'tabox'; wrap.appendChild(box);
+    var seq = 0, tm, items = [], act = -1;
+    function close(){ box.style.display = 'none'; act = -1; }
+    function draw(){
+      box.innerHTML = items.map(function(it, i){ return (it.head ? '<div class="tah">' + esc(it.head) + '</div>' : '') + '<div class="tai' + (i === act ? ' on' : '') + '" data-i="' + i + '"><span class="ic">' + (it.ic || '📍') + '</span><span class="gr"><b>' + esc(it.label) + '</b>' + (it.sub ? '<small>' + esc(it.sub) + '</small>' : '') + '</span></div>'; }).join('')
+        + (items.loading ? '<div class="tah"><span class="spin"></span></div>' : '');
+      box.style.display = items.length || items.loading ? 'block' : 'none';
+      box.querySelectorAll('[data-i]').forEach(function(el){ el.onmousedown = function(e){ e.preventDefault(); pick(+el.dataset.i); }; });
+    }
+    function pick(i){ var it = items[i]; if (!it) return; close(); input.blur(); opt.onPick(it); }
+    function run(){
+      var q = input.value.trim(), my = ++seq;
+      clearTimeout(tm);
+      if (q.length < 2) { items = []; draw(); return; }
+      var loc = (opt.local ? opt.local(q) : []).slice(0, 5); loc.forEach(function(x, i){ x.head = i ? '' : 'Spots'; });
+      items = loc.slice(); items.loading = true; draw();
+      tm = setTimeout(function(){
+        PlaceSearch.places(q, opt.near && opt.near()).then(function(pl){ if (my !== seq) return; pl.forEach(function(x, i){ x.head = i ? '' : 'Places'; }); items = loc.concat(pl); act = -1; draw(); });
+      }, 250);
+    }
+    input.setAttribute('autocomplete', 'off');
+    input.addEventListener('input', run);
+    input.addEventListener('focus', function(){ if (input.value.trim().length >= 2) run(); });
+    input.addEventListener('blur', function(){ setTimeout(close, 150); });
+    input.addEventListener('keydown', function(e){
+      if (box.style.display !== 'block') return;
+      if (e.key === 'ArrowDown') { act = Math.min(items.length - 1, act + 1); draw(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { act = Math.max(0, act - 1); draw(); e.preventDefault(); }
+      else if (e.key === 'Enter') { pick(act >= 0 ? act : 0); e.preventDefault(); }
+      else if (e.key === 'Escape') close();
+    });
+  },
+  // Photon (OpenStreetMap). Same-named places: cities before towns before villages and counties, then nearest first
+  // (Ottawa ON before Ottawa, Kansas; Nelson BC before Nelson NZ from a western Canada start).
+  places:function(q, near){
+    return fetch('https://photon.komoot.io/api/?limit=10&lang=en&q=' + encodeURIComponent(q) + (near ? '&lat=' + near.lat.toFixed(2) + '&lon=' + near.lng.toFixed(2) : '')).then(function(r){ return r.json(); }).then(function(j){
+      var groups = {}, order = [];
+      (j.features || []).forEach(function(f){
+        if (!f.geometry || !f.geometry.coordinates) return;
+        var p = f.properties || {}, c = f.geometry.coordinates; if (!p.name) return;
+        var it = { kind:'place', label:p.name, sub:[p.osm_value && p.osm_value !== 'yes' ? String(p.osm_value).replace(/_/g, ' ') : '', p.state, p.country].filter(Boolean).join(' · '),
+          ic:p.osm_key === 'place' ? '🏘️' : p.osm_key === 'natural' ? '⛰️' : p.osm_key === 'leisure' || p.osm_key === 'boundary' ? '🌲' : '📍', lat:c[1], lng:c[0] };
+        it.d = near ? dist(near.lat, near.lng, it.lat, it.lng) : 0;
+        it.w = { city:0, town:1, village:2, hamlet:3, suburb:3, locality:3, county:4, state:5, district:4 }[p.osm_value]; if (it.w == null) it.w = 2;
+        if (!groups[p.name]) { groups[p.name] = []; order.push(p.name); }
+        groups[p.name].push(it);
+      });
+      var out = [], seen = {};
+      order.forEach(function(n){ groups[n].sort(function(a, b){ return (a.w - b.w) || (a.d - b.d); }).forEach(function(it){ var k = it.label + '|' + it.sub; if (!seen[k]) { seen[k] = 1; out.push(it); } }); });
+      return out.slice(0, 7);
+    }).catch(function(){ return []; });
+  }
+};
+
 // ---------------- home ----------------
-var HOME = { kind:'all', q:'' };
+var HOME = { kind:'all', r:lsGet('cond_radius', 30), limit:60 }, NEAR = [];
+var KIND_WORD = { all:'spots', rock:'crags', skate:'skateparks', dirt:'trails', snow:'ski areas', bc:'backcountry lines', water:'surf & paddle spots', river:'river spots' };
 function centre(){
   var c = lsGet('cond_centre', null); if (c && isFinite(c.lat)) return c;
   var v = lsGet('aso_view', null); if (v && isFinite(v.lat)) return { lat:v.lat, lng:v.lng, name:'where your map was' };
@@ -529,17 +611,22 @@ function renderHome(){
   var app = $('#app'), st = stars(), c = centre();
   var h = '<div class="hero v-good" style="margin-top:16px"><div class="big">Is it good out there?</div><div class="sub">Is the crag dry, the park skateable, the trail hero dirt? New snow up high, the surf, the river — worked out for your spots from open data, next to what people actually found.</div></div>';
   h += '<div class="sec">Your spots</div>' + (st.length ? '<div id="stars"></div>' : '<div class="hint" style="margin-bottom:6px">Tap ☆ on any spot to keep it here with today’s verdict.</div>');
-  h += '<div class="sec">Spots near ' + (c ? esc(c.name || 'here') : 'you') + '</div>'
-    + '<div style="display:flex;gap:6px"><input type="search" id="q" placeholder="Filter by name, or search a town…" value="' + esc(HOME.q) + '"/><button class="btn ghost small" id="loc" title="Use my location">📍</button></div>'
-    + '<div class="chips" style="margin-top:8px">' + [['all','All'],['rock','🧗 Crags'],['skate','🛹 Skate'],['dirt','🚵 Trails'],['snow','⛷️ Ski'],['water','🌊 Surf & paddle'],['river','🏞 Rivers']].map(function(k){ return '<button class="chip' + (HOME.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>'
+  h += '<div class="sec">Spots around ' + (c ? esc(c.name || 'here') : 'you') + '</div>'
+    + '<div style="display:flex;gap:6px"><div style="flex:1;min-width:0"><input type="search" id="q" placeholder="Search a town, mountain or spot…"/></div><button class="btn ghost small" id="loc" title="Use my location">📍</button></div>'
+    + '<div class="rad"><span>Within</span><input type="range" id="rad" min="10" max="250" step="5" value="' + HOME.r + '"/><b id="radv">' + HOME.r + ' km</b></div>'
+    + '<div class="chips" style="margin-top:4px">' + [['all','All'],['rock','🧗 Crags'],['skate','🛹 Skate'],['dirt','🚵 Trails'],['snow','⛷️ Ski areas'],['bc','🏔️ Backcountry'],['water','🌊 Surf & paddle'],['river','🏞 Rivers']].map(function(k){ return '<button class="chip' + (HOME.kind === k[0] ? ' on' : '') + '" data-k="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>'
     + '<div id="near">' + (c ? '<div class="empty"><span class="spin"></span></div>' : '<div class="empty">Tap 📍 to use your location, or search a town. You can also open any spot on the <a href="/outdoors/">map</a>.</div>') + '</div>'
-    + '<div id="towns"></div>'
     + footHtml();
   app.innerHTML = h;
-  app.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){ HOME.kind = b.dataset.k; renderHome(); }; });
-  var qi = $('#q'), tm;
-  qi.oninput = function(){ HOME.q = qi.value; clearTimeout(tm); tm = setTimeout(function(){ drawNear(); }, 200); };
-  qi.onkeydown = function(e){ if (e.key === 'Enter') searchTowns(qi.value); };
+  app.querySelectorAll('[data-k]').forEach(function(b){ b.onclick = function(){ HOME.kind = b.dataset.k; HOME.limit = 60; renderHome(); }; });
+  var rg = $('#rad');
+  rg.oninput = function(){ $('#radv').textContent = rg.value + ' km'; };
+  rg.onchange = function(){ HOME.r = +rg.value; HOME.limit = 60; lsSet('cond_radius', HOME.r); drawNear(); };
+  PlaceSearch.attach($('#q'), {
+    near:centre,
+    local:function(q){ q = q.toLowerCase(); return NEAR.filter(function(p){ return p.name && kindOf(p) !== 'any' && p.name.toLowerCase().indexOf(q) >= 0; }).slice(0, 5).map(function(p){ return { kind:'spot', p:p, label:p.name, sub:catLabel(p) + ' · ' + km(p._d), ic:icOf(p) }; }); },
+    onPick:function(it){ if (it.kind === 'spot') go(spotUrl(it.p)); else { lsSet('cond_centre', { lat:it.lat, lng:it.lng, name:it.label }); HOME.limit = 60; renderHome(); } }
+  });
   $('#loc').onclick = function(){
     if (!navigator.geolocation) return;
     $('#loc').innerHTML = '<span class="spin"></span>';
@@ -566,6 +653,10 @@ function quickVerdict(s){
       var sm = drySummary(fc, dryRun(fc, kind, dc, s.lat, s.lng), kind, dc);
       return { cls:sm.cls, txt:sm.big.replace(/ — /, ' · ').replace(/^Dry now · rain from/, 'Rain from').replace(/^Dry — go skate · /, '') };
     }
+    if (kind === 'bc') {
+      var bt = cfg.bcTop || cfg.autoBcTop || ((fc.elevation || 0) + 800), br = snowRun(fc, [{ ele:bt }])[0], bi = nowIdx(fc), b24 = Math.round(sum(br.sn, bi - 23, bi));
+      return { cls:'', txt:b24 + ' cm new up high' };
+    }
     if (kind === 'snow') {
       var top = cfg.top || cfg.autoTop || ((fc.elevation || 0) + 600), sr = snowRun(fc, [{ ele:top }])[0], ni = nowIdx(fc), n24 = Math.round(sum(sr.sn, ni - 23, ni));
       return { cls:n24 >= 10 ? 'v-good' : n24 >= 3 ? 'v-mid' : '', txt:n24 + ' cm new up top' };
@@ -575,45 +666,37 @@ function quickVerdict(s){
 }
 function drawNear(){
   var c = centre(), el = $('#near'); if (!c || !el) return;
-  placesNear(c.lat, c.lng, 30000).then(function(ps){
-    var q = HOME.q.trim().toLowerCase();
+  var R = HOME.r * 1000;
+  el.innerHTML = '<div class="empty"><span class="spin"></span>' + (HOME.r > 80 ? ' Looking ' + HOME.r + ' km around…' : '') + '</div>';
+  placesNear(c.lat, c.lng, R).then(function(ps){
+    if (HOME.r * 1000 !== R) return;
+    NEAR = ps;
     var list = ps.filter(function(p){
       var k = kindOf(p);
       if (HOME.kind === 'all' ? (k === 'any' || (k === 'dirt' && !isBikeTrail(p))) : k !== HOME.kind) return false;   // All: hiking trails only under Trails
-      if (p.cat === 'run' || p.cat === 'lift') return false;   // the ski area itself stands for its runs and lifts
-      if (!p.name && p.cat !== 'climb') return false;
-      return !q || (p.name || '').toLowerCase().indexOf(q) >= 0;
+      if ((p.cat === 'run' && kindOf(p) !== 'bc') || p.cat === 'lift') return false;   // the ski area itself stands for its runs and lifts
+      return !!p.name || p.cat === 'climb';
     }).sort(function(a, b){ return a._d - b._d; });
     // one row per named ski area (OSM often has the same resort as several shapes)
     var seen = {}; list = list.filter(function(p){ if (p.cat === 'climb') return true; var k = p.cat + '|' + (p.name || '').toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
-    el.innerHTML = list.length ? list.slice(0, 40).map(function(p){ return rowHtml(p); }).join('') + (list.length > 40 ? '<div class="hint">' + (list.length - 40) + ' more — type part of a name to find them.</div>' : '')
-      : '<div class="empty">' + (q ? 'Nothing called that within 30 km. Press Enter to search towns.' : 'No spots like that on the map within 30 km.') + '</div>';
+    el.innerHTML = list.length ? '<div class="hint" style="margin:2px 0 4px"><b>' + list.length + ' ' + KIND_WORD[HOME.kind] + '</b> within ' + HOME.r + ' km, nearest first</div>'
+        + list.slice(0, HOME.limit).map(function(p){ return rowHtml(p); }).join('') + (list.length > HOME.limit ? '<button class="btn ghost wide" id="more" style="margin-top:6px">Show ' + Math.min(60, list.length - HOME.limit) + ' more</button>' : '')
+      : '<div class="empty">No ' + KIND_WORD[HOME.kind] + ' on the map within ' + HOME.r + ' km. Try a bigger radius.</div>';
     bindRows(el);
+    var mb = $('#more'); if (mb) mb.onclick = function(){ HOME.limit += 60; drawNear(); };
   }, function(){ el.innerHTML = '<div class="empty">Couldn’t load spots — check your connection.</div>'; });
 }
-function searchTowns(q){
-  q = (q || '').trim(); if (q.length < 2) return;
-  var el = $('#towns'); el.innerHTML = '<div class="sec">Towns</div><div class="empty"><span class="spin"></span></div>';
-  var c0 = centre();   // nearer towns first (there's a Nelson in BC and one in New Zealand)
-  fetch('https://photon.komoot.io/api/?limit=6&lang=en&osm_tag=place&q=' + encodeURIComponent(q) + (c0 ? '&lat=' + c0.lat.toFixed(2) + '&lon=' + c0.lng.toFixed(2) : '')).then(function(r){ return r.json(); }).then(function(j){
-    var fs = (j.features || []).filter(function(f){ return f.geometry && f.geometry.coordinates; });
-    if (c0) fs.sort(function(a, b){ var x = a.geometry.coordinates, y = b.geometry.coordinates; return dist(c0.lat, c0.lng, x[1], x[0]) - dist(c0.lat, c0.lng, y[1], y[0]); });
-    el.innerHTML = '<div class="sec">Towns</div>' + (fs.length ? fs.map(function(f, i){ var pr = f.properties || {}; return '<div class="row" data-town="' + i + '"><div class="ic">🏘️</div><div class="gr"><div class="nm">' + esc(pr.name) + '</div><div class="mt">' + esc([pr.state, pr.country].filter(Boolean).join(', ')) + '</div></div></div>'; }).join('') : '<div class="empty">No towns found.</div>');
-    el.querySelectorAll('[data-town]').forEach(function(r){ r.onclick = function(){ var f = fs[+r.dataset.town], cc = f.geometry.coordinates; lsSet('cond_centre', { lat:cc[1], lng:cc[0], name:f.properties.name }); HOME.q = ''; renderHome(); }; });
-  }, function(){ el.innerHTML = ''; });
-}
-
 // ---------------- a spot ----------------
 var SPOT = null;
-var TABS = { rock:'🧗 Rock', skate:'🛹 Skatepark', dirt:'🚵 Trail', snow:'❄️ Snow', water:'🌊 Surf & paddle', river:'🏞 River', wx:'🌤 Forecast' };
-var TAB_ORDER = { rock:['rock','wx','snow'], skate:['skate','wx'], dirt:['dirt','wx','snow'], snow:['snow','wx'], water:['water','wx','river'], river:['river','wx','water'], any:['wx','dirt','snow'] };
+var TABS = { bc:'🏔️ Backcountry', rock:'🧗 Rock', skate:'🛹 Skatepark', dirt:'🚵 Trail', snow:'❄️ Snow', water:'🌊 Surf & paddle', river:'🏞 River', wx:'🌤 Forecast' };
+var TAB_ORDER = { rock:['rock','wx','snow'], skate:['skate','wx'], dirt:['dirt','wx','snow'], snow:['snow','wx'], water:['water','wx','river'], river:['river','wx','water'], bc:['bc','wx'], any:['wx','bc','dirt'] };
 function openSpot(s){
   VIEW = 'spot';
   var app = $('#app');
   app.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   var findP = s.id && s.id !== 'pin' ? placesNear(s.lat, s.lng, 1500).then(function(){ return PLACES[s.id] || null; }, function(){ return null; }) : Promise.resolve(null);
   findP.then(function(p){
-    var spot = { id:s.id, lat:p ? p.lat : s.lat, lng:p ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), p:p };
+    var spot = { id:s.id, lat:p ? p.lat : s.lat, lng:p ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), sk:p ? p.sk : null, f:p ? p.f : null, t:p ? p.t : null, p:p };
     if (!spot.name) spot.name = p ? catLabel(p) : 'Dropped pin';
     var cfg = cfgFor(spot), kind = kindOf(p || spot);
     SPOT = { s:spot, cfg:cfg, kind:kind, tab:cfg.tab || (kind === 'any' ? 'wx' : kind), fc:null, terr:null, logs:null, alerts:[] };
@@ -621,7 +704,7 @@ function openSpot(s){
     drawSpot();
     Promise.all([
       forecast(spot.lat, spot.lng).then(function(fc){ SPOT.fc = fc; }, function(e){ SPOT.fcErr = true; }),
-      terrain(spot).then(function(t){ SPOT.terr = t; })
+      terrain(p ? Object.assign({}, p, { lat:spot.lat, lng:spot.lng }) : spot).then(function(t){ SPOT.terr = t; })
     ]).then(function(){ if (SPOT && SPOT.s === spot) drawSpot(); });
     alertsAt(spot.lat, spot.lng).then(function(a){ if (SPOT && SPOT.s === spot) { SPOT.alerts = a; drawAlerts(); } });
     loadLogs(spot);
@@ -629,7 +712,7 @@ function openSpot(s){
 }
 function drawSpot(){
   var S = SPOT, s = S.s, app = $('#app');
-  var h = '<div class="spothead" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><h1>' + icOf(s) + ' ' + esc(s.name) + '</h1><div class="mt">' + esc(catLabel(s)) + (S.terr && S.terr.ele != null ? ' · ' + Math.round(S.terr.ele) + ' m' : '') + ' · <a href="' + esc($('#maplink').href) + '">on the map</a></div></div>'
+  var h = '<div class="spothead" style="display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><h1>' + icOf(s) + ' ' + esc(s.name) + '</h1><div class="mt">' + esc(catLabel(s)) + (S.terr && S.kind === 'bc' && S.s.cat && S.terr.bcTop != null ? ' · ' + Math.round(S.terr.bcBase) + '–' + Math.round(S.terr.bcTop) + ' m' : S.terr && S.terr.ele != null ? ' · ' + Math.round(S.terr.ele) + ' m' : '') + ' · <a href="' + esc($('#maplink').href) + '">on the map</a></div></div>'
     + '<button class="star" id="star" title="Keep in Your spots">' + (isStar(s) ? '★' : '☆') + '</button></div>';
   h += '<div id="alerts"></div>';
   var main = TAB_ORDER[S.kind] || TAB_ORDER.any, shown = S.more ? main.concat(Object.keys(TABS).filter(function(k){ return main.indexOf(k) < 0; })) : main.slice();
@@ -638,7 +721,7 @@ function drawSpot(){
   h += '<div id="body">';
   if (S.fcErr) h += '<div class="empty">Couldn’t get the forecast — check your connection and try again.</div>';
   else if (!S.fc || !S.terr) h += '<div class="empty"><span class="spin"></span> Getting the forecast…</div>';
-  else h += S.tab === 'rock' || S.tab === 'skate' || S.tab === 'dirt' ? dryHtml(S.tab) : S.tab === 'snow' ? snowHtml() : S.tab === 'water' ? waterHtml() : S.tab === 'river' ? riverHtml() : wxHtml();
+  else h += S.tab === 'rock' || S.tab === 'skate' || S.tab === 'dirt' ? dryHtml(S.tab) : S.tab === 'snow' ? snowHtml() : S.tab === 'bc' ? bcHtml() : S.tab === 'water' ? waterHtml() : S.tab === 'river' ? riverHtml() : wxHtml();
   h += '</div>';
   h += '<div class="sec">🌦 What people found here</div><div id="logs">' + logsHtml() + '</div>'
     + '<a class="btn ghost wide" style="margin-top:6px" href="' + esc($('#maplink').href) + '">Report conditions on the map</a>';
@@ -659,7 +742,8 @@ function drawSpot(){
     Promise.all([marine(s.lat, s.lng).catch(function(){ return null; }), seaFacing(s.lat, s.lng)]).then(function(r){ if (SPOT !== S) return; S.water = { m:r[0], face:r[1] }; drawSpot(); });
   }
   if (S.fc && S.tab === 'river' && !S.river) loadRiver();
-  var hb = $('#setbands'); if (hb) hb.onclick = bandsSheet;
+  var hb = $('#setbands'); if (hb) hb.onclick = function(){ bandsSheet('resort'); };
+  var hbc = $('#setbcbands'); if (hbc) hbc.onclick = function(){ bandsSheet('bc'); };
 }
 function drawAlerts(){
   var el = $('#alerts'); if (!el || !SPOT) return;
@@ -1002,12 +1086,13 @@ function rangeSheet(){
 }
 
 // ---- snow tab ----
-function bandsFor(){
-  var S = SPOT, t = S.terr, ele = t.ele != null ? t.ele : (S.fc.elevation || 0);
-  var base = S.cfg.base || (t.base != null ? t.base : ele), top = S.cfg.top || (t.top != null && t.top - base > 150 ? t.top : base + 600);
+function bandsFor(mode){
+  var S = SPOT, t = S.terr, ele = t.ele != null ? t.ele : (S.fc.elevation || 0), bc = mode === 'bc', kb = bc ? 'bcBase' : 'base', kt = bc ? 'bcTop' : 'top', ka = bc ? 'autoBcTop' : 'autoTop';
+  var base = S.cfg[kb] || (t[kb] != null ? t[kb] : ele), top = S.cfg[kt] || (t[kt] != null && t[kt] - base > 150 ? t[kt] : base + (bc ? 800 : 600));
   if (top < base + 100) top = base + 100;
-  if (!S.cfg.top && S.cfg.autoTop !== Math.round(top)) { S.cfg.autoTop = Math.round(top); setCfg(S.s, S.cfg); }   // so Your spots uses the same top
-  return [{ name:'Top', ele:Math.round(top) }, { name:'Mid', ele:Math.round((top + base) / 2) }, { name:'Base', ele:Math.round(base) }];
+  if (!S.cfg[kt] && S.cfg[ka] !== Math.round(top)) { S.cfg[ka] = Math.round(top); setCfg(S.s, S.cfg); }   // so Your spots uses the same top
+  return bc ? [{ name:'Top', ele:Math.round(top) }, { name:'Middle', ele:Math.round((top + base) / 2) }, { name:'Bottom', ele:Math.round(base) }]
+    : [{ name:'Top', ele:Math.round(top) }, { name:'Mid', ele:Math.round((top + base) / 2) }, { name:'Base', ele:Math.round(base) }];
 }
 function snowHtml(){
   var S = SPOT, fc = S.fc, H = fc.hourly, ni = nowIdx(fc), bands = bandsFor(), runs = snowRun(fc, bands), today = localToday(fc), wl = windLoad(fc, runs[0]);
@@ -1046,18 +1131,85 @@ function snowHtml(){
   h += '<div class="box" style="font-size:14px;line-height:1.5"><b>This isn’t an avalanche forecast.</b> Before you go into avalanche terrain, read the bulletin at <a href="https://avalanche.ca/map" target="_blank" rel="noopener">avalanche.ca</a>' + (S.s.lat < 49 ? ' or your local avalanche centre' : '') + ', and carry beacon, shovel, probe and a partner who knows how to use them.</div>';
   return h;
 }
-function bandsSheet(){
-  var S = SPOT, b = bandsFor();
+function bandsSheet(mode){
+  var S = SPOT, b = bandsFor(mode), kb = mode === 'bc' ? 'bcBase' : 'base', kt = mode === 'bc' ? 'bcTop' : 'top';
   var sh = openSheet('<button class="x" id="x">×</button><h3>Heights for this spot</h3><div class="hint">Base and top in metres — the snow numbers work out each height’s temperature from these.</div>'
     + '<div style="display:flex;gap:10px;margin-top:12px"><div style="flex:1"><div class="hint">Base (m)</div><input type="number" id="b-base" value="' + b[2].ele + '"/></div><div style="flex:1"><div class="hint">Top (m)</div><input type="number" id="b-top" value="' + b[0].ele + '"/></div></div>'
     + '<div class="err" id="b-err"></div><button class="btn wide" id="ok">Save</button><button class="btn ghost wide" id="rs" style="margin-top:8px">Reset to the map’s guess</button>');
   sh.querySelector('#x').onclick = closeSheet;
-  sh.querySelector('#rs').onclick = function(){ delete S.cfg.base; delete S.cfg.top; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  sh.querySelector('#rs').onclick = function(){ delete S.cfg[kb]; delete S.cfg[kt]; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
   sh.querySelector('#ok').onclick = function(){
     var ba = parseFloat(sh.querySelector('#b-base').value), tp = parseFloat(sh.querySelector('#b-top').value);
     if (!isFinite(ba) || !isFinite(tp) || tp <= ba || tp > 6000 || ba < -100) { sh.querySelector('#b-err').textContent = 'Top has to be higher than base.'; return; }
-    S.cfg.base = ba; S.cfg.top = tp; setCfg(S.s, S.cfg); closeSheet(); drawSpot();
+    S.cfg[kb] = ba; S.cfg[kt] = tp; setCfg(S.s, S.cfg); closeSheet(); drawSpot();
   };
+}
+
+// ---- backcountry tab: touring zones and backcountry lines (no lifts — kept apart from resorts) ----
+/* Snow by elevation and aspect for a touring zone: new snow at the top, middle and bottom of the route, the freezing
+   level against those heights, ridge-top wind loading by aspect, and today's sun by aspect. It describes the weather's
+   effect on the snow. It never rates avalanche danger — that's the avalanche forecasters' job, and we send people there. */
+function avyLinks(lat, lng){
+  var ca = '<a class="btn small" href="https://avalanche.ca/map" target="_blank" rel="noopener">Avalanche Canada forecast</a>';
+  var us = '<a class="btn small ghost" href="https://avalanche.org/" target="_blank" rel="noopener">US avalanche centers</a>';
+  return lat >= 48.3 && !(lat < 49 && lng > -123.3 && lng < -95) ? ca + ' ' + us : us + ' ' + ca;
+}
+function slopeSun(fc, idx, aspect, lat, lng){   // share of sunshine a 35° slope facing `aspect` gets vs flat ground
+  var H = fc.hourly, b = rad(35), on = 0, flat = 0;
+  idx.forEach(function(i){
+    var sp = sunPos(hourMs(fc, i) - 1800000, lat, lng), ghi = H.shortwave_radiation[i] || 0; if (ghi <= 0) return;
+    var cosi = sp.el > 0 ? Math.max(0, Math.cos(b) * Math.sin(rad(sp.el)) + Math.sin(b) * Math.cos(rad(sp.el)) * Math.cos(rad(sp.az - aspect))) : 0;
+    on += (H.direct_normal_irradiance[i] || 0) * cosi + (H.diffuse_radiation[i] || 0) * (1 + Math.cos(b)) / 2; flat += ghi;
+  });
+  return flat > 200 ? on / flat : 0;
+}
+function bcHtml(){
+  var S = SPOT, fc = S.fc, H = fc.hourly, ni = nowIdx(fc), bands = bandsFor('bc'), runs = snowRun(fc, bands), today = localToday(fc), wl = windLoad(fc, runs[0]);
+  var t24 = sum(runs[0].sn, ni - 23, ni), t72 = sum(runs[0].sn, ni - 71, ni), n48 = sum(runs[0].sn, ni + 1, ni + 48);
+  var fl = H.freezing_level_height[ni] || 0, top = bands[0].ele, bot = bands[2].ele;
+  var flTxt = fl < bot ? 'below the bottom of the route' : fl > top ? 'above the top — rain or wet snow all the way up' : 'between the bottom and the top — wet snow or rain down low';
+  var lee = []; wl.lev.forEach(function(l, k){ if (l) lee.push(DIRS[k]); });
+  var big = t24 >= 10 ? Math.round(t24) + ' cm new up high in 24 h' : n48 >= 15 ? 'Storm coming — ' + Math.round(n48) + ' cm up high in the next 2 days' : t72 >= 15 ? Math.round(t72) + ' cm up high in the last 3 days' : 'No real new snow lately';
+  var h = latestReportHtml('snow');
+  h += '<div class="hero v-bc"><div class="big">' + esc(big) + '</div><div class="sub">' + esc('Freezing level about ' + (fl < 50 ? 'valley bottom' : Math.round(fl / 50) * 50 + ' m') + ' now, ' + flTxt + '.'
+    + (lee.length ? ' Ridge winds from the ' + DIRS_LONG[sector(wl.from)] + ' have been loading ' + lee.join(', ') + '-facing slopes.' : ' Not much wind loading.')) + '</div></div>';
+  h += '<div class="avy"><b>Read the avalanche forecast before you go.</b> This page is weather — new snow, wind, sun and temperature — not an avalanche rating, and it can’t see the snowpack.<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">' + avyLinks(S.s.lat, S.s.lng) + '</div></div>';
+  h += '<div class="sec">New snow · last 24 h</div><div class="bands">' + runs.map(function(r){
+    var a = sum(r.sn, ni - 23, ni), a3 = sum(r.sn, ni - 71, ni), rn = sum(r.rn, ni - 23, ni);
+    return '<div><div class="bn">' + r.b.name + '</div><div class="bv">' + Math.round(a) + '<span style="font-size:14px"> cm</span></div><div class="bx">' + r.b.ele + ' m · ' + Math.round(r.T[ni]) + '°<br>' + Math.round(a3) + ' cm in 3 days' + (rn > 0.5 ? ' · ' + r1(rn) + ' mm rain' : '') + '</div></div>';
+  }).join('') + '</div>';
+  var fromLine = S.terr.bcTop != null && !S.cfg.bcTop;
+  h += '<div class="hint" style="display:flex;gap:8px;align-items:center"><span style="flex:1">' + (fromLine ? (S.s.cat ? 'Top and bottom from this line on the map. ' : 'Top from the highest ground within 3 km. ') : 'Your heights. ') + 'Next 2 days up high: ' + Math.round(n48) + ' cm.</span><button class="btn ghost small" id="setbcbands">Heights</button></div>';
+  // aspect × elevation: what the weather is doing to the snow today
+  var st = sunTimes(fc)[today] || [8, 16], dayIdx = []; H.time.forEach(function(t, i){ var hh = +t.slice(11, 13); if (t.slice(0, 10) === today && hh >= Math.floor(st[0]) && hh < Math.ceil(st[1])) dayIdx.push(i); });
+  var sun = DIRS.map(function(d, k){ return slopeSun(fc, dayIdx, k * 45, S.s.lat, S.s.lng); });
+  h += '<div class="sec">Today by aspect and elevation</div><table class="snow asp"><tr><th></th>' + DIRS.map(function(d){ return '<th>' + d + '</th>'; }).join('') + '</tr>';
+  runs.forEach(function(r, bi){
+    var tmax = -99; dayIdx.forEach(function(i){ tmax = Math.max(tmax, r.T[i]); });
+    var fresh = sum(r.sn, ni - 71, ni) >= 10;
+    h += '<tr><td><b>' + r.b.name + '</b><br><span class="hint">' + r.b.ele + ' m</span></td>' + DIRS.map(function(d, k){
+      var load = bi === 2 ? (wl.lev[k] >= 2 ? 1 : 0) : wl.lev[k], c = [];
+      if (load) c.push(load >= 2 ? '💨💨' : '💨');
+      if (tmax > 1) c.push('💧'); else if (sun[k] > 1.15 && tmax > -3) c.push('☀️');
+      if (!c.length && fresh && tmax <= -2) c.push('❄️');
+      return '<td>' + (c.join('') || '<span class="hint">·</span>') + '</td>';
+    }).join('') + '</tr>';
+  });
+  h += '</table><div class="legend" style="margin-top:6px"><span>💨 blown snow piling up (💨💨 a lot)</span><span>☀️ strong sun today — moist, crusts when it cools</span><span>💧 above freezing — wet snow</span><span>❄️ cold new snow</span></div>';
+  // 7 days
+  h += '<div class="sec">Next 7 days</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + r.b.ele + ' m</span></th>'; }).join('') + '<th>Freezing<br>level</th><th>Ridge<br>wind</th></tr>';
+  var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
+  Object.keys(days).sort().slice(0, 7).forEach(function(ds){
+    var ix = days[ds], flMax = 0, wmax = 0, wdx = 0, wdy = 0;
+    ix.forEach(function(i){ flMax = Math.max(flMax, H.freezing_level_height[i] || 0); var ws = H['wind_speed_' + wl.lvl][i] || 0, wd = H['wind_direction_' + wl.lvl][i] || 0; wmax = Math.max(wmax, ws); wdx += ws * Math.sin(rad(wd)); wdy += ws * Math.cos(rad(wd)); });
+    h += '<tr><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = Math.round(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + Math.round(rn) + ' mm rain</div>' : '') + '</td>'; }).join('')
+      + '<td>' + (flMax < 50 ? 'valley' : Math.round(flMax / 50) * 50 + ' m') + '</td><td>' + Math.round(wmax) + ' ' + DIRS[sector(deg(Math.atan2(wdx, wdy)))] + '</td></tr>';
+  });
+  h += '</table><div class="hint">Cm of new snow. Ridge wind in km/h, from the direction shown, at ' + (wl.lvl === '700hPa' ? '~3000 m' : '~1500 m') + '.</div>';
+  h += '<div class="sec">Wind loading · last 3 days + tomorrow</div><div class="box rose">' + roseSvg(wl.lev) + '<div style="flex:1;min-width:180px;font-size:14px"><b>Mostly from the ' + DIRS_LONG[sector(wl.from)] + '</b>, up to ' + Math.round(wl.wmax) + ' km/h at ridge height.'
+    + '<div class="hint" style="margin-top:6px">Coloured slices are aspects where blown snow is likely piling up: <span style="color:var(--larch);font-weight:700">some</span> or <span style="color:var(--bad);font-weight:700">a lot</span>.</div></div></div>';
+  h += '<div class="hint" style="margin-top:8px">Mountains make their own weather: up high often gets more snow and wind than this shows. Go with avalanche training, beacon, shovel, probe and partners who know how to use them — and turn around when it feels wrong.</div>';
+  return h;
 }
 
 // ---- forecast tab ----
@@ -1115,7 +1267,7 @@ function latestReportHtml(kind){
 
 // ---------------- footer: credits the data licences ask for ----------------
 function footHtml(){
-  return '<div class="foot">Estimates, not promises — conditions change fast and you make the call.<br>'
+  return '<div class="foot"><a href="/" aria-label="ActionSync" style="display:inline-block;margin-bottom:8px"><span class="wordmark"></span></a><br>Estimates, not promises — conditions change fast and you make the call.<br>'
     + '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>), from national weather services’ models; elevations from Copernicus DEM. '
     + 'Wave data generated using E.U. Copernicus Marine Service Information. River gauges: Water Survey of Canada (provisional real-time data) and the U.S. Geological Survey. '
     + 'Alerts and gauges — Data Source: Environment and Climate Change Canada, under the <a href="https://eccc-msc.github.io/open-data/licence/readme_en/" target="_blank" rel="noopener">ECCC Data Server End-use Licence</a>. '
@@ -1128,7 +1280,7 @@ function openSheet(html){ var s = $('#sheet'); s.innerHTML = html; s.style.displ
 function closeSheet(){ $('#sheet').style.display = 'none'; $('#scrim').style.display = 'none'; }
 $('#scrim').onclick = closeSheet;
 function signInSheet(){
-  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as the map and Friend Calendar.</div>'
+  var s = openSheet('<button class="x" id="x">×</button><div class="wordmark" role="img" aria-label="ActionSync" style="height:26px;margin-bottom:8px"></div><h3>Sign in</h3><div class="hint">One ActionSync account — same as the map and Friend Calendar.</div>'
     + '<div style="margin-top:12px"><input type="email" id="si-e" placeholder="Email" autocomplete="email"/></div><div style="margin-top:8px"><input type="password" id="si-p" placeholder="Password" autocomplete="current-password"/></div>'
     + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button><div class="hint" style="margin-top:10px;text-align:center">New here? <a href="/">Make an account on the calendar</a>.</div>');
   s.querySelector('#x').onclick = closeSheet;
