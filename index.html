@@ -2787,11 +2787,13 @@ function joinPlan(plan, who){
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
 function openPlanChat(plan){ var t = threadForPlan(plan); if (!t) return; renderThread(t.id); openSheet(); renderBadges(); }
 // A Gear pickup (section 112 makes the plan, id 'gear-<deal id>'): its chat lives in Gear, with the deal.
+// Off until Gear confirms the plan id and deal URL (manager, 2026-12-27); until then pickups just show no chat button.
+var GEAR_CHAT_LINK = false;
 function gearDealId(plan){ var m = /^gear-([A-Za-z0-9-]{1,64})$/.exec(String(plan.id || '')); return m ? m[1] : null; }
 // The plan's chat button: the calendar thread, or the Gear deal for a pickup, or nothing (no dead button).
 function planChatBtn(plan, attr){
   if (threadForPlan(plan)) return '<button class="btn small ghost" ' + attr + '="' + plan.id + '">Open chat</button>';
-  var d = gearDealId(plan);
+  var d = GEAR_CHAT_LINK && gearDealId(plan);
   return d ? '<a class="btn small ghost" href="/gear/?deal=' + encodeURIComponent(d) + '">Open the Gear chat</a>' : '';
 }
 function renderPlanSent(plan){
