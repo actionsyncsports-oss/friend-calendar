@@ -164,6 +164,12 @@ var ASCOM = /(^|\.)actionsync\.com$/i.test(location.hostname), CAL = ASCOM ? 'ht
 // picking another town in 📍 Where is for this visit only.
 var HOME = null;
 function lightUi(){ var t = document.documentElement.getAttribute('data-theme'); return t ? t !== 'dark' : !(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); }
+// Deal chats live in the ActionSync Messenger (end-to-end encrypted; SQL 115 makes the buyer–seller chat when an offer is
+// accepted). Old plain-text Gear messages show there read-only at the top.
+// The header's own address rules: messenger.actionsync.com once it's routed, calendar.actionsync.com/messenger/ until then, /messenger/ elsewhere.
+var MSG = window.ASHeader ? ASHeader.url('messenger') : ASCOM ? 'https://messenger.actionsync.com/messenger/' : '/messenger/';
+function chatUrl(offerId){ return MSG + '?offer=' + encodeURIComponent(offerId) + '&from=gear'; }
+function openChat(offerId){ location.href = chatUrl(offerId); }
 try { var _p = JSON.parse(localStorage.getItem('gear_prefs') || 'null'); if (_p) PREFS = _p; PREFS.sizes = PREFS.sizes || {}; } catch (e) {}
 
 function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
@@ -489,7 +495,7 @@ function drawOfferArea(l, boxEl, makerMode){
       + '<div class="err" id="of-err"></div><button class="btn wide" id="of-go">Send offer</button>';
     h += '</div>';
     box.innerHTML = h;
-    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openChat(b.dataset.chat); }; });
     box.querySelectorAll('[data-wd]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Withdraw this offer?')) return; sb().rpc('gear_withdraw', { p_offer:b.dataset.wd }).then(function(){ toast('Withdrawn'); drawOfferArea(l, boxEl, makerMode); }); }; });
     var go_ = box.querySelector('#of-go'); if (!go_) return;
     go_.onclick = function(){
@@ -845,7 +851,7 @@ function drawMakerBuy(l, box){
         + (l.offers_ok ? '<details id="mk-of" style="margin-top:10px"><summary style="cursor:pointer;font-size:14px">Or make an offer</summary><div id="mk-of-box"></div></details>' : '');
     }
     box.innerHTML = h + '</div>';
-    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    box.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openChat(b.dataset.chat); }; });
     var n = box.querySelector('#mk-n'), tk = box.querySelector('#mk-take');
     if (n) n.onchange = function(){ tk.textContent = 'I’ll take ' + (Number(n.value) > 1 ? n.value : 'it') + ' · ' + money(l.price * Number(n.value)); };
     if (tk) tk.onclick = function(){
@@ -1102,7 +1108,7 @@ function openOffers(listingId){
     s.querySelectorAll('[data-acc]').forEach(function(b){ b.onclick = function(){ if (!window.confirm('Accept this offer? The buyer gets a notification and you can message each other. The listing shows as “deal in progress”.')) return;
       c.rpc('gear_decide', { p_offer:b.dataset.acc, p_accept:true }).then(function(r){ if (r.data && r.data.ok) { toast('Accepted — say hi!'); openDeal(b.dataset.acc); } else toast((r.data && r.data.error) || 'Couldn’t accept'); }); }; });
     s.querySelectorAll('[data-pass]').forEach(function(b){ b.onclick = function(){ c.rpc('gear_decide', { p_offer:b.dataset.pass, p_accept:false }).then(function(){ openOffers(listingId); }); }; });
-    s.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+    s.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openChat(b.dataset.chat); }; });
     s.querySelector('#of-save').onclick = function(){
       var fl = Number(s.querySelector('#of-floor').value), md = s.querySelector('#of-mode').value;
       if (!(fl > 0) || fl > Number(l.price)) { toast('Lowest price must be between $1 and your price'); return; }
@@ -1119,8 +1125,9 @@ function mineBuying(){
     if (!list.length) { body.innerHTML = '<div class="empty">No offers or orders yet. Find something in Browse or Makers.</div>'; return; }
     body.innerHTML = list.map(function(o){ var l = o.gear_listings || {};
       return '<div class="lrow"><div class="im" style="' + (l.photos && cover(l, true) ? 'background-image:url(\'' + esc(cover(l, true)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(l.title || 'No longer listed') + '</b><div class="meta">' + (o.took ? 'You’re getting ' + (o.qty > 1 ? o.qty : 'it') + ' · ' : 'Your offer ') + money(o.amount) + (l.price ? ' · asking ' + money(l.price) : '') + ' · ' + ago(o.created_at) + '</div>'
-        + '<div style="font-size:13px">' + offerStatusText(o, l) + '</div><div class="acts">' + (o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button>' : '') + (l.id ? '<button class="btn small ghost" data-view="' + l.id + '">View</button>' : '') + '</div></div></div>'; }).join('');
-    body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
+        + '<div style="font-size:13px">' + offerStatusText(o, l) + '</div><div class="acts">' + (o.status === 'accepted' ? '<button class="btn small good" data-chat="' + o.id + '">Message</button><button class="btn small ghost" data-deal="' + o.id + '">Pickup</button>' : '') + (l.id ? '<button class="btn small ghost" data-view="' + l.id + '">View</button>' : '') + '</div></div></div>'; }).join('');
+    body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openChat(b.dataset.chat); }; });
+    body.querySelectorAll('[data-deal]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.deal); }; });
     body.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ openListing(b.dataset.view); }; });
   });
 }
@@ -1128,7 +1135,7 @@ function mineDeals(){
   var body = document.getElementById('mine-body');
   sb().rpc('gear_my_deals').then(function(r){
     var list = r.data || [];
-    if (!list.length) { body.innerHTML = '<div class="empty">Chats open here once an offer is accepted.</div>'; return; }
+    if (!list.length) { body.innerHTML = '<div class="empty">Deals show up here once an offer is accepted: pickup, the chat, and marking it sold.</div>'; return; }
     body.innerHTML = list.map(function(d){ return '<div class="lrow" data-chat="' + d.offer_id + '" style="cursor:pointer"><div class="im" style="' + (d.photo ? 'background-image:url(\'' + esc(photoUrl(d.photo.t || d.photo.p)) + '\')' : '') + '"></div><div class="bd"><b>' + esc(d.title) + '</b><div class="meta">' + (d.i_am === 'seller' ? 'Selling to ' : 'Buying from ') + esc(d.other) + ' · ' + (d.qty > 1 ? d.qty + ' × · ' : '') + money(d.amount) + '</div><div class="meta">' + (d.last ? 'Last message ' + ago(d.last) : 'No messages yet') + (d.listing_status === 'sold' ? ' · Sold' : '') + '</div></div></div>'; }).join('');
     body.querySelectorAll('[data-chat]').forEach(function(b){ b.onclick = function(){ openDeal(b.dataset.chat); }; });
   });
@@ -1246,9 +1253,10 @@ function openDeal(offerId){
     var d = (r.data || []).filter(function(x){ return x.offer_id === offerId; })[0];
     if (!d) { openSheet('<button class="x" onclick="closeSheet()">×</button><div class="empty">This chat isn’t available.</div>'); return; }
     var s = openSheet('<button class="x" id="x">×</button><h3>' + esc(d.other) + '</h3><div class="meta">' + (d.i_am === 'seller' ? 'Buying' : 'Selling') + ' ' + esc(d.title) + ' · ' + (d.qty > 1 ? d.qty + ' × · ' : '') + money(d.amount) + (d.kind === 'maker' && d.made_to_order ? ' · made to order' + (d.make_days ? ' (~' + d.make_days + ' days)' : '') : '') + (d.wants_delivery ? ' · 🚚 delivery' + (d.delivery_price != null ? ' ' + (Number(d.delivery_price) ? money(d.delivery_price) : 'free') : '') : '') + '</div>'
+      + '<div class="hint" style="margin:8px 0">' + (d.took ? (d.i_am === 'seller' ? esc(d.other) + ' wants ' + (d.qty > 1 ? d.qty : 'one') + '! Say hi and sort out pickup.' : 'It’s yours. Say hi to ' + esc(d.other) + ' and sort out pickup.') : d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>'
+      + '<a class="btn wide good" id="ch-go" href="' + esc(chatUrl(offerId)) + '" style="display:block;text-align:center;text-decoration:none">💬 Chat with ' + esc(String(d.other || '').split(' ')[0] || 'them') + '</a>'
+      + '<div class="hint" style="margin:4px 0 10px">Opens in Messenger, end-to-end encrypted. Any earlier messages are at the top.</div>'
       + '<div id="ch-pu"></div>'
-      + '<div class="chat" id="chat"><div class="hint">Loading…</div></div>'
-      + '<div class="row2" style="align-items:flex-end"><textarea id="ch-t" rows="2" maxlength="1000" placeholder="Say hi, ask about the gear…"></textarea><button class="btn" id="ch-s" style="flex:none">Send</button></div>'
       + '<div class="hint">Meet somewhere public, check the gear before paying, and never send money to someone you haven’t met.</div><div id="ch-bk"></div>'
       + (d.kind === 'maker' ? '<div class="acts" style="margin-top:10px"><button class="btn small ghost" id="ch-mkcancel">Call off this order</button></div>' : '')
       + (d.kind !== 'maker' && d.i_am === 'seller' && d.listing_status !== 'sold' ? '<div class="acts" style="display:flex;gap:6px;margin-top:10px"><button class="btn small good" id="ch-sold">Mark sold</button><button class="btn small ghost" id="ch-relist">Fell through — relist</button></div>' : '')
@@ -1261,17 +1269,8 @@ function openDeal(offerId){
       var el = s.querySelector('#ch-bk'); if (d.i_am === 'buyer' && el && x.data && G.isBike(x.data.item)) { el.innerHTML = bikeCheckHtml(true); bindBikeCheck(el); }
       drawPickup(pu, offerId, home, true);
     });
-    var seen = 0;
-    function load(){ c.from('gear_messages').select('*').eq('offer_id', offerId).order('created_at', { ascending:true }).then(function(x){
-      var el = document.getElementById('chat'); if (!el) return clearInterval(openDeal._poll);
-      drawPickup(pu, offerId, home, false);
-      var ms = x.data || []; if (ms.length === seen && seen) return; seen = ms.length;
-      el.innerHTML = ms.length ? ms.map(function(m){ return '<div class="msg' + (m.from_id === ME.id ? ' mine' : '') + '">' + esc(m.text) + '<i>' + ago(m.created_at) + '</i></div>'; }).join('') : '<div class="hint">' + (d.took ? (d.i_am === 'seller' ? esc(d.other) + ' wants ' + (d.qty > 1 ? d.qty : 'one') + '! Say hi and sort out pickup.' : 'It’s yours. Say hi to ' + esc(d.other) + ' and sort out pickup.') : d.i_am === 'seller' ? 'You accepted ' + esc(d.other) + '’s offer. Say hi and sort out pickup.' : esc(d.other) + ' accepted your offer! Say hi and sort out pickup.') + '</div>';
-      el.scrollTop = el.scrollHeight;
-    }); }
-    load(); clearInterval(openDeal._poll); openDeal._poll = setInterval(load, 8000);
-    s.querySelector('#ch-s').onclick = function(){ var t = s.querySelector('#ch-t'), v = t.value.trim(); if (!v) return; t.value = '';
-      c.from('gear_messages').insert({ offer_id:offerId, from_id:ME.id, text:v.slice(0, 1000) }).then(function(x){ if (x.error) { toast('Couldn’t send'); t.value = v; } else { seen = -1; load(); } }); };
+    // Keep the pickup box current while the deal page is open (the other person may suggest or OK a time).
+    clearInterval(openDeal._poll); openDeal._poll = setInterval(function(){ if (!document.getElementById('ch-pu')) return clearInterval(openDeal._poll); drawPickup(pu, offerId, home, false); }, 8000);
     var so = s.querySelector('#ch-sold'); if (so) so.onclick = function(){ c.from('gear_listings').update({ status:'sold', sold_price:d.amount }).eq('id', d.listing_id).then(function(x){ toast(x.error ? 'Couldn’t save' : 'Marked sold 🎉'); openDeal(offerId); }); };
     var mc = s.querySelector('#ch-mkcancel'); if (mc) mc.onclick = function(){ if (!window.confirm('Call off this order? ' + (d.i_am === 'seller' ? 'The buyer gets a notification' : 'The maker gets a notification') + ', the stock goes back, and any pickup comes off both calendars.')) return;
       c.rpc('maker_cancel', { p_offer:offerId }).then(function(x){ toast(x.data && x.data.ok ? 'Order called off' : (x.data && x.data.error) || 'Couldn’t do that'); closeSheet(); if (VIEW === 'mine') renderMine(); }); };
