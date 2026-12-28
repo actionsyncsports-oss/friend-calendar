@@ -245,7 +245,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05e · outdoors</div>
+<div class="stamp">V05f · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -266,8 +266,10 @@ function safeUrl(u){ u = String(u || '').trim(); if (!u) return ''; if (!/^https
 function haversine(a, b, c, d){ var R = 6371000, r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r, h = Math.sin(x / 2) * Math.sin(x / 2) + Math.cos(a * r) * Math.cos(c * r) * Math.sin(y / 2) * Math.sin(y / 2); return 2 * R * Math.asin(Math.sqrt(h)); }
 function km(m){ return m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m < 10000 ? (m / 1000).toFixed(1) : Math.round(m / 1000)) + ' km'; }
 // Updates / Hometown feed state (used by render(), which can run early). See the Updates section below.
-var NONPLACE = { logs:1, pics:1, news:1 };
+var NONPLACE = { logs:1, pics:1, news:1, spots:1 };
 var NEWS = {}, NEWS_ERR = null, _newsBox = null, NEWS_WHO = 'all';
+// 📍 Spots layer state (see the Spots section below); the pin layer is made once the map exists.
+var SPOTS = {}, _spotsBox = null, _spotsQ = false, SPOTS_ERR = null, _spotLayer = null, _spotPins = {}, _spotHi = null, SPOT_SEL = null, MYROUTES = null;
 var NEWS_KIND = { going:['🚶', 'Heading out'], doing:['⛰️', 'Out now'], did:['✅', 'Just did'], note:['💬', 'Note'] };
 
 // ---- Categories: one place each, colour + glyph for the marker. ----
@@ -687,6 +689,7 @@ function passes(p, sel){
 }
 function pinHtml(p, sel){ return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div>'; }
 function render(){
+  if (MODE !== 'out') drawSpotPins(false);
   if (MODE === 'biz') { renderBiz(); return; }
   if (MODE === 'crew') { renderCrew(); return; }
   var all = inCircle(), w = wide();
@@ -704,13 +707,16 @@ function render(){
   var nplace = FSEL.filter(function(k){ return !NONPLACE[k]; }).length;
   var showPics = FSEL.indexOf('pics') !== -1, picsIn = mediaInCircle().filter(function(m){ return mediaPasses(m, FSEL); }), onlyPics = showPics && FSEL.length === 1;
   var showNews = FSEL.indexOf('news') !== -1, newsIn = newsInCircle(), onlyNews = showNews && FSEL.length === 1;
+  var showSpots = FSEL.indexOf('spots') !== -1, spotsIn = showSpots ? spotsInCircle() : [], onlySpots = showSpots && FSEL.length === 1;
+  if (showSpots) loadSpots();
   document.getElementById('tabs').innerHTML = '<button class="fchip fbtn' + (nplace ? ' on' : '') + '" data-fpanel="1">☰ Filters' + (nplace ? '<span class="n">' + nplace + '</span>' : '') + '</button>'
     + '<button class="fchip' + (showLogs ? ' on' : '') + '" data-f="logs">🌦 Conditions' + (ME ? '<span class="n">' + logsIn.length + '</span>' : '') + '</button>'
     + '<button class="fchip' + (showPics ? ' on' : '') + '" data-f="pics">📷 Photos' + (ME && picsIn.length ? '<span class="n">' + picsIn.length + '</span>' : '') + '</button>'
-    + '<button class="fchip' + (showNews ? ' on' : '') + '" data-f="news">💬 Hometown' + (ME && newsIn.length ? '<span class="n">' + newsIn.length + '</span>' : '') + '</button>';
+    + '<button class="fchip' + (showNews ? ' on' : '') + '" data-f="news">💬 Hometown' + (ME && newsIn.length ? '<span class="n">' + newsIn.length + '</span>' : '') + '</button>'
+    + '<button class="fchip' + (showSpots ? ' on' : '') + '" data-f="spots">📍 Spots' + (showSpots && spotsIn.length ? '<span class="n">' + spotsIn.length + '</span>' : '') + '</button>';
   FCOUNT.logs = logsIn.length;
   var onlyLogs = showLogs && FSEL.length === 1;
-  document.getElementById('fh-l').textContent = onlyNews ? (ME ? newsIn.length + (newsIn.length === 1 ? ' note' : ' notes') + ' · newest first' : 'Hometown') : onlyPics ? (ME && !wide() ? picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs · newest first' : 'Photos & GIFs')
+  document.getElementById('fh-l').textContent = onlySpots ? (wide() ? 'Spots' : spotsIn.length + (spotsIn.length === 1 ? ' spot' : ' spots') + ' people set up') : onlyNews ? (ME ? newsIn.length + (newsIn.length === 1 ? ' note' : ' notes') + ' · newest first' : 'Hometown') : onlyPics ? (ME && !wide() ? picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs · newest first' : 'Photos & GIFs')
     : onlyLogs && !ME ? 'Conditions' : onlyLogs ? logsIn.length + ' conditions report' + (logsIn.length === 1 ? '' : 's') + ' · newest first'
     : list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
@@ -724,6 +730,8 @@ function render(){
   var picHtml = showPics ? picsFeedHtml(picsIn, nplace) : (!onlyLogs && picsIn.length ? '<div class="picbar" data-showpics="1">📷 <b>' + picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs</b> in the circle<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   var newsHtml = showNews ? newsFeedHtml(newsIn) : (!onlyLogs && !onlyPics && newsIn.length ? '<div class="updbar" data-shownews="1">💬 <b>' + newsIn.length + (newsIn.length === 1 ? ' Hometown note' : ' Hometown notes') + '</b> from around here — latest ' + esc(agoTxt(newsIn[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   if (onlyNews) { picHtml = ''; logHtml = ''; }
+  if (onlySpots) { picHtml = ''; logHtml = ''; newsHtml = ''; }
+  if (showSpots) newsHtml = spotsFeedHtml(spotsIn) + newsHtml;
   var note = newsHtml + picHtml + logHtml + (w && !onlyPics && !onlyNews ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
   if (FSEL.length && !nplace) feed.innerHTML = note;   // only Conditions and / or Photos picked
   else if (!list.length) {
@@ -782,7 +790,7 @@ function render(){
     _markers[p.id] = m.addTo(_layer);
   });
   Object.keys(_markers).forEach(function(id){ if (!keep[id] && id !== SEL) { _layer.removeLayer(_markers[id]); delete _markers[id]; } });
-  drawLogMarkers(logsIn); drawMediaMarkers(showPics ? picsIn : []); queueLines();
+  drawLogMarkers(logsIn); drawMediaMarkers(showPics ? picsIn : []); drawSpotPins(showSpots); queueLines();
 }
 var UMB = { ski:/^ski_/, bike:/^bk_/, climb:/^cl_/, paddle:/^pd_/, skate:/^sk_/ };
 function umbOf(k){ for (var u in UMB) if (UMB[u].test(k)) return u; return null; }
@@ -1684,12 +1692,23 @@ function openBackBy(ctx){
   var def = new Date(Date.now() + 3 * 3600000); def.setMinutes(Math.ceil(def.getMinutes() / 15) * 15, 0, 0);
   var pad = function(n){ return ('0' + n).slice(-2); }, local = function(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
-  var draft = { where: place ? (place.name || CATS[place.cat].label) : (ctx.where || ''), when: local(def), note: '' };
+  var draft = { where: place ? (place.name || CATS[place.cat].label) : (ctx.where || ''), when: local(def), note: '' }, route = null, routes = null, allRoutes = false;
+  var here = place ? [place.lat, place.lng] : [CIRCLE.lat, CIRCLE.lng];
+  function routeHtml(){
+    if (!routes || !routes.length) return '';
+    var list = routes.slice().sort(function(a, b){ return haversine(here[0], here[1], a.pts[0][0], a.pts[0][1]) - haversine(here[0], here[1], b.pts[0][0], b.pts[0][1]); });
+    var shown = allRoutes ? list : list.slice(0, 6);
+    return '<div class="fsec">Route (optional) <span style="text-transform:none;letter-spacing:0;font-weight:500">· from your Spots</span></div><div class="chipset">'
+      + shown.map(function(it){ return '<span class="c' + (route === it.id ? ' on' : '') + '" data-bb-rt="' + esc(it.id) + '">' + esc(routeLabel(it)) + '</span>'; }).join('')
+      + (list.length > shown.length ? '<span class="c" data-bb-rtall="1">More (' + (list.length - shown.length) + ')…</span>' : '') + '</div>'
+      + (route ? '<div style="font-size:11.5px;color:var(--soft);margin-top:4px">Friends get the route, your bail-outs and a link to the spot with the alert.</div>' : '');
+  }
   function keep(){ var a = document.getElementById('bb-where'); if (!a) return; draft.where = a.value; draft.when = document.getElementById('bb-when').value; draft.note = document.getElementById('bb-note').value; sport = document.getElementById('bb-sport').value; }
   function draw(w){
     sh.innerHTML = '<div class="cat" style="color:#22c55e">⏰ Back by</div><h3>Tell friends when you’ll be back</h3>'
       + '<div style="font-size:12.5px;color:var(--soft);margin-top:4px;line-height:1.45">If you don’t tap <b>I’m back</b> in time, the friends you pick get an alert with where you went and your note. It works even if your phone dies.</div>'
       + '<div class="fsec">Where are you going?</div><input class="fin" id="bb-where" maxlength="200" value="' + esc(draft.where) + '" placeholder="Stawamus Chief, 2nd peak"/>'
+      + routeHtml()
       + '<div class="fsec">Activity</div><select class="fin" id="bb-sport"><option value="">—</option>' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (sport === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
       + '<div class="fsec">Back by</div><input class="fin" type="datetime-local" id="bb-when" value="' + esc(draft.when) + '"/>'
       + '<div class="chipset" style="margin-top:6px">' + [[1, '+1 h'], [2, '+2 h'], [4, '+4 h'], [8, '+8 h']].map(function(x){ return '<span class="c" data-bb-in="' + x[0] + '">' + x[1] + ' from now</span>'; }).join('') + '</div>'
@@ -1704,13 +1723,22 @@ function openBackBy(ctx){
   }
   draw(WITH); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   if (!WITH) loadWith().then(function(w){ if (document.getElementById('bb-go')) { keep(); draw(w); } });
+  loadMyRoutes().then(function(r){ routes = r; if (r.length && document.getElementById('bb-go')) { keep(); draw(WITH); } });
   sh.onclick = function(e){
-    var t = e.target.closest('[data-bb-in],[data-bb-grace],[data-bb-who],#bb-go,#bb-x'); if (!t) return;
+    var t = e.target.closest('[data-bb-in],[data-bb-grace],[data-bb-who],[data-bb-rt],[data-bb-rtall],#bb-go,#bb-x'); if (!t) return;
     if (t.id === 'bb-x') { sh.onclick = null; if (place) openPlace(place.id, false); else closeSheet(); return; }
     keep();
     if (t.dataset.bbIn) { draft.when = local(new Date(Date.now() + (+t.dataset.bbIn) * 3600000)); draw(WITH); return; }
     if (t.dataset.bbGrace) { grace = +t.dataset.bbGrace; draw(WITH); return; }
     if (t.dataset.bbWho) { contacts[t.dataset.bbWho] = !contacts[t.dataset.bbWho]; draw(WITH); return; }
+    if (t.dataset.bbRtall) { allRoutes = true; draw(WITH); return; }
+    if (t.dataset.bbRt) {
+      var was = route; route = route === t.dataset.bbRt ? null : t.dataset.bbRt;
+      var it = route && routes.filter(function(x){ return x.id === route; })[0], old = was && routes.filter(function(x){ return x.id === was; })[0];
+      if (it && (!draft.where.trim() || (old && draft.where === old.spot.name + ' · ' + (old.name || 'route')))) draft.where = it.spot.name + ' · ' + (it.name || 'route');
+      if (it && !sport) { var rs = (it.props || {}).sport || (it.spot.sports || [])[0]; if (rs && FL_SPORTS.some(function(x){ return x[0] === rs; })) sport = rs; }
+      draw(WITH); return;
+    }
     var err = document.getElementById('bb-err'), who = Object.keys(contacts).filter(function(k){ return contacts[k]; }), when = new Date(draft.when);
     if (!draft.where.trim()) { err.textContent = 'Say where you’re going.'; return; }
     if (!draft.when || isNaN(when) || when.getTime() < Date.now() + 5 * 60000) { err.textContent = 'Pick a Back-by time at least a few minutes from now.'; return; }
@@ -1718,7 +1746,9 @@ function openBackBy(ctx){
     if (!who.length) { err.textContent = 'Pick at least one friend to tell.'; return; }
     t.disabled = true; t.textContent = 'Starting…'; err.textContent = '';
     var c = place ? { lat:place.lat, lng:place.lng } : { lat:Math.round(CIRCLE.lat * 1000) / 1000, lng:Math.round(CIRCLE.lng * 1000) / 1000 };
-    sbc().from('as_backby').insert({ where_text:draft.where.trim(), sport:sport || null, place_id:place ? place.id : null, lat:c.lat, lng:c.lng, note:draft.note.trim() || null,
+    var rt = route && routes.filter(function(x){ return x.id === route; })[0], note = draft.note.trim();
+    if (rt) { c = { lat:rt.pts[0][0], lng:rt.pts[0][1] }; note = (routeNote(rt) + (note ? '\n' + note : '')).slice(0, 500); }
+    sbc().from('as_backby').insert({ where_text:draft.where.trim().slice(0, 200), sport:sport || null, place_id:place ? place.id : null, lat:c.lat, lng:c.lng, note:note || null,
       update_id:ctx.update_id || null, back_by:when.toISOString(), grace_min:grace, contacts:who }).select('*').then(function(r){
       if (r.error || !r.data || !r.data.length) {
         t.disabled = false; t.textContent = 'Start Back by';
@@ -2426,7 +2456,7 @@ function setMe(u){
   if (ME && sbc()) sbc().rpc('as_is_admin').then(function(r){ IS_ADMIN = !r.error && r.data === true; if (IS_ADMIN) loadReports(); }, function(){});
   _updBox = null; loadUpdates();
   CREW = null; CREW_ERR = null; _crewBox = null;
-  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); _newsBox = null; NEWS = {}; loadNews(); loadBackBy(); loadCrew(true); } else { LOGS = {}; PLANS = {}; MEDIA = {}; NEWS = {}; BB = null; BB_WATCH = []; drawBBBar(); drawPlanMarkers(); drawCrewMarkers(); render(); }
+  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); _newsBox = null; NEWS = {}; loadNews(); _spotsBox = null; SPOTS = {}; MYROUTES = null; loadBackBy(); loadCrew(true); } else { LOGS = {}; PLANS = {}; MEDIA = {}; NEWS = {}; BB = null; BB_WATCH = []; drawBBBar(); drawPlanMarkers(); drawCrewMarkers(); render(); }
   loadBiz(true);
   qrClaimCheck();
   walkOnMe();
@@ -2511,6 +2541,142 @@ function myActivitiesHere(){
 document.getElementById('me').addEventListener('click', openAccount);
 document.getElementById('sheet').addEventListener('click', function(e){ var a = e.target.closest('[data-signin]'); if (a) { e.preventDefault(); openSignIn(); } });
 if (window.AS && AS.auth) { AS.auth.ready().then(function(r){ setMe(r && r.user); }); AS.auth.onChange(function(u){ if (!!u !== !!ME) setMe(u); }); }
+
+
+// ---- 📍 Spots: what people set up in the Spots app (as_spots_in_view, SQL 111) ----------------------------------
+// One pin per spot. Tap it and its areas, lines, bail-outs and pins light up, with a card that opens the spot.
+// The server decides who sees what; blurred items come back as one ~1 km dot and are drawn as a soft circle.
+var SP_KINDS = {
+  area:    { icon:'🗺', label:'Area',     plural:'areas',     color:'#2f7d5b' },
+  line:    { icon:'〰️', label:'Line',     plural:'lines',     color:'#2f6fd0' },
+  bailout: { icon:'🟥', label:'Bail-out', plural:'bail-outs', color:'#d22f2f' },
+  picking: { icon:'🍄', label:'Picking',  plural:'picking spots', color:'#b0561c' },
+  fishing: { icon:'🎣', label:'Fishing',  plural:'fishing spots', color:'#1f8aa8' },
+  pin:     { icon:'📍', label:'Pin',      plural:'pins',      color:'#1f2a2e' }
+};
+var SPOTS_URL = CAL + '/spots/';
+_spotLayer = L.layerGroup().addTo(map);
+// The lit-up shapes stay after the card closes; tapping empty map lets go of them.
+map.on('click', function(){ if (!document.getElementById('sheet').classList.contains('on')) spotHiOff(); });
+function loadSpots(force){
+  var sb = sbc(); if (!sb || !_spotLayer || wide() || _spotsQ) return;
+  var b = map.getBounds(), box = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+  if (!force && _spotsBox && box[0] >= _spotsBox[0] && box[1] >= _spotsBox[1] && box[2] <= _spotsBox[2] && box[3] <= _spotsBox[3]) return;
+  var dLat = (box[2] - box[0]) / 2, dLng = (box[3] - box[1]) / 2, big = [box[0] - dLat, box[1] - dLng, box[2] + dLat, box[3] + dLng];
+  _spotsQ = true;
+  sb.rpc('as_spots_in_view', { s:big[0], w:big[1], n:big[2], e:big[3], p_mine:true }).then(function(r){
+    _spotsQ = false; _spotsBox = big;
+    if (r.error) { SPOTS_ERR = /as_spots_in_view|schema cache|does not exist/i.test(r.error.message) ? 'sql' : r.error.message; render(); return; }
+    SPOTS_ERR = null;
+    var d = r.data || {};
+    (d.spots || []).forEach(function(x){ var o = SPOTS[x.id] || { items:{} }; for (var k in x) o[k] = x[k]; SPOTS[x.id] = o; });
+    (d.items || []).forEach(function(it){ var o = SPOTS[it.spot_id]; if (o && it.pts && it.pts.length) o.items[it.id] = it; });
+    Object.keys(SPOTS).forEach(function(id){ spotCentre(SPOTS[id]); });
+    render();
+  }, function(){ _spotsQ = false; });
+}
+// Where a spot's pin goes: the middle of everything of it you can see. All blurred → "somewhere around here".
+function spotCentre(sp){
+  var s = 90, w = 180, n = -90, e = -180, any = false, sharp = false;
+  Object.keys(sp.items).forEach(function(k){ var it = sp.items[k]; if (!it.fuzz) sharp = true; it.pts.forEach(function(q){ any = true; s = Math.min(s, q[0]); n = Math.max(n, q[0]); w = Math.min(w, q[1]); e = Math.max(e, q[1]); }); });
+  if (any) { sp.lat = (s + n) / 2; sp.lng = (w + e) / 2; sp.fuzzy = !sharp; }
+}
+function spotsInCircle(){
+  return Object.keys(SPOTS).map(function(k){ return SPOTS[k]; }).filter(function(sp){ return sp.lat != null; })
+    .map(function(sp){ return { sp:sp, d:haversine(CIRCLE.lat, CIRCLE.lng, sp.lat, sp.lng) }; }).filter(function(x){ return x.d <= CIRCLE.r; })
+    .sort(function(a, b){ return (b.sp.official - a.sp.official) || (a.d - b.d); });
+}
+function spotWho(sp){ return sp.mine ? 'Yours' : 'by ' + (sp.who || 'someone') + (sp.friend ? ' · friend' : ''); }
+function spotSports(sp){ return (sp.sports || []).slice(0, 4).map(function(x){ return SPORT_LABEL[x] || String(x).replace(/_/g, ' '); }).join(', '); }
+var SP_OFFICIAL = '<span class="tg ok">🏅 Set up by the folks who run it</span>';
+function spotsFeedHtml(list){
+  if (wide()) return '<div class="empty">Zoom in to see the spots people set up around here.</div>';
+  if (SPOTS_ERR === 'sql') return '<div class="empty">Spots need their database update first (section 111).</div>';
+  var add = '<a class="btn" href="' + SPOTS_URL + '" style="width:100%;margin-bottom:8px;display:block;text-align:center;box-sizing:border-box">📍 Set up your own spot</a>';
+  if (!list.length) return add + '<div class="empty">' + (_spotsQ || !_spotsBox ? 'Loading spots…' : 'No spots set up in the circle yet' + (ME ? '' : ' that everyone can see') + '. Move the map, or set one up.') + '</div>';
+  return add + list.slice(0, 100).map(function(x){
+    var sp = x.sp, n = Object.keys(sp.items).length, sports = spotSports(sp);
+    return '<div class="row' + (SPOT_SEL === sp.id ? ' sel' : '') + '" data-spot="' + esc(sp.id) + '"><div class="dot" style="background:' + (sp.official ? '#b45309' : '#2f7d5b') + '">📍</div><div style="min-width:0;flex:1">'
+      + '<div class="nm">' + esc(sp.name) + '</div><div class="mt">' + esc(spotWho(sp)) + (sports ? ' · ' + esc(sports) : '') + ' · ' + (sp.fuzzy ? 'around ' : '') + km(x.d) + ' away</div>'
+      + '<div class="tags">' + (sp.official ? SP_OFFICIAL : '') + (sp.fuzzy ? '<span class="tg">≈ rough spot only</span>' : '') + (n ? '<span class="tg">' + n + (n === 1 ? ' thing' : ' things') + ' on the map</span>' : '') + '</div></div></div>';
+  }).join('');
+}
+function drawSpotPins(on){
+  if (!_spotLayer) return;
+  var keep = {};
+  if (on && !wide()) Object.keys(SPOTS).forEach(function(id){
+    var sp = SPOTS[id]; if (sp.lat == null) return; keep[id] = 1;
+    if (_spotPins[id] && _spotPins[id]._sel === (SPOT_SEL === id)) return;
+    if (_spotPins[id]) _spotLayer.removeLayer(_spotPins[id]);
+    var html = '<div class="pin' + (SPOT_SEL === id ? ' sel' : '') + '" style="background:' + (sp.official ? '#b45309' : '#2f7d5b') + (sp.fuzzy ? ';opacity:.75;border-style:dashed' : '') + '">📍</div>';
+    var m = L.marker([sp.lat, sp.lng], { icon:L.divIcon({ className:'', html:html, iconSize:[34, 34], iconAnchor:[17, 17] }), title:sp.name, keyboard:false, zIndexOffset:500 });
+    m._sel = SPOT_SEL === id; m.on('click', function(){ openSpotCard(id); });
+    _spotPins[id] = m.addTo(_spotLayer);
+  });
+  Object.keys(_spotPins).forEach(function(id){ if (!keep[id]) { _spotLayer.removeLayer(_spotPins[id]); delete _spotPins[id]; } });
+  if (!on) spotHiOff();
+}
+function spotHiOff(){ if (_spotHi) { map.removeLayer(_spotHi); _spotHi = null; } if (SPOT_SEL) { SPOT_SEL = null; drawSpotPins(FSEL.indexOf('spots') !== -1); } }
+// The spot's own shapes, lit up on the map.
+function spotHiOn(sp){
+  if (_spotHi) map.removeLayer(_spotHi);
+  _spotHi = L.featureGroup();
+  Object.keys(sp.items).forEach(function(k){
+    var it = sp.items[k], c = (SP_KINDS[it.kind] || SP_KINDS.pin).color, tip = esc((SP_KINDS[it.kind] || SP_KINDS.pin).label + (it.name ? ': ' + it.name : ''));
+    var lay = it.fuzz ? L.circle(it.pts[0], { radius:700, color:c, weight:2, dashArray:'4 6', fillOpacity:.08 })
+      : it.shape === 'polygon' ? L.polygon(it.pts, { color:c, weight:2.5, fillOpacity:.15 })
+      : it.shape === 'line' ? L.polyline(it.pts, { color:c, weight:5, opacity:.95, dashArray:it.kind === 'bailout' ? '9 7' : null })
+      : L.circleMarker(it.pts[0], { radius:8, color:'#fff', weight:2, fillColor:c, fillOpacity:1 });
+    lay.options.bubblingMouseEvents = false; lay.bindTooltip(tip, { sticky:true }); lay.on('click', function(){ openSpotCard(sp.id); });
+    _spotHi.addLayer(lay);
+  });
+  _spotHi.addTo(map);
+}
+function openSpotCard(id){
+  var sp = SPOTS[id]; if (!sp) return;
+  SPOT_SEL = id; drawSpotPins(true); spotHiOn(sp);
+  try { var bb = _spotHi.getBounds(); if (bb.isValid()) map.fitBounds(bb, { padding:[40, 40], maxZoom:16 }); } catch (e) {}
+  var cnt = {}; Object.keys(sp.items).forEach(function(k){ var kd = sp.items[k].kind; cnt[kd] = (cnt[kd] || 0) + 1; });
+  var parts = Object.keys(SP_KINDS).filter(function(k){ return cnt[k]; }).map(function(k){ return SP_KINDS[k].icon + ' ' + cnt[k] + ' ' + (cnt[k] === 1 ? SP_KINDS[k].label.toLowerCase() : SP_KINDS[k].plural); });
+  var priv = { public:'🌎 Everyone', crew:'👥 Friends', groups:'👥 Some of your groups', private:'🔒 Just you' }[sp.privacy] || '';
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  sh.innerHTML = '<div class="cat" style="color:' + (sp.official ? '#f59e0b' : '#4ade80') + '">📍 Spot</div><h3>' + esc(sp.name) + '</h3>'
+    + (sp.official ? '<div class="tags" style="margin-top:6px">' + SP_OFFICIAL + '</div>' : '')
+    + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + esc(spotWho(sp)) + (spotSports(sp) ? ' · ' + esc(spotSports(sp)) : '') + (priv && (sp.mine || sp.privacy !== 'public') ? ' · ' + priv : '') + '</div>'
+    + (parts.length ? '<div style="font-size:13px;margin-top:8px">' + parts.join(' · ') + '</div>' : '')
+    + (sp.fuzzy ? '<div class="note">The owner keeps this one rough: it’s somewhere in the dashed circle, not at an exact point.</div>' : '')
+    + '<div class="acts"><a class="btn pri" href="' + SPOTS_URL + '?s=' + encodeURIComponent(sp.id) + '">Open the spot</a><button class="btn" id="sp-x">Close</button></div>';
+  sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  document.getElementById('sp-x').onclick = function(){ closeSheet(); };
+  render();
+}
+document.getElementById('feed').addEventListener('click', function(e){
+  var r = e.target.closest('[data-spot]'); if (r) openSpotCard(r.dataset.spot);
+});
+
+// Your own Spots lines and bail-outs, for picking a route in Back by.
+function loadMyRoutes(){
+  var sb = sbc(); if (!ME || !sb) return Promise.resolve([]);
+  if (MYROUTES) return Promise.resolve(MYROUTES);
+  return Promise.all([
+    sb.from('as_spot_items').select('id,spot_id,kind,name,pts,length_m,props').eq('user_id', ME.id).in('kind', ['line', 'bailout']).limit(300),
+    sb.from('as_spots').select('id,name,sports,privacy').eq('user_id', ME.id).limit(300)
+  ]).then(function(rs){
+    if (rs[0].error || rs[1].error) return [];
+    var byId = {}; (rs[1].data || []).forEach(function(x){ byId[x.id] = x; });
+    MYROUTES = (rs[0].data || []).filter(function(it){ return byId[it.spot_id] && it.pts && it.pts.length; }).map(function(it){ it.spot = byId[it.spot_id]; return it; });
+    return MYROUTES;
+  }, function(){ return []; });
+}
+function routeLabel(it){ return (it.kind === 'bailout' ? '🟥 ' : '〰️ ') + (it.name || (it.kind === 'bailout' ? 'Bail-out' : 'Line')) + ' · ' + it.spot.name + (it.length_m ? ' · ' + km(it.length_m) : ''); }
+// The note friends get, in the same words the Spots app uses for its own Back by.
+function routeNote(it){
+  var parts = [(it.kind === 'bailout' ? 'Bail-out route: ' : 'Route: ') + (it.name || 'unnamed') + (it.length_m ? ' (' + km(it.length_m) + ')' : '')];
+  var bails = (MYROUTES || []).filter(function(b){ return b.spot_id === it.spot_id && b.kind === 'bailout' && b.id !== it.id; });
+  if (bails.length) parts.push('Bail-outs: ' + bails.map(function(b){ return (b.name || 'bail-out') + ((b.props || {}).out ? ' → ' + b.props.out : ''); }).join('; '));
+  if (it.spot.privacy !== 'private') parts.push('Map: ' + location.origin + '/spots/?s=' + it.spot_id);
+  return parts.join('\n');
+}
 
 // ---- Plans on the map (Friend Calendar plans placed at a spot; fc_map_plans, section 86) ----
 // You see your own, ones you're invited to or joined, your friends' (when shared with you) and public ones.
@@ -3408,7 +3574,7 @@ if (!USE_GPS && !USE_LOCATE_BTN) document.getElementById('locate').style.display
 
 // Redraw on moveend/zoomend only (redrawing mid-pan jitters, as on the main map).
 var _mv = null;
-map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadMedia(); loadNews(); loadUpdates(); loadPlans(); loadBiz(); loadCrew(); }, 350); drawBizMarkers(); });
+map.on('moveend zoomend', function(){ drawCircle(); render(); clearTimeout(_mv); _mv = setTimeout(function(){ ensureCells(); loadLogs(); loadMedia(); loadNews(); if (FSEL.indexOf('spots') !== -1) loadSpots(); loadUpdates(); loadPlans(); loadBiz(); loadCrew(); }, 350); drawBizMarkers(); });
 (function start(){
   var s = null; try { s = JSON.parse(localStorage.getItem('aso_view') || 'null'); } catch (e) {}
   // A link like /outdoors/?at=49.1,-123.2&place=<id> (from the admin app) opens that spot.
