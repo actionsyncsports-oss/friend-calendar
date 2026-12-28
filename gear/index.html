@@ -168,7 +168,7 @@ function lightUi(){ var t = document.documentElement.getAttribute('data-theme');
 // Deal chats live in the ActionSync Messenger (end-to-end encrypted; SQL 115 makes the buyer–seller chat when an offer is
 // accepted). Old plain-text Gear messages show there read-only at the top.
 // The header's own address rules: messenger.actionsync.com once it's routed, calendar.actionsync.com/messenger/ until then, /messenger/ elsewhere.
-var MSG = window.ASHeader ? ASHeader.url('messenger') : ASCOM ? 'https://messenger.actionsync.com/messenger/' : '/messenger/';
+var MSG = window.ASHeader ? ASHeader.url('messenger') : ASCOM ? 'https://chat.actionsync.com/messenger/' : '/messenger/';
 function chatUrl(offerId){ return MSG + '?offer=' + encodeURIComponent(offerId) + '&from=gear'; }
 function openChat(offerId){ location.href = chatUrl(offerId); }
 try { var _p = JSON.parse(localStorage.getItem('gear_prefs') || 'null'); if (_p) PREFS = _p; PREFS.sizes = PREFS.sizes || {}; } catch (e) {}
