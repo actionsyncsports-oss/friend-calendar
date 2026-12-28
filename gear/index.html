@@ -21,14 +21,17 @@
     --ink:#1f2a2e; --paper:#f3f5f3; --card:#fbfcfb; --rule:#d5dbd6; --soft:#68757a; --accent:#3d6c80; --accent-bg:#e3ecef;
     --good:#4f7a5b; --good-bg:#d9e8dc; --larch:#e2b43c; --larch-bg:#f7e9bd; --bad:#a2483c; --bad-bg:#f1d9d4; --scrim:rgba(31,42,46,.4);
     --serif:'Young Serif',Georgia,serif; --sans:'Karla','Helvetica Neue',Arial,sans-serif; color-scheme:light;
+    --mark:url(/actionsync-mark.png); --wordmark:url(/actionsync-logo-light.png);
   }
   :root[data-theme="dark"]{
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
     --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+    --mark:url(/actionsync-mark-dark.png); --wordmark:url(/actionsync-logo-dark.png);
   }
   @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
     --ink:#e8eeea; --paper:#111618; --card:#192024; --rule:#2c363a; --soft:#9aa8ad; --accent:#7db4cb; --accent-bg:#1d3440;
-    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark; } }
+    --good:#6fb283; --good-bg:#1f3527; --larch-bg:#3b3216; --bad:#e0786c; --bad-bg:#3a2321; --scrim:rgba(0,0,0,.62); color-scheme:dark;
+    --mark:url(/actionsync-mark-dark.png); --wordmark:url(/actionsync-logo-dark.png); } }
   *{box-sizing:border-box}
   body{margin:0;background:var(--paper);color:var(--ink);font:500 15px/1.4 var(--sans);-webkit-tap-highlight-color:transparent}
   button{font-family:var(--sans)}
@@ -36,7 +39,8 @@
   header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--rule)}
   .hrow{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:10px 14px}
   .brand{font:400 22px var(--serif);flex:1;display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none}
-  .brand small{font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+  .brand .bmark{height:26px;aspect-ratio:240 / 130;background:var(--mark) center / contain no-repeat;flex:none}
+  .sheetlogo{height:28px;aspect-ratio:1920 / 420;background:var(--wordmark) left center / contain no-repeat;margin-bottom:10px}
   .me{white-space:nowrap;border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
   nav.tabs{max-width:760px;margin:0 auto;display:flex;padding:0 14px}
   nav.tabs button{flex:1;border:none;background:none;padding:10px 4px;font:700 14px var(--sans);color:var(--soft);border-bottom:3px solid transparent;cursor:pointer}
@@ -139,9 +143,9 @@
 <body>
 <header>
   <div class="hrow">
-    <a class="brand" href="/gear/">Gear <small>ActionSync</small></a>
-    <a href="/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">📅 Calendar</a>
-    <a href="/outdoors/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🗺️ Map</a>
+    <a class="brand" href="/gear/" aria-label="ActionSync Gear"><span class="bmark" role="img" aria-label="ActionSync"></span>Gear</a>
+    <a id="cal-link" href="/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">📅 Calendar</a>
+    <a id="map-link" href="/outdoors/" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🗺️ Map</a>
     <a id="prof-link" href="/profile/?from=gear" style="font:700 13px var(--sans);color:var(--soft);text-decoration:none">🧑 Profile</a>
     <button class="me" id="me">Sign in</button>
   </div>
@@ -162,6 +166,12 @@ var G = window.GEAR, ME = null, VIEW = 'browse', FEED = [], FEED_AT = 0, MINE_TA
 var PREFS = { sizes:{}, town:'', lat:null, lng:null };
 var F = { grp:null, sport:null, item:null, q:'', fits:false, max:'', cond:false, deliv:false, sort:'new', km:100 };
 var S = null;   // the sell form
+// On *.actionsync.com every app has its own address and '/' on gear.actionsync.com opens Gear, so calendar and map links
+// use their own addresses there; elsewhere (vercel.app, localhost) they stay paths.
+var ASCOM = /(^|\.)actionsync\.com$/i.test(location.hostname), CAL = ASCOM ? 'https://calendar.actionsync.com' : '', MAP = ASCOM ? 'https://map.actionsync.com' : '';
+// HOME: your town from your ActionSync profile (one place to set it for every app). Gear uses it for near-you and pickup;
+// picking another town in 📍 Where is for this visit only.
+var HOME = null;
 try { var _p = JSON.parse(localStorage.getItem('gear_prefs') || 'null'); if (_p) PREFS = _p; PREFS.sizes = PREFS.sizes || {}; } catch (e) {}
 
 function sb(){ return window.AS && AS.auth && AS.auth.client ? AS.auth.client() : null; }
@@ -335,14 +345,17 @@ function cardHtml(l){
 }
 function openWhere(){
   var s = openSheet('<button class="x" id="x">×</button><h3>Where are you?</h3>'
-    + '<div class="field typeahead"><label>Your town</label><input type="text" id="w-town" value="' + esc(PREFS.town || '') + '" placeholder="Start typing a town…" autocomplete="off"/><div class="tbox" id="w-box"></div></div>'
+    + '<div class="field typeahead"><label>' + (HOME ? 'Search around' : 'Your town') + '</label><input type="text" id="w-town" value="' + esc(PREFS.town || '') + '" placeholder="Start typing a town…" autocomplete="off"/><div class="tbox" id="w-box"></div>'
+    + (HOME ? '<div class="hint">Your town, ' + esc(HOME.label) + ', comes from <a href="/profile/?tab=settings&from=gear">your profile</a>. Another town here is just for this visit.' + (PREFS.town !== HOME.label ? ' <a href="#" id="w-home">Back to ' + esc(HOME.label.split(',')[0]) + '</a>' : '') + '</div>'
+      : ME ? '<div class="hint">Set your town once in <a href="/profile/?tab=settings&from=gear">your profile</a> and every ActionSync app uses it.</div>' : '') + '</div>'
     + '<label style="font-size:13px;color:var(--soft)">How far will you go for gear?</label><div class="chips" id="w-km">' + [25, 50, 100, 250, 500, 0].map(function(k){ return '<button class="chip' + (F.km === k ? ' on' : '') + '" data-k="' + k + '">' + (k ? k + ' km' : 'Anywhere') + '</button>'; }).join('') + '</div>'
     + '<button class="btn wide" id="w-ok" style="margin-top:8px">Done</button>');
   var picked = null;
   bindTown('w-town', 'w-box', function(x){ picked = x; });
   s.querySelector('#x').onclick = closeSheet;
   s.querySelector('#w-km').addEventListener('click', function(e){ var b = e.target.closest('[data-k]'); if (!b) return; F.km = Number(b.dataset.k); this.querySelectorAll('.chip').forEach(function(c){ c.classList.toggle('on', c === b); }); });
-  s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; savePrefs(); } closeSheet(); go(VIEW === 'makers' ? 'makers' : 'browse'); };
+  var wh = s.querySelector('#w-home'); if (wh) wh.onclick = function(e){ e.preventDefault(); picked = HOME; s.querySelector('#w-town').value = HOME.label; };
+  s.querySelector('#w-ok').onclick = function(){ if (picked) { PREFS.town = picked.label; PREFS.lat = picked.lat; PREFS.lng = picked.lng; if (!HOME) savePrefs(); } closeSheet(); go(VIEW === 'makers' ? 'makers' : 'browse'); };
 }
 
 // ---- One listing
@@ -705,7 +718,7 @@ function postListing(){
     var id = r.data.id, tz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || null;
     return c.from('gear_listing_private').upsert({ listing_id:id, floor:floor, notify:S.notify, notify_hour:Number(S.notify_hour), tz:tz }, { onConflict:'listing_id' }).then(function(r2){
       if (r2.error) toast('Posted, but your lowest price didn’t save — edit the listing to set it.');
-      if (!PREFS.town || PREFS.town !== S.town) { PREFS.town = S.town; PREFS.lat = S.lat; PREFS.lng = S.lng; savePrefs(); }
+      if (!HOME && (!PREFS.town || PREFS.town !== S.town)) { PREFS.town = S.town; PREFS.lat = S.lat; PREFS.lng = S.lng; savePrefs(); }
       var was = !!S.id, how = S.notify === 'live' ? 'as they come in' : 'together at ' + hourLabel(S.notify_hour); S = newSell();
       toast(was ? 'Saved' : 'Posted! Offers reach you ' + how + '.');
       MINE_TAB = 'selling'; go('mine');
@@ -864,7 +877,7 @@ function openShop(uid){
         : '<h3>Handmade by this maker</h3><div class="hint">They haven’t set up a shop page yet.</div>')
       + (mine ? '<div style="display:flex;gap:6px;margin:10px 0"><button class="btn small ghost" id="sh-edit">Edit shop</button><button class="btn small ghost" id="sh-fair">Add a market or fair</button><button class="btn small ghost" id="sh-sell">Sell something</button></div>' : '')
       + (fairs.length || mine ? '<div class="sec">📍 Find me at</div>' + (fairs.length ? fairs.map(function(f){ return '<div class="fair"><div><b>' + esc(f.title) + '</b><div class="meta">' + puWhen(f.date, f.all_day || f.start_hour == null ? 0 : f.start_hour, f.all_day || f.end_hour == null ? 24 : f.end_hour).replace(/ · 12am–12am$/, ' · all day') + (f.area ? ' · ' + esc(f.area) : '') + ' · ' + esc(f.business || '') + '</div></div>'
-          + '<a href="/?e=' + encodeURIComponent(f.id) + '">Details</a>' + (mine ? '<a href="#" data-unfair="' + esc(f.id) + '" style="color:var(--soft)">Remove</a>' : '') + '</div>'; }).join('') : '<div class="hint">Selling at a market or craft fair? Add it so people can find your stall.</div>') : '')
+          + '<a href="' + CAL + '/?e=' + encodeURIComponent(f.id) + '">Details</a>' + (mine ? '<a href="#" data-unfair="' + esc(f.id) + '" style="color:var(--soft)">Remove</a>' : '') + '</div>'; }).join('') : '<div class="hint">Selling at a market or craft fair? Add it so people can find your stall.</div>') : '')
       + '<div class="sec">' + (items.length ? 'Items' : 'No items up right now') + '</div>' + (items.length ? '<div class="grid">' + items.map(mkCardHtml).join('') + '</div>' : '')
       + '<div style="margin-top:14px;font-size:13px"><a href="#" id="sh-share">Share this shop</a></div>';
     var s = openSheet(h);
@@ -1142,7 +1155,7 @@ function spotSearch(q, lat, lng){
   }, function(){ return []; });
 }
 function puWhen(date, sh, eh){ var d = new Date(date + 'T12:00:00'); return d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) + ' · ' + hourLabel(sh) + '–' + hourLabel(Number(eh) % 24); }
-function puMapLink(p){ return '/outdoors/?at=' + Number(p.lat).toFixed(5) + ',' + Number(p.lng).toFixed(5) + ',16'; }
+function puMapLink(p){ return MAP + '/outdoors/?at=' + Number(p.lat).toFixed(5) + ',' + Number(p.lng).toFixed(5) + ',16'; }
 function drawPickup(box, offerId, home, force){
   var c = sb(); if (!box || !c) return;
   if (box.dataset.mode === 'form' && !force) return;
@@ -1154,7 +1167,7 @@ function drawPickup(box, offerId, home, force){
     var where = p.place_name ? ' at <b>' + esc(p.place_name) + '</b>' : '', map = p.lat != null ? '<a href="' + puMapLink(p) + '" target="_blank" rel="noopener">Open on the map</a>' : '';
     if (p.status === 'agreed') {
       h += '<div class="pu-set">✅ ' + puWhen(p.date, p.start_hour, p.end_hour) + where + '</div><div class="hint">It’s on both your calendars.</div>'
-        + '<div class="pu-acts">' + map + (p.plan_id ? '<a href="/?open=plan:' + encodeURIComponent(p.plan_id) + '">Open in calendar</a>' : '') + '<a href="#" data-pu="change">Change</a><a href="#" data-pu="cancel">Call it off</a></div>';
+        + '<div class="pu-acts">' + map + (p.plan_id ? '<a href="' + CAL + '/?open=plan:' + encodeURIComponent(p.plan_id) + '">Open in calendar</a>' : '') + '<a href="#" data-pu="change">Change</a><a href="#" data-pu="cancel">Call it off</a></div>';
     } else if (p.status === 'proposed' && !p.mine) {
       h += '<div class="pu-set">' + who + ' suggests <b>' + puWhen(p.date, p.start_hour, p.end_hour) + '</b>' + where + '</div>'
         + '<div class="pu-acts">' + map + '</div><div style="display:flex;gap:6px;margin-top:8px"><button class="btn small good" data-pu="agree">Sounds good</button><button class="btn small ghost" data-pu="change">Suggest another</button></div>';
@@ -1310,11 +1323,11 @@ function bindSizes(root, done){
 
 // ---------------- sign in ----------------
 function openSignIn(after){
-  var s = openSheet('<button class="x" id="x">×</button><h3>Sign in</h3><div class="hint">Same account as Friend Calendar and the map.</div>'
+  var s = openSheet('<button class="x" id="x">×</button><div class="sheetlogo" role="img" aria-label="ActionSync"></div><h3>Sign in</h3><div class="hint">One ActionSync account for every app: the calendar, the map, Gear and the rest.</div>'
     + '<div class="field" style="margin-top:10px"><label>Email</label><input type="email" id="si-e" autocomplete="email"/></div>'
     + '<div class="field"><label>Password</label><input type="password" id="si-p" autocomplete="current-password"/></div>'
     + '<div class="err" id="si-err"></div><button class="btn wide" id="si-go">Sign in</button>'
-    + '<div class="hint" style="margin-top:10px">New here? <a href="/">Create a free account in Friend Calendar</a>, then come back.</div>');
+    + '<div class="hint" style="margin-top:10px">New here? <a href="' + CAL + '/">Create a free account in Friend Calendar</a>, then come back.</div>');
   s.querySelector('#x').onclick = closeSheet;
   s.querySelector('#si-go').onclick = function(){
     var b = this; b.disabled = true; b.textContent = 'Signing in…';
@@ -1338,13 +1351,33 @@ function setMe(u){
   var p = AS.auth.profile && AS.auth.profile();
   document.getElementById('me').textContent = ME ? ((p && (p.first_name || (p.name || '').split(' ')[0])) || 'Me') : 'Sign in';
   if (ME && sb()) sb().from('gear_prefs').select('*').eq('user_id', ME.id).maybeSingle().then(function(r){
-    if (r.data) { PREFS.sizes = r.data.sizes || PREFS.sizes; if (r.data.town) { PREFS.town = r.data.town; PREFS.lat = r.data.lat; PREFS.lng = r.data.lng; } try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {} }
+    if (r.data) { PREFS.sizes = r.data.sizes || PREFS.sizes; if (r.data.town && !HOME) { PREFS.town = r.data.town; PREFS.lat = r.data.lat; PREFS.lng = r.data.lng; } try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {} }
     else if (hasSizes() || PREFS.town) savePrefs();
+  });
+  if (ME) loadHomeTown(); else HOME = null;
+}
+// Your profile's town (profiles.location, "Squamish, BC") → Gear's town. Its spot is looked up once and kept with the label.
+function loadHomeTown(){
+  var c = sb(), uid = ME.id; if (!c) return;
+  c.from('profiles').select('location').eq('id', uid).maybeSingle().then(function(r){
+    var loc = r.data && r.data.location && String(r.data.location).trim(); if (!loc || !ME || ME.id !== uid) return;
+    var use = function(x){
+      var was = PREFS.town; HOME = x; PREFS.home = x; PREFS.town = x.label; PREFS.lat = x.lat; PREFS.lng = x.lng;
+      try { localStorage.setItem('gear_prefs', JSON.stringify(PREFS)); } catch (e) {}
+      if (S && !S.id && (!S.town || S.town === was)) { S.town = x.label; S.lat = x.lat; S.lng = x.lng; }
+      if (was !== x.label && (VIEW === 'browse' || VIEW === 'makers')) go(VIEW);
+    };
+    if (PREFS.home && PREFS.home.uid === uid && PREFS.home.label === loc && PREFS.home.lat != null) return use(PREFS.home);
+    townSearch(loc).then(function(list){
+      var x = list.filter(function(t){ return t.label.toLowerCase() === loc.toLowerCase(); })[0] || list[0];
+      if (!x && /,/.test(loc)) return townSearch(loc.split(',')[0]).then(function(l2){ return l2[0]; }); return x;
+    }).then(function(x){ if (x && ME && ME.id === uid) use({ uid:uid, label:loc, lat:x.lat, lng:x.lng }); });
   });
 }
 
 // ---------------- start ----------------
 function start(){
+  document.getElementById('cal-link').href = CAL + '/'; document.getElementById('map-link').href = MAP + '/outdoors/';
   var qs = new URLSearchParams(location.search);
   if (qs.get('mine')) { MINE_TAB = qs.get('mine') === 'offers' ? 'buying' : 'selling'; go('mine'); }
   else if (qs.get('sell')) go('sell');
