@@ -2809,7 +2809,8 @@ function joinPlan(plan, who){
 function threadForPlan(plan){ return THREADS.filter(function(t){ return t.planId === plan.id; })[0]; }
 // Chats live in the Messenger app now (messenger/; SQL 115 keeps chat members in sync on the server).
 // On *.actionsync.com it has its own address; elsewhere (vercel.app, localhost) it's /messenger/ on this site.
-var MSG_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://messenger.actionsync.com/messenger/' : '/messenger/';
+// The header knows the address (calendar.actionsync.com/messenger/ until messenger.actionsync.com is routed).
+var MSG_URL = window.ASHeader && ASHeader.url ? ASHeader.url('messenger') : /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://calendar.actionsync.com/messenger/' : '/messenger/';
 function goMessenger(q){ location.href = MSG_URL + '?' + (q ? q + '&' : '') + 'from=cal'; }
 function openPlanChat(plan){ if (plan) goMessenger('plan=' + encodeURIComponent(plan.id)); }
 // A Gear pickup (section 112 makes the plan, id 'gear-<deal id>'): its chat lives in Gear, with the deal.
@@ -4933,7 +4934,9 @@ function openPubEvent(id){
       box.innerHTML = (x.lat != null ? '<div style="font-size:13.5px;margin-top:6px">📍 <a href="' + mapLinkAt(x.lat, x.lng, true, x.place_id) + '" style="color:var(--accent);font-weight:700">' + esc(x.place_name || x.address || 'See it on the map') + '</a></div>' : '')
         + (su ? '<div style="font-size:13.5px;margin-top:6px">' + (su.mode === 'form' ? '📝 Registration' : '✋ Sign-ups') + ': <b>' + x.signed + (su.cap ? ' of ' + su.cap : '') + '</b>' + (x.mine_signed ? ' · you’re signed up' : full ? ' · full' : '') + '</div>'
               + '<div class="acts" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">' + (mine ? '<button class="btn small" id="pe-regqr">Sign-up QR</button><button class="btn small ghost" id="pe-sus">See sign-ups</button>'
-                : (!full || x.mine_signed ? '<button class="btn small" id="pe-reg">' + (x.mine_signed ? 'Change my sign-up' : su.mode === 'form' ? '📝 Register' : '✋ Sign up') + '</button>' : '')) + '</div>' : '');
+                : (!full || x.mine_signed ? '<button class="btn small" id="pe-reg">' + (x.mine_signed ? 'Change my sign-up' : su.mode === 'form' ? '📝 Register' : '✋ Sign up') + '</button>' : '')
+                  // Signed up: the host's notes (and the guest chat, if you join it) live in Messenger (SQL 115).
+                  + (x.mine_signed ? '<a class="btn small ghost" href="' + MSG_URL + '?event=' + encodeURIComponent(id) + '&from=cal">📣 Notes from the host</a>' : '')) + '</div>' : '');
       var rb = document.getElementById('pe-reg'); if (rb) rb.addEventListener('click', function(){ closeSheet(); openRegPage(id); });
       var rq = document.getElementById('pe-regqr'); if (rq) rq.addEventListener('click', function(){ openPoster(Object.assign({}, ev, { reg:true }), b, function(){ openPubEvent(id); }); });
       var ss = document.getElementById('pe-sus'); if (ss) ss.addEventListener('click', function(){ renderSignups({ id:id, title:ev.title, date:ev.date, signup:su }); });
@@ -7910,7 +7913,8 @@ function ascalDayHtml(date){
  * in ActionSync too, and a friend's shows up here. Overdue logs are processed by
  * as_process_overdue_trip_logs() whenever the filer or a listed contact opens the app.
  * ---------------------------------------------------------------- */
-var EXP = { mine:[], logs:[], apps:{}, incoming:[], loaded:false };   // apps: your asks {trip_id: status}; incoming: asks on your trips
+var EXP = { mine:[], logs:[], apps:{}, incoming:[], joined:[], loaded:false };   // apps: your asks {trip_id: status}; incoming: asks on your trips; joined: others' trips you're in
+function tripChatLink(t){ return '<a class="btn small ghost" href="' + MSG_URL + '?trip=' + encodeURIComponent(t.id) + '&from=cal">💬 Trip chat</a>'; }
 var EXP_SPORTS = [['hiking','Hiking / backpacking'],['mountaineering','Mountaineering'],['skiing','Alpine skiing'],['xc_skiing','Cross-country skiing'],['ski_touring','Ski touring'],['backcountry_skiing','Backcountry skiing'],['snowshoeing','Snowshoeing'],['paddling','Paddling (canoe / kayak)'],['mtb','Mountain biking'],['gravel','Bikepacking / gravel'],['climbing','Climbing'],['fishing','Fishing'],['hunting','Hunting'],['horseback','Horse packing'],['sledding','Snowmobiling'],['other','Other']];
 var EXP_PRIV = [['crew','All my friends'],['private','Just me (still planning)'],['public','Everyone on ActionSync']];
 var EXP_LOGCOLS = 'id,user_id,title,area,plan_notes,party,depart_at,return_by,contact_ids,status,returned_at';
@@ -7974,11 +7978,17 @@ function loadExpeditions(){
     return Promise.all([
       sb.from('trips').select('*').eq('organiser_id', viewerId).gte('end_date', addDaysStr(TODAY, -120)).order('start_date', { ascending:true }),
       sb.from('trip_logs').select(EXP_LOGCOLS).in('status', ['active', 'overdue', 'returned'])
-        .gte('return_by', new Date(Date.now() - 14 * 86400000).toISOString()).order('depart_at', { ascending:true })
+        .gte('return_by', new Date(Date.now() - 14 * 86400000).toISOString()).order('depart_at', { ascending:true }),
+      // Trips you were accepted on (their chat lives in Messenger, SQL 115).
+      sb.from('trip_applications').select('trip_id').eq('applicant_id', viewerId).eq('status', 'accepted').then(function(a){
+        var ids = (a.data || []).map(function(x){ return x.trip_id; });
+        return ids.length ? sb.from('trips').select('id,title,organiser_id,start_date,end_date,place_name,status').in('id', ids).gte('end_date', TODAY) : { data:[] };
+      }, function(){ return { data:[] }; })
     ]);
   }).then(function(r){
     if (r[0] && !r[0].error) EXP.mine = r[0].data || [];
     if (r[1] && !r[1].error) EXP.logs = r[1].data || [];
+    if (r[2] && !r[2].error) EXP.joined = (r[2].data || []).filter(function(t){ return t.status !== 'cancelled' && t.organiser_id !== viewerId; });
     return loadTripAsks(sb);
   }).then(function(){
     EXP.loaded = true; renderExpCard();
@@ -8031,7 +8041,8 @@ function renderExpeditions(){
   var card = document.getElementById('sheet-card');
   var mine = EXP.mine.filter(function(t){ return t.status !== 'cancelled'; }).sort(function(a, b){ return a.start_date < b.start_date ? -1 : 1; });
   var up = mine.filter(function(t){ return t.end_date >= TODAY; }), past = mine.filter(function(t){ return t.end_date < TODAY; }).reverse().slice(0, 5);
-  var friends = ASCAL.expeditions.filter(function(t){ return t.organiser_id !== viewerId && personById(t.organiser_id) && t.end_date >= TODAY; });
+  var joinedIds = EXP.joined.map(function(t){ return t.id; });
+  var friends = ASCAL.expeditions.filter(function(t){ return t.organiser_id !== viewerId && personById(t.organiser_id) && t.end_date >= TODAY && joinedIds.indexOf(t.id) === -1; });
   var watching = EXP.logs.filter(function(l){ return l.user_id !== viewerId && l.status !== 'returned'; });
   function cardHtml(t){
     var lg = expLogFor(t), od = lg && lg.status === 'overdue';
@@ -8048,7 +8059,7 @@ function renderExpeditions(){
                   + '<div class="acts" style="margin-top:4px"><button class="btn small" data-ask-yes="' + esc(a.id) + '">Let them in</button><button class="btn small ghost" data-ask-no="' + esc(a.id) + '">Not this time</button></div></div>';
               }).join('');
         })()
-      + '<div class="acts"><button class="btn small" data-exp-open="' + esc(t.id) + '">Open plan</button>'
+      + '<div class="acts"><button class="btn small" data-exp-open="' + esc(t.id) + '">Open plan</button>' + (t.end_date >= TODAY ? tripChatLink(t) : '')
       + (!lg && t.end_date >= TODAY ? '<button class="btn small ghost" data-exp-safety="' + esc(t.id) + '">File trip log</button>' : '')
       + (lg && lg.status !== 'returned' ? '<button class="btn small ghost" data-exp-back="' + esc(lg.id) + '">I’m back safe</button>' : '') + '</div></div>';
   }
@@ -8060,6 +8071,10 @@ function renderExpeditions(){
         var od = l.status === 'overdue' || Date.parse(l.return_by) < Date.now();
         return '<div class="expcard"><div class="t">' + esc((personById(l.user_id) || {}).name || 'A friend') + ': ' + esc(l.title) + '</div><div class="m">Back by ' + esc(fmtDT(l.return_by)) + '</div>'
           + '<div class="exp-safe' + (od ? ' od' : '') + '">' + (od ? '⚠ Overdue' : 'Out now') + '</div><div class="acts"><button class="btn small ghost" data-exp-log="' + esc(l.id) + '">Their plan</button></div></div>';
+      }).join('') : '')
+    + (EXP.joined.length ? '<div class="sec">Trips you’re on</div>' + EXP.joined.map(function(t){
+        return '<div class="expcard"><div class="t">⛰ ' + esc(t.title) + '</div><div class="m">' + esc(memberInfo(t.organiser_id).name) + ' · ' + esc(longDate(t.start_date)) + (t.end_date !== t.start_date ? ' – ' + esc(longDate(t.end_date)) : '') + (t.place_name ? ' · ' + esc(t.place_name) : '') + '</div>'
+          + '<div class="acts">' + tripChatLink(t) + '</div></div>';
       }).join('') : '')
     + (friends.length ? '<div class="sec">Friends’ expeditions</div>' + friends.map(function(t){
         return '<div class="expcard"><div class="t">' + esc(t.title) + '</div><div class="m">' + esc((personById(t.organiser_id) || {}).name || '') + ' · ' + esc(longDate(t.start_date)) + (t.end_date !== t.start_date ? ' – ' + esc(longDate(t.end_date)) : '') + (t.place_name ? ' · ' + esc(t.place_name) : '') + '</div>'
