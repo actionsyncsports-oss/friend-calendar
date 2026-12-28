@@ -245,7 +245,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05b · outdoors</div>
+<div class="stamp">V05c · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -710,7 +710,7 @@ function render(){
     + '<button class="fchip' + (showNews ? ' on' : '') + '" data-f="news">💬 Hometown' + (ME && newsIn.length ? '<span class="n">' + newsIn.length + '</span>' : '') + '</button>';
   FCOUNT.logs = logsIn.length;
   var onlyLogs = showLogs && FSEL.length === 1;
-  document.getElementById('fh-l').textContent = onlyNews ? (ME ? newsIn.length + (newsIn.length === 1 ? ' update' : ' updates') + ' · newest first' : 'Hometown') : onlyPics ? (ME && !wide() ? picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs · newest first' : 'Photos & GIFs')
+  document.getElementById('fh-l').textContent = onlyNews ? (ME ? newsIn.length + (newsIn.length === 1 ? ' note' : ' notes') + ' · newest first' : 'Hometown') : onlyPics ? (ME && !wide() ? picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs · newest first' : 'Photos & GIFs')
     : onlyLogs && !ME ? 'Conditions' : onlyLogs ? logsIn.length + ' conditions report' + (logsIn.length === 1 ? '' : 's') + ' · newest first'
     : list.length + (list.length === 1 ? ' place' : ' places') + (FSEL.length ? ' match' + (list.length === 1 ? 'es' : '') : ' in the circle');
   document.getElementById('fh-r').textContent = 'radius ' + km(CIRCLE.r);
@@ -722,7 +722,7 @@ function render(){
         : ageBar + (logsIn.length ? logsIn.slice(0, 150).map(logRowHtml).join('') : '<div class="empty">No conditions reported in the circle' + (COND_AGE ? ' in that time' : ' yet') + '. Open a trail or place and report what you find.</div>'))
       : onlyPics || onlyNews ? '' : (logsAll.length ? '<div class="logbar" data-showlogs="1">🌦 <b>' + logsAll.length + ' conditions report' + (logsAll.length === 1 ? '' : 's') + '</b> in the circle — latest ' + esc(agoTxt(logsAll[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   var picHtml = showPics ? picsFeedHtml(picsIn, nplace) : (!onlyLogs && picsIn.length ? '<div class="picbar" data-showpics="1">📷 <b>' + picsIn.length + ' photo' + (picsIn.length === 1 ? '' : 's') + ' & GIFs</b> in the circle<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
-  var newsHtml = showNews ? newsFeedHtml(newsIn) : (!onlyLogs && !onlyPics && newsIn.length ? '<div class="updbar" data-shownews="1">💬 <b>' + newsIn.length + (newsIn.length === 1 ? ' update' : ' updates') + '</b> from around here — latest ' + esc(agoTxt(newsIn[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
+  var newsHtml = showNews ? newsFeedHtml(newsIn) : (!onlyLogs && !onlyPics && newsIn.length ? '<div class="updbar" data-shownews="1">💬 <b>' + newsIn.length + (newsIn.length === 1 ? ' Hometown note' : ' Hometown notes') + '</b> from around here — latest ' + esc(agoTxt(newsIn[0].created_at)) + '<span style="margin-left:auto;color:var(--cyan)">Show</span></div>' : '');
   if (onlyNews) { picHtml = ''; logHtml = ''; }
   var note = newsHtml + picHtml + logHtml + (w && !onlyPics && !onlyNews ? '<div class="zoomnote">Zoomed out: showing the big places — ski hills, hot springs, huts, campsites, parks. Zoom in for every trail, bike path, ski run, washroom and more.</div>' : '');
   if (FSEL.length && !nplace) feed.innerHTML = note;   // only Conditions and / or Photos picked
@@ -998,7 +998,6 @@ function openPlace(id, fromMap){
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="fsec">📷 Photos & GIFs</div><div id="pl-media">' + placeMediaHtml(p) + '</div>'
     + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
-    + (ME ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="pl-news" style="flex:1">💬 Post an update</button><button class="btn" id="pl-bb" style="flex:1">⏰ Back by</button></div>' : '')
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
@@ -1007,6 +1006,7 @@ function openPlace(id, fromMap){
     + (PICK ? '' : '<a class="btn" id="pl-plan" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + calUrl('/?open=planat&' + placeQs(p)) + '">📅 Plan something here</a>')
     + (CHECKIN_CATS.test(p.cat) ? '<button class="btn" id="pl-did" style="width:100%;margin-top:8px">' + ({ pts:'✅ Added to your Activity · +10 trace', already:'✅ Already in your Activity for today', ok:'✅ In your Activity for today' }[DID[p.id + '|' + todayStr()]] || '✅ I did this today') + '</button>'
         + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px;text-align:center">Adds it to your Activity and Trace (+10, plus the trail’s km).</div>' : '')
+    + (ME ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="pl-bb" style="flex:1">⏰ Back by</button><button class="btn" id="pl-news" style="flex:1">💬 Hometown note</button></div>' : '')
     + (WALK_CATS.test(p.cat) && WALK_PETS && WALK_PETS.length ? '<button class="btn" id="pl-walk" style="width:100%;margin-top:8px">🐕 Log a dog walk here</button>' : '')
     + (/^(paddle|whitewater|surf|launch)$/.test(p.cat) || p.x ? '<div class="note">🌊 Water levels, tides and swell change daily. Check river flow or the surf forecast, wear a PFD, and scout rapids you don’t know.</div>' : '')
     + (GOVSRC[p.type] ? '<div class="note">' + GOVSRC[p.type] + '</div>' : '')
@@ -1551,12 +1551,12 @@ function newsRowHtml(u){
 }
 function newsFeedHtml(list){
   if (!ME) return '<div class="empty">What people around here are up to — heading out, how the trail was, a lost glove at the trailhead. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a> to see it and post yours.</div>';
-  var add = '<button class="btn pri" data-newpost="1" style="width:100%;margin-bottom:8px">💬 Post an update</button>';
+  var add = '<button class="btn pri" data-newpost="1" style="width:100%;margin-bottom:8px">💬 Post a note</button>';
   if (NEWS_ERR === 'sql') return add + '<div class="empty">Updates need a quick database update first (section 107).</div>';
   var nf = list.filter(function(u){ return u.friend || u.mine; }).length;
   var shown = NEWS_WHO === 'friends' ? list.filter(function(u){ return u.friend || u.mine; }) : list;
   return add + '<div class="chipset" style="margin-bottom:8px"><span class="c' + (NEWS_WHO === 'all' ? ' on' : '') + '" data-newswho="all">Everyone (' + list.length + ')</span><span class="c' + (NEWS_WHO === 'friends' ? ' on' : '') + '" data-newswho="friends">Friends & you (' + nf + ')</span></div>'
-    + (shown.length ? shown.slice(0, 150).map(newsRowHtml).join('') : '<div class="empty">' + (NEWS_WHO === 'friends' ? 'No updates from friends in the circle.' : 'Nothing posted around here in the last 30 days. Be the first — where are you headed?') + '</div>');
+    + (shown.length ? shown.slice(0, 150).map(newsRowHtml).join('') : '<div class="empty">' + (NEWS_WHO === 'friends' ? 'No notes from friends in the circle.' : 'Nothing posted around here in the last 30 days. Be the first — where are you headed?') + '</div>');
 }
 function newsClick(e){
   var t;
@@ -1589,9 +1589,11 @@ function openNewsForm(ctx){
   var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
   var NPRIV = { crew:'Only your friends see it.', public:'Anyone signed in who looks at this area sees it.' };
   var whereTxt = ed ? (ed.place_name ? '📍 ' + ed.place_name : '📍 The area it was posted from') : place ? '📍 ' + (place.name || CATS[place.cat].label) : '📍 This area (the middle of the map, to about 1 km)';
-  sh.innerHTML = '<div class="cat" style="color:#38bdf8">💬 ' + (ed ? 'Edit your update' : 'Post an update') + '</div><h3>What’s up?</h3>'
+  sh.innerHTML = '<div class="cat" style="color:#38bdf8">💬 ' + (ed ? 'Edit your note' : 'Hometown note') + '</div><h3>What’s up?</h3>'
     + '<div class="chipset" id="nw-kind" style="margin-top:6px">' + Object.keys(NEWS_KIND).map(function(k){ return '<span class="c' + (k === kind ? ' on' : '') + '" data-nk="' + k + '">' + NEWS_KIND[k][0] + ' ' + NEWS_KIND[k][1] + '</span>'; }).join('') + '</div>'
     + '<textarea class="fin" id="nw-text" rows="3" maxlength="280" style="margin-top:10px" placeholder="Heading up to the lake for sunset, back by 8…">' + esc(ed ? ed.body : '') + '</textarea>'
+    + (!ed ? '<div style="font-size:12px;color:var(--soft);margin-top:6px;line-height:1.45">A quick what’s-up for friends and locals. How the trail, snow or water actually was goes in a <b>conditions report</b>, which stays with the spot'
+        + (place ? ' — <a href="#" data-nw-cond="1" style="color:var(--cyan)">🌦 Report conditions</a>' : ' (open the spot, then Report conditions)') + '.</div>' : '')
     + '<div style="font-size:11.5px;color:var(--soft);text-align:right" id="nw-n">' + (ed ? ed.body.length : 0) + ' / 280</div>'
     + '<div class="fsec">Activity (optional)</div><select class="fin" id="nw-sport"><option value="">—</option>' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (ed && ed.sport === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
     + '<div class="fsec">Where</div><div style="font-size:13px">' + esc(whereTxt) + '</div>'
@@ -1605,6 +1607,7 @@ function openNewsForm(ctx){
   var ta = document.getElementById('nw-text'); ta.oninput = function(){ document.getElementById('nw-n').textContent = ta.value.length + ' / 280'; };
   setTimeout(function(){ ta.focus(); }, 50);
   sh.onclick = function(e){
+    if (e.target.closest('[data-nw-cond]')) { e.preventDefault(); sh.onclick = null; openLogForm(place); return; }
     var c = e.target.closest('[data-nk]'); if (c) { kind = c.dataset.nk; sh.querySelectorAll('[data-nk]').forEach(function(y){ y.classList.toggle('on', y === c); });
       var br = document.getElementById('nw-bbrow'); if (br) { br.style.display = kind === 'going' ? 'flex' : 'none'; document.getElementById('nw-bb').checked = kind === 'going'; } return; }
     c = e.target.closest('[data-np]'); if (c) { priv = c.dataset.np; sh.querySelectorAll('[data-np]').forEach(function(y){ y.classList.toggle('on', y === c); }); document.getElementById('nw-ph').textContent = NPRIV[priv]; return; }
