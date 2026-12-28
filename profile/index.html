@@ -173,7 +173,7 @@ var REGION_ABBR = { 'british columbia':'BC','alberta':'AB','saskatchewan':'SK','
 var ALL_TZ = (function(){ try { if (Intl.supportedValuesOf) return Intl.supportedValuesOf('timeZone'); } catch (e) {} return ['America/Vancouver','America/Edmonton','America/Winnipeg','America/Toronto','America/Halifax','America/St_Johns','America/Los_Angeles','America/Denver','America/Chicago','America/New_York','Europe/London','UTC']; })();
 var LIKE_CATS = CATS.slice();
 
-var ME = null, PROF = null, FCP = null, SESS = null, POINTS = [], PHOTOS = null, CREW = null, PETX = { stats:{}, carers:[], walks:[], options:null, pick:null, ready:false };
+var ME = null, PROF = null, FCP = null, SESS = null, UPDS = null, POINTS = [], PHOTOS = null, CREW = null, PETX = { stats:{}, carers:[], walks:[], options:null, pick:null, ready:false };
 var IS_ADMIN = false, TAB = 'me', LCAT = CATS[0][0], LQ = '', SET_SUB = 'area';
 var TODAY = dstr(new Date());
 
@@ -372,7 +372,8 @@ function withText(s){
   return who.concat(pets).join(', ');
 }
 function activityHtml(){
-  return '<div class="sec">Activity</div>' + visRow('activity') + (!SESS ? loading() : SESS.length ? SESS.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 150).map(function(s){
+  return (UPDS && UPDS.length ? updatesHtml(UPDS, true, 'myupd') + '<div class="note" style="margin-top:4px">Post updates from the Outdoors map: 💬 Hometown, or a spot’s page.</div>' : '')
+    + '<div class="sec">Activity</div>' + visRow('activity') + (!SESS ? loading() : SESS.length ? SESS.slice().sort(function(a, b){ return sessDay(a) < sessDay(b) ? 1 : sessDay(a) > sessDay(b) ? -1 : 0; }).slice(0, 150).map(function(s){
       var bits = [s.distance_km ? (Math.round(s.distance_km * 10) / 10) + ' km' : '', s.duration_min ? mins(s.duration_min) : '', s.trace_total ? s.trace_total + ' trace' : ''].filter(Boolean), ci = s.source === 'checkin';
       return '<div class="item"' + (s.walk_id ? ' data-walk="' + esc(s.walk_id) + '" style="cursor:pointer"' : '') + '><div class="f"><b>' + esc(sportLabel(s.sport)) + '</b>' + (s.area_name ? ' · ' + esc(s.area_name) : '')
         + '<div class="s">' + esc(prettyDay(sessDay(s))) + (bits.length ? ' · ' + bits.join(' · ') : '') + (ci ? ' · ✅ I did this' : s.source === 'walk' ? ' · 🐕 dog walk' : ' · GPS') + '</div>'
@@ -527,6 +528,11 @@ function bind(){
     var t = e.target.closest('button,a,[data-walk]'); if (!t) return;
     var d = t.dataset;
     if (d.go) { e.preventDefault(); go(d.go); return; }
+    if (d.fmore && !FR) { FR_OPEN[d.fmore] = !FR_OPEN[d.fmore]; draw(); return; }
+    if (d.updDel) { if (!confirm('Delete this update? This can’t be undone.')) return;
+      sb().from('as_updates').delete().eq('id', d.updDel).select('id').then(function(r){
+        if (r.error || !r.data || !r.data.length) { toast('Couldn’t delete: ' + ((r.error && r.error.message) || 'not allowed')); return; }
+        UPDS = (UPDS || []).filter(function(u){ return u.id !== d.updDel; }); draw(); toast('Deleted'); }, function(){ toast('Couldn’t delete — check your connection'); }); return; }
     if (d.ph != null && PHOTOS) { e.preventDefault(); openViewer(PHOTOS, +d.ph); return; }
     if (d.goSub) { e.preventDefault(); SET_SUB = d.goSub; go('settings'); return; }
     if (d.lcat) { LCAT = d.lcat; draw(); return; }
@@ -742,6 +748,25 @@ function loadActivity(level){
     return sb().from('trace_points').select('kind,ref,points,created_at').eq('user_id', ME.id).order('created_at', { ascending:false }).limit(5000).then(function(x){ POINTS = x.data || []; }, function(){});
   }, function(){ SESS = SESS || []; });
 }
+// Updates (SQL 107): quick "what's up" posts from the map's 💬 Hometown feed. Yours and, on a friend's profile, theirs.
+var UPD_KIND = { going:['🚶', 'Heading out'], doing:['⛰️', 'Out now'], did:['✅', 'Just did'], note:['💬', 'Note'] };
+function agoShort(iso){ var m = (Date.now() - Date.parse(iso)) / 60000; return m < 60 ? Math.max(1, Math.round(m)) + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : m < 10080 ? Math.round(m / 1440) + ' d ago' : prettyDay(dstr(new Date(iso))); }
+function loadUpdates(uid){
+  return sb().rpc('fc_updates_feed', { s:0, w:0, n:0, e:0, p_user:uid }).then(function(r){ return r.error ? null : (r.data || []); }, function(){ return null; });
+}
+function updRowHtml(u, mine){
+  var k = UPD_KIND[u.kind] || UPD_KIND.note;
+  return '<div class="item" style="display:block"><div class="s">' + k[0] + ' ' + k[1] + (u.sport ? ' · ' + esc(sportLabel(u.sport)) : '') + ' · ' + esc(agoShort(u.created_at)) + (u.privacy === 'crew' ? ' · 👥 friends' : ' · 🌎 everyone') + '</div>'
+    + '<div style="margin-top:3px;white-space:pre-line;word-wrap:break-word">' + esc(u.body) + '</div>'
+    + '<div class="s" style="margin-top:4px;display:flex;gap:12px"><a href="' + URLS.map + '?at=' + u.lat + ',' + u.lng + ',15" style="color:var(--accent);text-decoration:none">📍 ' + esc(u.place_name || 'See where on the map') + '</a>'
+    + (mine ? '<span style="flex:1"></span><button class="btn danger small" data-upd-del="' + esc(u.id) + '" aria-label="Delete">×</button>' : '') + '</div></div>';
+}
+function updatesHtml(list, mine, openKey){
+  if (!list || !list.length) return '';
+  var shown = FR_OPEN[openKey] ? list : list.slice(0, 4);
+  return '<div class="sec">Updates</div>' + shown.map(function(u){ return updRowHtml(u, mine); }).join('')
+    + (list.length > 4 ? '<div class="acts"><button class="btn small ghost" data-fmore="' + openKey + '">' + (FR_OPEN[openKey] ? 'Show less' : 'Show all ' + list.length) + '</button></div>' : '');
+}
 function loadPetExtras(){
   var c = sb();
   return Promise.all([c.rpc('fc_pet_stats'), c.rpc('fc_pet_carers'), c.rpc('fc_pet_walks', { p_from:addDays(TODAY, -60), p_to:addDays(TODAY, 14) })]).then(function(rs){
@@ -853,13 +878,15 @@ function loadFriend(id){
   return Promise.all([
     c.rpc('fc_friend_profile', { p_user:id }),
     c.from('gear_listings').select('id,title,price,photos,town,created_at').eq('seller_id', id).eq('status', 'active').order('created_at', { ascending:false }).limit(12).then(function(r){ return r; }, function(){ return {}; }),
-    FR_PREVIEW ? c.from('map_media').select('id,privacy').eq('user_id', ME.id).then(function(r){ return r; }, function(){ return {}; }) : Promise.resolve({})
+    FR_PREVIEW ? c.from('map_media').select('id,privacy').eq('user_id', ME.id).then(function(r){ return r; }, function(){ return {}; }) : Promise.resolve({}),
+    loadUpdates(id)
   ]).then(function(rs){
     var r = rs[0];
     if (r.error) { FR = { found:false, reason:/fc_friend_profile|schema cache|does not exist/i.test(r.error.message) ? 'sql' : 'error', msg:r.error.message }; drawFriend(); return; }
     FR = r.data || { found:false };
     if (FR.found) {
       FR.listings = Array.isArray(rs[1].data) ? rs[1].data : [];
+      FR.updates = (rs[3] || []).filter(function(u){ return !FR_PREVIEW || u.privacy !== 'private'; });
       (FR.photos || []).forEach(function(m){ m.bucket = 'map-media'; m.date = m.taken_at || m.created_at; });
       if ((FR.photos || []).length) matchPlans(FR.photos).then(function(){ drawFriend(); });
       if (FR_PREVIEW) asFriendSees(FR, Array.isArray(rs[2].data) ? rs[2].data : []);
@@ -960,6 +987,7 @@ function drawFriend(){
     + (st ? '<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>' + (+st.trace || 0).toLocaleString() + '</b><span>Trace</span></div><div><b>' + (st.trips || 0) + '</b><span>Trips</span></div><div><b>' + (st.km || 0) + '</b><span>km</span></div></div>' : '')
     + (f.rel === 'crew' && !FR_PREVIEW ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a></div>' : '')
     + '</div>';
+  h += updatesHtml(f.updates, false, 'frupd');
   if (f.taste) h += friendLikesHtml(f);
   if (f.photos && f.photos.length) h += '<div class="sec">Photos <span style="text-transform:none;font-weight:400">' + f.photos.length + '</span></div><div class="grid">' + f.photos.slice(0, FR_OPEN.photos ? 60 : 9).map(function(m, i){
       var u = safeImg(m.url); return '<button data-fph="' + i + '" aria-label="' + esc(m.caption || m.place_name || 'Open photo') + '" style="' + (u ? 'background-image:url(&quot;' + esc(u) + '&quot;)' : '') + '">' + (m.kind === 'gif' ? '<b>GIF</b>' : '') + (m.plan ? '<b style="left:auto;right:5px">📅</b>' : '') + '</button>';
@@ -984,7 +1012,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P08</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P09</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1034,7 +1062,7 @@ function load(){
       (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
       draw();
       c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
-      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras()].forEach(function(p){ p.then(redraw, redraw); });
+      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; })].forEach(function(p){ p.then(redraw, redraw); });
     });
   });
 }
