@@ -261,7 +261,7 @@ function rowHtml(ic, title, sub, href, attr){
 }
 function meHtml(){
   var p = PROF, nm = nameOf(p), ph = safeImg(p.photo_url), st = stats(), v = function(x){ return st ? x : '–'; };
-  return '<div class="card"><div class="who">'
+  return backByCardHtml() + '<div class="card"><div class="who">'
       + '<button class="av" id="ph-pick" aria-label="Change your photo" style="' + (ph ? 'background-image:url(&quot;' + esc(ph) + '&quot;)' : '') + '">' + (ph ? '' : esc((nm || '?').charAt(0).toUpperCase())) + '<span class="cam">📷</span></button>'
       + '<input type="file" id="ph-file" accept="image/*" style="display:none"/>'
       + '<div style="min-width:0"><div class="nm">' + esc(nm || 'Add your name') + '</div>'
@@ -528,6 +528,7 @@ function bind(){
     var t = e.target.closest('button,a,[data-walk]'); if (!t) return;
     var d = t.dataset;
     if (d.go) { e.preventDefault(); go(d.go); return; }
+    if ((d.bbBack || d.bbAdd || d.bbCancel) && bbClick(t)) return;
     if (d.fmore && !FR) { FR_OPEN[d.fmore] = !FR_OPEN[d.fmore]; draw(); return; }
     if (d.updDel) { if (!confirm('Delete this update? This can’t be undone.')) return;
       sb().from('as_updates').delete().eq('id', d.updDel).select('id').then(function(r){
@@ -867,6 +868,89 @@ function loadCrew(){
   }, function(){ CREW = []; });
 }
 
+// ---- Back by (SQL 108) ---------------------------------------------------------------------------------------
+// Your running outing and anyone you're watching, on the Me page; /profile/?backby=<id> is the screen an alert opens.
+var BBME = null, BBW = [], BBV = null;
+function bbWhen(iso){ if (!iso) return ''; var d = new Date(iso), t = d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }).replace(/\s/g, '').toLowerCase(); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { weekday:'short', month:'short', day:'numeric' }) + ', ' + t; }
+function loadBackByMine(){
+  var c = sb();
+  return Promise.all([
+    c.from('as_backby').select('*').eq('user_id', ME.id).in('status', ['out', 'alerted']).order('back_by').limit(1).then(function(r){ BBME = r.error ? null : (r.data || [])[0] || null; }, function(){}),
+    c.rpc('as_backby_watching').then(function(r){ BBW = r.error ? [] : (r.data || []); }, function(){})
+  ]);
+}
+function backByCardHtml(){
+  var h = '';
+  BBW.forEach(function(w){
+    var al = w.status === 'alerted';
+    h += '<a class="card" href="?backby=' + encodeURIComponent(w.id) + '" style="display:block;text-decoration:none;color:inherit;padding:12px 14px;' + (al ? 'border-color:var(--bad);background:var(--bad-bg)' : '') + '">'
+      + (al ? '⚠️ <b>' + esc(w.who) + ' isn’t back yet</b>' : '👀 Watching <b>' + esc(w.who) + '</b>') + '<div class="note" style="margin:2px 0 0">' + esc(w.where_text) + ' · due back ' + esc(bbWhen(w.back_by)) + ' · Details ›</div></a>';
+  });
+  if (BBME) h += bbOwnerCard(BBME, true);
+  return h;
+}
+function bbOwnerCard(b, link){
+  var late = Date.parse(b.back_by) < Date.now(), al = b.status === 'alerted';
+  return '<div class="card" style="padding:12px 14px;' + (al ? 'border-color:var(--bad);background:var(--bad-bg)' : late ? 'background:var(--warn-bg)' : 'background:var(--good-bg);border-color:var(--good)') + '">'
+    + (al ? '⚠️ <b>Your friends were alerted.</b> Tap I’m back so they know you’re OK.' : late ? '⏰ <b>You’re past your Back by.</b>' : '⏰ <b>Out at ' + esc(b.where_text) + '</b>')
+    + '<div class="note" style="margin:2px 0 8px">Back by ' + esc(bbWhen(b.back_by)) + (b.grace_min ? ' · friends alerted ' + b.grace_min + ' min after' : ' · friends alerted right away') + (link ? ' · <a href="?backby=' + encodeURIComponent(b.id) + '">Details</a>' : '') + '</div>'
+    + '<div class="acts" style="margin-top:0"><button class="btn small" data-bb-back="' + esc(b.id) + '">✅ I’m back</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|30">+30 min</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|60">+1 h</button><button class="btn small ghost" data-bb-cancel="' + esc(b.id) + '">Cancel</button></div></div>';
+}
+function bbUpdate(id, patch, msg){
+  return sb().from('as_backby').update(patch).eq('id', id).select('*').then(function(r){
+    if (r.error || !r.data || !r.data.length) { toast('Couldn’t save: ' + ((r.error && r.error.message) || 'try again')); return; }
+    var row = r.data[0]; BBME = row.status === 'out' || row.status === 'alerted' ? row : null;
+    toast(msg(row));
+    if (BBV) loadBackByView(id); else draw();
+  }, function(){ toast('Couldn’t save — check your connection'); });
+}
+function bbClick(t){
+  var d = t.dataset;
+  if (d.bbBack) { bbUpdate(d.bbBack, { status:'back', back_at:new Date().toISOString() }, function(){ return 'Welcome back! Your friends know you’re OK.'; }); return true; }
+  if (d.bbCancel) { if (!confirm('Cancel this Back by? Your friends won’t be alerted.')) return true; bbUpdate(d.bbCancel, { status:'cancelled' }, function(){ return 'Back by cancelled'; }); return true; }
+  if (d.bbAdd) { var parts = d.bbAdd.split('|'), cur = BBME && BBME.id === parts[0] ? BBME : BBV;
+    bbUpdate(parts[0], { back_by:new Date(Math.max(Date.now(), Date.parse(cur.back_by)) + (+parts[1]) * 60000).toISOString() }, function(row){ return 'Now back by ' + bbWhen(row.back_by); }); return true; }
+  return false;
+}
+function loadBackByView(id){
+  return sb().rpc('as_backby_get', { p_id:id }).then(function(r){
+    BBV = r.error ? { err:/as_backby|schema cache|does not exist/i.test(r.error.message) ? 'sql' : r.error.message } : (r.data || { err:'missing' });
+    if (BBV && BBV.mine && (BBV.status === 'out' || BBV.status === 'alerted')) BBME = BBV;
+    drawBackByView();
+  }, function(){ BBV = { err:'net' }; drawBackByView(); });
+}
+function drawBackByView(){
+  document.getElementById('tabs').style.display = 'none';
+  var main = document.getElementById('main'), b = BBV, h = '';
+  if (!b || b.err) {
+    main.innerHTML = '<div class="card"><div class="nm">' + (b && b.err === 'sql' ? 'Almost there' : 'Can’t open this') + '</div><div class="note">'
+      + (b && b.err === 'sql' ? 'Back by needs a quick database update first (section 108).' : 'This Back by isn’t yours, you’re not one of its contacts, or it’s more than a week old.')
+      + '</div><div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div></div>';
+    return;
+  }
+  var first = esc((b.who || 'They').split(' ')[0]), late = Date.parse(b.back_by) < Date.now();
+  var head = b.status === 'back' ? '✅ ' + (b.mine ? 'You’re back' : first + ' is back') + ' — checked in ' + esc(bbWhen(b.back_at))
+    : b.status === 'cancelled' ? 'Back by was cancelled'
+    : b.status === 'alerted' ? '⚠️ ' + (b.mine ? 'You’re overdue — your friends were alerted' : first + ' isn’t back yet')
+    : late ? '⏰ Past the Back-by time' : '⏰ Out now';
+  var tone = b.status === 'alerted' ? 'border-color:var(--bad);background:var(--bad-bg)' : b.status === 'back' ? 'border-color:var(--good);background:var(--good-bg)' : late ? 'background:var(--warn-bg)' : '';
+  h += '<div class="card" style="' + tone + '"><div class="nm" style="font-size:20px">' + head + '</div>'
+    + '<div class="who" style="margin-top:10px">' + avatar({ photo_url:b.photo, display_name:b.who }) + '<div><b>' + esc(b.mine ? 'You' : b.who) + '</b><div class="s" style="font-size:13px;color:var(--soft)">Started ' + esc(bbWhen(b.created_at)) + '</div></div></div></div>'
+    + '<div class="sec">Where</div><div class="item"><div class="f"><b>' + esc(b.where_text) + '</b>' + (b.sport ? '<div class="s">' + esc(sportLabel(b.sport)) + '</div>' : '') + '</div>'
+    + (b.lat != null ? '<a class="btn small ghost" href="' + URLS.map + '?at=' + b.lat + ',' + b.lng + ',14' + (b.place_id ? '&place=' + encodeURIComponent(b.place_id) : '') + '">📍 Map</a>' : '') + '</div>'
+    + '<div class="sec">Back by</div><div class="item"><div class="f"><b>' + esc(bbWhen(b.back_by)) + '</b><div class="s">' + (b.grace_min ? 'Friends alerted ' + b.grace_min + ' min after that' : 'Friends alerted right at that time') + (b.alerted_at ? ' · alert sent ' + esc(bbWhen(b.alerted_at)) : '') + '</div></div></div>'
+    + (b.note ? '<div class="sec">Note</div><div class="card" style="white-space:pre-line;font-size:15px;line-height:1.5">' + esc(b.note) + '</div>' : '')
+    + '<div class="sec">Watching</div><div class="note" style="margin-top:0">' + esc((b.contacts || []).map(function(c){ return c.id === ME.id ? 'You' : c.name; }).join(', ')) + '</div>';
+  if (b.mine && (b.status === 'out' || b.status === 'alerted')) h += bbOwnerCard(b, false);
+  if (!b.mine && b.status === 'alerted') h += '<div class="card" style="border-color:var(--bad)"><b>What to do</b><ol style="margin:6px 0 0 18px;padding:0;line-height:1.6;font-size:14px">'
+    + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
+    + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
+    + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P10</div>';
+  main.innerHTML = h;
+  main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
+}
+
 // ---- A friend's profile (/profile/?u=<id>) ----------------------------------------------------------------
 // Read-only, and only what THEY allow you to see (fc_friend_profile, SQL section 105): a section they keep to
 // themselves is left out by the database, not just hidden here. Gear sizes, weights, calendar details and anything
@@ -1012,7 +1096,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P09</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P10</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1057,12 +1141,14 @@ function load(){
       c.from('friend_calendar_profiles').select('*').eq('user_id', ME.id).maybeSingle()
     ]).then(function(rs){
       PROF = rs[0].data || {}; FCP = rs[1].data || {};
+      var BBID = QS.get('backby');
+      if (BBID) { document.getElementById('main').innerHTML = loading(); loadBackByView(BBID); return; }
       var U = QS.get('u');
       if (U && (U !== ME.id || QS.get('as') === 'friend')) { document.getElementById('main').innerHTML = loading(); loadFriend(U); return; }
       (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
       draw();
       c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
-      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; })].forEach(function(p){ p.then(redraw, redraw); });
+      [loadActivity(), loadPhotos(), loadCrew(), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; }), loadBackByMine()].forEach(function(p){ p.then(redraw, redraw); });
     });
   });
 }

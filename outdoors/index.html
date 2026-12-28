@@ -77,6 +77,15 @@ button{font-family:inherit}
 .updrow .tx{font-size:14px;margin-top:6px;line-height:1.45;white-space:pre-line;word-wrap:break-word}
 .updrow .ua{display:flex;gap:12px;margin-top:6px;font-size:12px}
 .updrow .ua a{color:var(--soft);text-decoration:none;cursor:pointer}
+#bbbar:empty{display:none}
+#bbbar{flex-shrink:0;border-bottom:1px solid var(--border)}
+#bbbar .bb{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12.5px;background:#0f1d14;color:#bbf7d0}
+#bbbar .bb.late{background:#2a1508;color:#fed7aa}
+#bbbar .bb.alert{background:#3a0d0d;color:#fecaca}
+#bbbar .bb b{color:#fff}
+#bbbar .bb .sp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bbbar .bb button,#bbbar .bb a{flex:none;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;padding:6px 10px;font:inherit;font-weight:700;font-size:12px;cursor:pointer;text-decoration:none}
+#bbbar .bb button.go{background:#22c55e;color:#06210f}
 .updbar{display:flex;align-items:center;gap:8px;background:#0c1622;border:1px solid rgba(56,189,248,.3);border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:12.5px;cursor:pointer}
 .logrow{background:#17140a;border:1px solid rgba(245,158,11,.35);border-radius:12px;padding:10px;margin-bottom:8px;cursor:pointer}
 .logrow .who{font-size:11.5px;color:var(--soft)}
@@ -225,6 +234,7 @@ button{font-family:inherit}
       <div class="legend" id="legend"><div class="lg-h" title="Show or hide the key">🗺 Trail key<span class="lg-x">▾</span></div><div class="lg-b"><div><i style="background:#22c55e"></i>Green / easy</div><div><i style="background:#3b82f6"></i>Blue / intermediate</div><div><i style="background:#111827;box-shadow:0 0 0 1px #9ca3af"></i>Black / difficult</div><div><i style="background:#eab308"></i>Hiking</div><div><i style="background:#f97316"></i>Hike &amp; bike</div><div><i style="background:#a78bfa"></i>Lift</div><div><i style="background:repeating-linear-gradient(90deg,#f97316 0 6px,transparent 6px 10px)"></i>Track / double-track</div><div><i style="background:#cbd5e1;height:3px"></i>Paved path</div><div><i style="background:#0891b2"></i>Cross-country ski</div><div><i style="background:#9333ea"></i>Ski touring</div><div><i style="background:#cbd5e1"></i>Backcountry</div><div><i style="background:repeating-linear-gradient(90deg,#38bdf8 0 8px,transparent 8px 11px)"></i>Canoe / kayak route</div><div><i style="background:#2dd4bf"></i>Whitewater run</div></div></div>
     </div>
     <div class="feed-wrap">
+      <div id="bbbar"></div>
       <div class="feed-tabs" id="tabs"></div>
       <div class="feed-head"><span id="fh-l"></span><span id="fh-r"></span></div>
       <div class="feed-scroll" id="feed"></div>
@@ -235,7 +245,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05a · outdoors</div>
+<div class="stamp">V05b · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -988,7 +998,7 @@ function openPlace(id, fromMap){
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="fsec">📷 Photos & GIFs</div><div id="pl-media">' + placeMediaHtml(p) + '</div>'
     + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
-    + (ME ? '<button class="btn" id="pl-news" style="width:100%;margin-top:8px">💬 Post an update from here</button>' : '')
+    + (ME ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="pl-news" style="flex:1">💬 Post an update</button><button class="btn" id="pl-bb" style="flex:1">⏰ Back by</button></div>' : '')
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
@@ -1012,6 +1022,7 @@ function openPlace(id, fromMap){
   document.getElementById('pl-addlog').addEventListener('click', function(){ openLogForm(p); });
   document.getElementById('pl-addmedia').addEventListener('click', function(){ openMediaForm({ place:p }); });
   if (document.getElementById('pl-news')) document.getElementById('pl-news').addEventListener('click', function(){ openNewsForm({ place:p }); });
+  if (document.getElementById('pl-bb')) document.getElementById('pl-bb').addEventListener('click', function(){ openBackBy({ place:p }); });
   document.getElementById('pl-media').addEventListener('click', function(e){ var m = e.target.closest('[data-media]'); if (m) openMedia(m.dataset.media); else if (e.target.closest('[data-signin]')) { e.preventDefault(); openSignIn(function(){ openPlace(p.id, true); }); } });
   var unsigned = mediaFor(p).map(function(m){ return m.thumb_path || m.path; }).filter(function(x){ return !murl(x); });
   if (unsigned.length) signMedia(unsigned).then(function(){ var el = document.getElementById('pl-media'); if (el && SEL_SHEET === p.id) el.innerHTML = placeMediaHtml(p); });
@@ -1585,6 +1596,7 @@ function openNewsForm(ctx){
     + '<div class="fsec">Activity (optional)</div><select class="fin" id="nw-sport"><option value="">—</option>' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (ed && ed.sport === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
     + '<div class="fsec">Where</div><div style="font-size:13px">' + esc(whereTxt) + '</div>'
     + (!ed && !place ? '<div style="font-size:12px;color:var(--soft);margin-top:2px">Move the map first to change it, or post from a spot’s page to pin it there.</div>' : '')
+    + (!ed ? '<label id="nw-bbrow" style="display:' + (kind === 'going' ? 'flex' : 'none') + ';gap:8px;align-items:center;margin-top:12px;font-size:13px;cursor:pointer"><input type="checkbox" id="nw-bb"' + (kind === 'going' ? ' checked' : '') + '/> ⏰ Set a <b>Back by</b> next, so friends get an alert if I’m not back</label>' : '')
     + '<div class="fsec">Who can see it</div><div class="chipset" id="nw-priv">' + [['crew', '👥 Friends'], ['public', '🌎 Everyone']].map(function(v){ return '<span class="c' + (priv === v[0] ? ' on' : '') + '" data-np="' + v[0] + '">' + v[1] + '</span>'; }).join('') + '</div>'
     + '<div style="font-size:12px;color:var(--soft);margin-top:4px" id="nw-ph">' + NPRIV[priv] + '</div>'
     + '<div id="nw-err" style="color:#fca5a5;font-size:13px;margin-top:8px"></div>'
@@ -1593,7 +1605,8 @@ function openNewsForm(ctx){
   var ta = document.getElementById('nw-text'); ta.oninput = function(){ document.getElementById('nw-n').textContent = ta.value.length + ' / 280'; };
   setTimeout(function(){ ta.focus(); }, 50);
   sh.onclick = function(e){
-    var c = e.target.closest('[data-nk]'); if (c) { kind = c.dataset.nk; sh.querySelectorAll('[data-nk]').forEach(function(y){ y.classList.toggle('on', y === c); }); return; }
+    var c = e.target.closest('[data-nk]'); if (c) { kind = c.dataset.nk; sh.querySelectorAll('[data-nk]').forEach(function(y){ y.classList.toggle('on', y === c); });
+      var br = document.getElementById('nw-bbrow'); if (br) { br.style.display = kind === 'going' ? 'flex' : 'none'; document.getElementById('nw-bb').checked = kind === 'going'; } return; }
     c = e.target.closest('[data-np]'); if (c) { priv = c.dataset.np; sh.querySelectorAll('[data-np]').forEach(function(y){ y.classList.toggle('on', y === c); }); document.getElementById('nw-ph').textContent = NPRIV[priv]; return; }
     if (e.target.closest('#nw-x')) { if (place) openPlace(place.id, false); else closeSheet(); return; }
     var b = e.target.closest('#nw-save'); if (!b) return;
@@ -1614,8 +1627,103 @@ function openNewsForm(ctx){
         return;
       }
       if (FSEL.indexOf('news') === -1) FSEL = FSEL.concat(['news']);
+      var wantBB = !ed && kind === 'going' && document.getElementById('nw-bb') && document.getElementById('nw-bb').checked;
       closeSheet(); loadNews(true); backToast(ed ? 'Saved' : 'Posted');
+      if (wantBB) openBackBy({ place:place, sport:sport, update_id:r.data[0].id, where:place ? null : body.slice(0, 200) });
     }, function(){ b.disabled = false; b.textContent = ed ? 'Save' : 'Post'; err.textContent = 'Couldn’t save — check your connection.'; });
+  };
+}
+// ---- "Back by" safety check-in (SQL section 108) ---------------------------------------------------------------
+// Where you're going, when you'll be back, a note, and the friends who should know. The server reminds you when
+// you're due and alerts those friends after the grace period — even if your phone is dead. The bar above the feed
+// shows your outing (I'm back / +30 min) and any friend who's overdue.
+var BB = null, BB_WATCH = [], BB_ERR = null;
+function bbTime(iso){ var d = new Date(iso), t = d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' }).replace(/\s/g, '').toLowerCase(); return d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString([], { weekday:'short' }) + ' ' + t; }
+function loadBackBy(){
+  var sb = sbc(); if (!ME || !sb) { BB = null; BB_WATCH = []; drawBBBar(); return; }
+  sb.from('as_backby').select('*').eq('user_id', ME.id).in('status', ['out', 'alerted']).order('back_by').limit(1).then(function(r){
+    if (r.error) { BB_ERR = /as_backby|schema cache|does not exist/i.test(r.error.message) ? 'sql' : r.error.message; BB = null; }
+    else { BB_ERR = null; BB = (r.data || [])[0] || null; }
+    drawBBBar();
+  }, function(){});
+  sb.rpc('as_backby_watching').then(function(r){ BB_WATCH = r.error ? [] : (r.data || []); drawBBBar(); }, function(){});
+}
+function drawBBBar(){
+  var el = document.getElementById('bbbar'); if (!el) return;
+  var h = '';
+  BB_WATCH.filter(function(w){ return w.status === 'alerted'; }).forEach(function(w){
+    h += '<div class="bb alert">⚠️<span class="sp"><b>' + esc(w.who) + '</b> isn’t back — due ' + esc(bbTime(w.back_by)) + ' from ' + esc(w.where_text) + '</span><a href="' + PROFILE_URL + '?backby=' + encodeURIComponent(w.id) + '&from=map">Details</a></div>';
+  });
+  if (BB) {
+    var late = Date.parse(BB.back_by) < Date.now(), cls = BB.status === 'alerted' ? ' alert' : late ? ' late' : '';
+    h += '<div class="bb' + cls + '">⏰<span class="sp">' + (BB.status === 'alerted' ? '<b>Your friends were alerted.</b> ' : late ? '<b>You’re past your Back by.</b> ' : 'Out at <b>' + esc(BB.where_text) + '</b> · ')
+      + 'back by ' + esc(bbTime(BB.back_by)) + '</span><button data-bb-add="30">+30 min</button><button class="go" data-bb-back="1">I’m back</button></div>';
+  }
+  el.innerHTML = h;
+}
+document.getElementById('bbbar').addEventListener('click', function(e){
+  var t = e.target.closest('[data-bb-add],[data-bb-back]'); if (!t || !BB) return;
+  var patch = t.dataset.bbBack ? { status:'back', back_at:new Date().toISOString() } : { back_by:new Date(Math.max(Date.now(), Date.parse(BB.back_by)) + (+t.dataset.bbAdd) * 60000).toISOString() };
+  t.disabled = true;
+  sbc().from('as_backby').update(patch).eq('id', BB.id).select('*').then(function(r){
+    if (r.error || !r.data || !r.data.length) { t.disabled = false; backToast('Couldn’t save: ' + ((r.error && r.error.message) || 'try again')); return; }
+    if (patch.status === 'back') { BB = null; backToast('Welcome back! Back by is off.'); } else { BB = r.data[0]; backToast('Now back by ' + bbTime(BB.back_by)); }
+    drawBBBar();
+  }, function(){ t.disabled = false; backToast('Couldn’t save — check your connection'); });
+});
+setInterval(function(){ if (BB) drawBBBar(); }, 60000);
+document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && ME) loadBackBy(); });   // back in the app: fresh status
+function openBackBy(ctx){
+  if (!ME) { openSignIn(); return; }
+  if (BB) { backToast('You already have a Back by running — tap I’m back first.'); return; }
+  var place = ctx.place || null, contacts = {}, grace = 30, sport = ctx.sport || '';
+  var def = new Date(Date.now() + 3 * 3600000); def.setMinutes(Math.ceil(def.getMinutes() / 15) * 15, 0, 0);
+  var pad = function(n){ return ('0' + n).slice(-2); }, local = function(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  var sh = document.getElementById('sheet'); sh.onclick = sh.onchange = null;
+  var draft = { where: place ? (place.name || CATS[place.cat].label) : (ctx.where || ''), when: local(def), note: '' };
+  function keep(){ var a = document.getElementById('bb-where'); if (!a) return; draft.where = a.value; draft.when = document.getElementById('bb-when').value; draft.note = document.getElementById('bb-note').value; sport = document.getElementById('bb-sport').value; }
+  function draw(w){
+    sh.innerHTML = '<div class="cat" style="color:#22c55e">⏰ Back by</div><h3>Tell friends when you’ll be back</h3>'
+      + '<div style="font-size:12.5px;color:var(--soft);margin-top:4px;line-height:1.45">If you don’t tap <b>I’m back</b> in time, the friends you pick get an alert with where you went and your note. It works even if your phone dies.</div>'
+      + '<div class="fsec">Where are you going?</div><input class="fin" id="bb-where" maxlength="200" value="' + esc(draft.where) + '" placeholder="Stawamus Chief, 2nd peak"/>'
+      + '<div class="fsec">Activity</div><select class="fin" id="bb-sport"><option value="">—</option>' + FL_SPORTS.map(function(x){ return '<option value="' + x[0] + '"' + (sport === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>'
+      + '<div class="fsec">Back by</div><input class="fin" type="datetime-local" id="bb-when" value="' + esc(draft.when) + '"/>'
+      + '<div class="chipset" style="margin-top:6px">' + [[1, '+1 h'], [2, '+2 h'], [4, '+4 h'], [8, '+8 h']].map(function(x){ return '<span class="c" data-bb-in="' + x[0] + '">' + x[1] + ' from now</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Alert my friends if I’m this late</div><div class="chipset">' + [[0, 'Right away'], [15, '15 min'], [30, '30 min'], [60, '1 h'], [120, '2 h']].map(function(x){ return '<span class="c' + (grace === x[0] ? ' on' : '') + '" data-bb-grace="' + x[0] + '">' + x[1] + '</span>'; }).join('') + '</div>'
+      + '<div class="fsec">Who should know?</div>'
+      + (!w ? '<div style="font-size:13px;color:var(--soft)">Loading your friends…</div>' : w.friends.length ? '<div class="chipset">' + w.friends.map(function(f){ return '<span class="c' + (contacts[f.id] ? ' on' : '') + '" data-bb-who="' + esc(f.id) + '">' + esc(f.name) + '</span>'; }).join('') + '</div>'
+          + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px">They get a phone alert if they’ve turned on notifications in Friend Calendar, and it always shows in their Alerts.</div>'
+        : '<div style="font-size:13px;color:var(--soft)">Back by alerts go to friends. Add a friend in Friend Calendar first.</div>')
+      + '<div class="fsec">Note for them (optional)</div><textarea class="fin" id="bb-note" rows="3" maxlength="500" placeholder="Route, where the car is, who’s with me, gear…">' + esc(draft.note) + '</textarea>'
+      + '<div id="bb-err" style="color:#fca5a5;font-size:13px;margin-top:8px"></div>'
+      + '<div class="acts"><button class="btn pri" id="bb-go">Start Back by</button><button class="btn" id="bb-x">Cancel</button></div>';
+  }
+  draw(WITH); sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
+  if (!WITH) loadWith().then(function(w){ if (document.getElementById('bb-go')) { keep(); draw(w); } });
+  sh.onclick = function(e){
+    var t = e.target.closest('[data-bb-in],[data-bb-grace],[data-bb-who],#bb-go,#bb-x'); if (!t) return;
+    if (t.id === 'bb-x') { sh.onclick = null; if (place) openPlace(place.id, false); else closeSheet(); return; }
+    keep();
+    if (t.dataset.bbIn) { draft.when = local(new Date(Date.now() + (+t.dataset.bbIn) * 3600000)); draw(WITH); return; }
+    if (t.dataset.bbGrace) { grace = +t.dataset.bbGrace; draw(WITH); return; }
+    if (t.dataset.bbWho) { contacts[t.dataset.bbWho] = !contacts[t.dataset.bbWho]; draw(WITH); return; }
+    var err = document.getElementById('bb-err'), who = Object.keys(contacts).filter(function(k){ return contacts[k]; }), when = new Date(draft.when);
+    if (!draft.where.trim()) { err.textContent = 'Say where you’re going.'; return; }
+    if (!draft.when || isNaN(when) || when.getTime() < Date.now() + 5 * 60000) { err.textContent = 'Pick a Back-by time at least a few minutes from now.'; return; }
+    if (when.getTime() > Date.now() + 14 * 86400000) { err.textContent = 'Back by can be up to 14 days away.'; return; }
+    if (!who.length) { err.textContent = 'Pick at least one friend to tell.'; return; }
+    t.disabled = true; t.textContent = 'Starting…'; err.textContent = '';
+    var c = place ? { lat:place.lat, lng:place.lng } : { lat:Math.round(CIRCLE.lat * 1000) / 1000, lng:Math.round(CIRCLE.lng * 1000) / 1000 };
+    sbc().from('as_backby').insert({ where_text:draft.where.trim(), sport:sport || null, place_id:place ? place.id : null, lat:c.lat, lng:c.lng, note:draft.note.trim() || null,
+      update_id:ctx.update_id || null, back_by:when.toISOString(), grace_min:grace, contacts:who }).select('*').then(function(r){
+      if (r.error || !r.data || !r.data.length) {
+        t.disabled = false; t.textContent = 'Start Back by';
+        err.textContent = r.error && /as_backby|schema cache|does not exist/i.test(r.error.message) ? 'Back by needs a quick database update first (section 108).' : 'Couldn’t start it: ' + ((r.error && r.error.message) || 'not allowed');
+        return;
+      }
+      BB = r.data[0]; drawBBBar(); sh.onclick = null; closeSheet();
+      backToast('Back by is on — ' + who.length + (who.length === 1 ? ' friend' : ' friends') + ' will know if you’re not back by ' + bbTime(BB.back_by));
+    }, function(){ t.disabled = false; t.textContent = 'Start Back by'; err.textContent = 'Couldn’t start it — check your connection.'; });
   };
 }
 function placeMediaHtml(p){
@@ -2304,7 +2412,7 @@ function setMe(u){
   if (ME && sbc()) sbc().rpc('as_is_admin').then(function(r){ IS_ADMIN = !r.error && r.data === true; if (IS_ADMIN) loadReports(); }, function(){});
   _updBox = null; loadUpdates();
   CREW = null; CREW_ERR = null; _crewBox = null;
-  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); _newsBox = null; NEWS = {}; loadNews(); loadCrew(true); } else { LOGS = {}; PLANS = {}; MEDIA = {}; NEWS = {}; drawPlanMarkers(); drawCrewMarkers(); render(); }
+  if (ME) { _logBox = null; loadLogs(); _planBox = null; loadPlans(); _mediaBox = null; MEDIA = {}; loadMedia(); _newsBox = null; NEWS = {}; loadNews(); loadBackBy(); loadCrew(true); } else { LOGS = {}; PLANS = {}; MEDIA = {}; NEWS = {}; BB = null; BB_WATCH = []; drawBBBar(); drawPlanMarkers(); drawCrewMarkers(); render(); }
   loadBiz(true);
   qrClaimCheck();
   walkOnMe();
