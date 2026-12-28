@@ -5925,6 +5925,7 @@ function openTarget(target, q){
     renderProfile(); openSheet(); return;
   }
   if (target === 'notifications') { openNotifySettings(); return; }   // from the ActionSync profile page
+  if (/^exp(:|$)/.test(target)) { openSheet(); openExpeditionPlanning(); loadExpeditions(); return; }   // a trip alert (SQL 119): someone asked / joined / you're in
   if (target === 'deleteaccount') { openDeleteAccount(); return; }
   if (target === 'addfriend') { openAddFriend(); return; }   // from the ActionSync profile page's Friends tab
   if (target === 'bizspot') {   // back from picking the business's spot on the map
@@ -7869,7 +7870,7 @@ function loadActionSyncCalendar(sb){
   return Promise.all([
     sb.from('events').select('id,host_id,type,title,event_date,event_time,location,sport,privacy')
       .gte('event_date', from).lte('event_date', until).order('event_date', { ascending:true }),
-    sb.from('trips').select('id,organiser_id,title,sport,place_name,start_date,end_date,status,privacy')
+    sb.from('trips').select('id,organiser_id,title,sport,place_name,start_date,end_date,status,privacy,vetting,capacity')
       .neq('status', 'cancelled').gte('end_date', from).lte('start_date', until).order('start_date', { ascending:true })
   ]).then(function(res){
     ASCAL.meetups = res[0].data || [];
@@ -7947,7 +7948,7 @@ function loadTripAsks(sb){
 function askToJoinTrip(t){
   var card = document.getElementById('sheet-card');
   card.innerHTML = '<div id="exp-wrap"><h4>Ask to join: ' + esc(t.title) + '</h4>'
-    + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">' + esc(memberInfo(t.organiser_id).name) + ' sees your note in their Expedition planning and says yes or not this time. Check back here to see which.</div>'
+    + '<div style="font-size:13px;color:var(--soft);margin-bottom:10px">' + esc(memberInfo(t.organiser_id).name) + (t.vetting === 'open' ? ' is taking people first come, first in — you’re in straight away while there’s room.' : ' sees your note and says yes or not this time. You’ll get an alert either way.') + '</div>'
     + '<div class="field"><label>A note for them (optional)</label><textarea id="ask-msg" rows="3" maxlength="500" placeholder="What you’ve done before, your gear, why you’re keen…"></textarea></div>'
     + '<div id="ask-err" style="color:var(--busy);font-size:13px"></div>'
     + '<div class="acts"><button class="btn" id="ask-go">Ask to join</button><button class="btn ghost" id="ask-x">Back</button></div></div>';
@@ -7959,7 +7960,8 @@ function askToJoinTrip(t){
     sb.rpc('as_apply_trip', { p_trip:t.id, p_message:document.getElementById('ask-msg').value.trim() || null, p_experience:null }).then(function(r){
       var ok = r.data && r.data.ok;
       if (r.error || !ok) { b.disabled = false; b.textContent = 'Ask to join'; document.getElementById('ask-err').textContent = (r.data && r.data.error) || (r.error && r.error.message) || 'Couldn’t send it'; return; }
-      EXP.apps[t.id] = 'applied'; showToast('Asked — ' + memberInfo(t.organiser_id).name + ' will let you know'); renderExpeditions();
+      EXP.apps[t.id] = r.data.status || 'applied';
+      showToast(EXP.apps[t.id] === 'accepted' ? 'You’re in — first come, first in' : 'Asked — ' + memberInfo(t.organiser_id).name + ' will let you know'); renderExpeditions();
     }, function(){ b.disabled = false; b.textContent = 'Ask to join'; document.getElementById('ask-err').textContent = 'Couldn’t send it — check your connection.'; });
   });
 }
