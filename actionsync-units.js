@@ -16,7 +16,8 @@
  *   ASUnits.distUnit() / heightUnit() / tempUnit() / speedUnit() / depthUnit()   // 'km'|'mi', 'm'|'ft', '°C'|'°F', 'km/h'|'mph', 'cm'|'in'
  *
  * Stored in a cookie on .actionsync.com, so every app address shares it (localStorage is per address), with a
- * localStorage copy for vercel.app and localhost. Default before anyone picks: imperial if the device's language is
+ * localStorage copy for vercel.app and localhost. Signed in, it's also saved on your profile (profiles.units, SQL 122;
+ * actionsync-auth.js does that), so a new device gets it: the profile's value wins on sign-in. Default before anyone picks: imperial if the device's language is
  * US English (en-US), metric otherwise. The header's app menu has the switch.
  */
 (function () {

@@ -229,6 +229,7 @@ window.AS = window.AS || {};
       .then(function (prof) {
         _profile = prof;
         backfillNameIfMissing(_user, _profile);
+        syncUnits(_user);
         return { user: _user, profile: _profile };
       })
       .catch(function (e) {
@@ -236,6 +237,35 @@ window.AS = window.AS || {};
         return { user: null, profile: null };
       });
     return _ready;
+  }
+
+  // ---- Units (SQL 122): miles/feet or km/m saved on the profile ------
+  // So a new phone gets your pick too. On sign-in a saved value wins over this device's cookie; if the profile has
+  // none yet but you picked on this device, that pick is saved. Flipping the Units switch (ASUnits.set) writes it back.
+  // Its own small query on purpose: if the column isn't there yet, the profile check above is never affected.
+  var _unitsHooked = false, _unitsApplying = false;
+  function saveUnits(u) {
+    if (!_user || !_client) return;
+    _client.from('profiles').update({ units: u }).eq('id', _user.id).then(function () {}, function () {});
+  }
+  function syncUnits(user) {
+    if (!user || !_client) return;
+    function go() {
+      if (!window.ASUnits) return;
+      if (!_unitsHooked) {
+        _unitsHooked = true;
+        ASUnits.onChange(function (u) { if (!_unitsApplying) saveUnits(u); });
+      }
+      _client.from('profiles').select('units').eq('id', user.id).maybeSingle().then(function (res) {
+        if (!res || res.error || !res.data || !_user || _user.id !== user.id) return;
+        var v = res.data.units;
+        if (v === 'metric' || v === 'imperial') {
+          _unitsApplying = true;
+          try { ASUnits.set(v); } finally { _unitsApplying = false; }
+        } else if (ASUnits.chosen()) saveUnits(ASUnits.get());
+      }, function () {});
+    }
+    if (window.ASUnits) go(); else window.addEventListener('load', go);
   }
 
   // ---- Public API --------------------------------------------------
@@ -261,6 +291,7 @@ window.AS = window.AS || {};
         return validate(_user).then(function (prof) {
           _profile = prof;
           backfillNameIfMissing(_user, prof);
+          syncUnits(_user);
           // Signed in but no profile row: let the caller send them to
           // onboarding to finish, rather than into a half-built account.
           return { ok: true, user: _user, profile: prof, needsProfile: !prof };
