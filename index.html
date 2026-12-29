@@ -9503,8 +9503,8 @@ document.getElementById('gear-btn').addEventListener('click', function(){ locati
   // The header's menu (from your photo) replaces the calendar's own "Your profile and settings" button: the
   // calendar-only things ride along as extra rows. Crew / Notifications / Business come from the header itself.
   var mb = document.getElementById('more-btn'); if (mb) mb.style.display = 'none';
-  var calMenu = [{ icon:'🎨', label:'Appearance', onClick:function(){ openAppearance(); } },
-    { icon:'📳', label:'Phone notifications', onClick:function(){ openNotifySettings(); } }];
+  // Phone notifications live in Alerts (the header's Notifications opens it) -- not listed twice.
+  var calMenu = [{ icon:'🎨', label:'Appearance', onClick:function(){ openAppearance(); } }];
   if (!isStandalone() && (isIos() || _installEvt)) calMenu.push({ icon:'📲', label:'Install app', onClick:function(){ document.getElementById('install-btn').click(); } });
   calMenu.push({ icon:'↩', label:'Sign out', onClick:function(){ if (AS.auth.isSignedIn()) AS.auth.signOut().then(function(){ location.reload(); }); } });
   ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto', menu:calMenu,
