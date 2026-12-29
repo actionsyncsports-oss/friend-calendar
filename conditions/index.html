@@ -1052,6 +1052,37 @@ function gaugeNormal(g){
       });
   }).catch(function(){ return null; });
 }
+// "For today's date": each day of the year's spread of daily mean flow over the last 30 years (±7 days around
+// the date), from the Water Survey's daily means (ECCC only). Worked out once a month; only the summary is kept.
+function gaugeDays(g){
+  if (g.src !== 'eccc') return Promise.resolve(null);
+  return cached('gd_' + g.id, 30 * 86400000, function(){
+    var y0 = new Date().getFullYear() - 30;
+    return fetch('https://api.weather.gc.ca/collections/hydrometric-daily-mean/items?f=json&skipGeometry=true&limit=20000&properties=DATE,DISCHARGE&STATION_NUMBER=' + encodeURIComponent(g.id) + '&datetime=' + y0 + '-01-01/..')
+      .then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+        var by = []; for (var d = 0; d < 366; d++) by.push([]);
+        var yrs = {};
+        (j.features || []).forEach(function(f){ var p = f.properties, q = p.DISCHARGE; if (q == null || !isFinite(q)) return; var dt = new Date(p.DATE + 'T12:00:00Z'); by[doy(dt)].push(q); yrs[p.DATE.slice(0, 4)] = 1; });
+        var ny = Object.keys(yrs).length; if (ny < 10) return null;
+        var out = [];
+        for (var d = 0; d < 366; d++) {
+          var v = []; for (var k = -7; k <= 7; k++) v = v.concat(by[(d + k + 366) % 366]);
+          v.sort(function(a, b){ return a - b; });
+          out.push(v.length < 50 ? null : [0.1, 0.25, 0.5, 0.75, 0.9].map(function(f){ return +v[Math.floor(f * (v.length - 1))].toPrecision(4); }));
+        }
+        return { y:ny, d:out };
+      });
+  }).catch(function(){ return null; });
+}
+function doy(dt){ return Math.min(365, Math.floor((Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()) - Date.UTC(dt.getUTCFullYear(), 0, 1)) / 86400000)); }
+// Roughly what share of past years were lower than v on this date (0–100), from the 10/25/50/75/90th percentiles.
+function pctRank(v, p){
+  var at = [10, 25, 50, 75, 90];
+  if (v <= p[0]) return Math.max(1, Math.round(10 * v / Math.max(p[0], 1e-6)));
+  if (v >= p[4]) return 95;
+  for (var i = 0; i < 4; i++) if (v <= p[i + 1]) return Math.round(at[i] + (at[i + 1] - at[i]) * (v - p[i]) / Math.max(p[i + 1] - p[i], 1e-6));
+  return 50;
+}
 function loadRiver(){
   var S = SPOT, s = S.s;
   S.river = { loading:true };
@@ -1062,6 +1093,7 @@ function loadRiver(){
     if (!g) { drawSpot(); return; }
     S.river.g = g; drawSpot(); gaugeRanges(S, g);
     Promise.all([gaugeSeries(g).catch(function(){ return null; }), gaugeNormal(g)]).then(function(r){ if (SPOT !== S || S.river.g !== g) return; S.river.ser = r[0] || []; S.river.norm = r[1]; S.river.done = true; drawSpot(); });
+    gaugeDays(g).then(function(dd){ if (SPOT !== S || S.river.g !== g || !dd) return; S.river.days = dd; if (S.river.done) drawSpot(); });
   }, function(){ if (SPOT === S) { S.river = { list:[] }; drawSpot(); } });
 }
 // Flow ranges (SQL 124): yours follows you to every device; the shared one is the middle of everyone's, shown only
@@ -1109,18 +1141,23 @@ function riverHtml(){
   var useQ = last[1] != null, which = useQ ? 1 : 2, unit = useQ ? 'm³/s' : 'm', v = last[which];
   function back(hrs){ var t = last[0] - hrs * 3600000, b = null; for (var i = ser.length - 1; i >= 0; i--) if (ser[i][0] <= t && ser[i][which] != null) { b = ser[i][which]; break; } return b; }
   var v6 = back(6), v24 = back(24), mo = new Date().getMonth() + 1, norm = useQ && R.norm && R.norm[mo] ? R.norm[mo].q : null;
+  var today = new Date(), pd = useQ && R.days ? R.days.d[doy(new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())))] : null, pr = pd ? pctRank(v, pd) : null;
+  var dateTxt = MONTHS[today.getMonth()] + ' ' + today.getDate();
   var ch6 = v6 ? (v - v6) / Math.abs(v6 || 1) : 0, trend = useQ ? (ch6 > 0.15 ? 'rising fast' : ch6 > 0.03 ? 'rising' : ch6 < -0.1 ? 'dropping' : ch6 < -0.02 ? 'easing' : 'steady') : (v6 != null ? (v - v6 > 0.15 ? 'rising fast' : v - v6 > 0.03 ? 'rising' : v - v6 < -0.05 ? 'dropping' : 'steady') : 'steady');
   var rng = S.cfg.range && S.cfg.range.unit === unit && (!S.cfg.range.gauge || S.cfg.range.gauge === gKey(g)) ? S.cfg.range : null, big, cls;
   var sh = (R.shared || []).filter(function(x){ return x.unit === rUnit(unit) && x.n >= 3; })[0], shr = sh ? { min:sh.lo, max:sh.hi } : null;
   var fmt = function(x){ return flowTxt(x, useQ); };
   if (rng) { big = v < rng.min ? 'Too low for your run' : v > rng.max ? 'Too high for your run' : 'In your range'; cls = v < rng.min ? 'v-mid' : v > rng.max ? 'v-bad' : 'v-good'; }
   else if (shr) { big = v < shr.min ? 'Below what paddlers here like' : v > shr.max ? 'Above what paddlers here like' : 'In the range paddlers here like'; cls = v < shr.min ? 'v-mid' : v > shr.max ? 'v-bad' : 'v-good'; }
+  else if (pr != null) { big = pr <= 10 ? 'Very low for ' + dateTxt : pr <= 25 ? 'Low for ' + dateTxt : pr < 75 ? 'About normal for ' + dateTxt : pr < 90 ? 'High for ' + dateTxt : 'Very high for ' + dateTxt; cls = pr < 75 && pr > 10 ? 'v-good' : pr <= 10 ? 'v-mid' : pr < 90 ? 'v-mid' : 'v-bad'; }
   else if (norm) { var pc = v / norm; big = pc < 0.6 ? 'Low for ' + MONTHS[mo - 1] : pc <= 1.4 ? 'About normal for ' + MONTHS[mo - 1] : pc <= 2.5 ? 'High for ' + MONTHS[mo - 1] : 'Very high — flood flow'; cls = pc <= 1.4 ? 'v-good' : pc <= 2.5 ? 'v-mid' : 'v-bad'; }
   else { big = ''; cls = ''; }
   var rainNext = sum(fc.hourly.precipitation, nowIdx(fc) + 1, nowIdx(fc) + 48), flMax = 0;
   for (var i = nowIdx(fc); i < Math.min(fc.hourly.time.length, nowIdx(fc) + 48); i++) flMax = Math.max(flMax, fc.hourly.freezing_level_height[i] || 0);
   h += '<div class="hero ' + cls + '"><div class="big">' + esc(fmt(v) + ', ' + trend) + '</div><div class="sub">' + esc((big ? big + '. ' : '') + titleCase(g.name) + ', ' + ago(new Date(last[0]).toISOString()) + '.')
-    + (v24 != null ? ' ' + esc('24 h ago: ' + fmt(v24) + '.') : '') + (norm ? ' ' + esc('Normal for ' + MONTHS[mo - 1] + ' ≈ ' + fmt(norm) + ' (' + R.norm[mo].n + ' years).') : '')
+    + (v24 != null ? ' ' + esc('24 h ago: ' + fmt(v24) + '.') : '')
+    + (pr != null ? ' ' + esc((pr >= 50 ? 'Higher than about ' + Math.min(pr, 95) + '%' : 'Lower than about ' + Math.min(100 - pr, 95) + '%') + ' of years on ' + dateTxt + ' (last ' + R.days.y + ' years; middle ' + fmt(pd[2]) + ').') : '')
+    + (norm && pr == null ? ' ' + esc('Normal for ' + MONTHS[mo - 1] + ' ≈ ' + fmt(norm) + ' (' + R.norm[mo].n + ' years).') : '')
     + (sh ? ' ' + esc('Paddlers here like ' + fmt(sh.lo) + ' – ' + fmt(sh.hi) + ' (middle of ' + sh.n + ' people’s ranges).') : '')
     + (g.src === 'usgs' && useQ && !IMP() ? ' ' + esc('(' + Math.round(v / 0.0283168) + ' cfs)') : '') + '</div></div>';
   if (rainNext >= 10 || (flMax > 2000 && rainNext >= 3)) h += '<div class="reported v-mid">🌧 ' + esc(mmTxt(rainNext) + ' of rain in the next 2 days' + (flMax > 2000 ? ' with the freezing level up near ' + elTxt(flMax, 100) + ' — rain on snow' : '') + '. Expect the river to come up.') + '</div>';
