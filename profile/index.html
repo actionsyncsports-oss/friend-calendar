@@ -156,7 +156,9 @@ function appUrl(sub, path){ return ON_AS ? 'https://' + sub + '.actionsync.com/'
 var URLS = { cal:CAL + '/', map:MAP + '/outdoors/', gear:appUrl('gear', '/gear/'), admin:CAL + '/admin/',
   conditions:appUrl('conditions', '/conditions/'), spots:appUrl('spots', '/spots/'),
   // Chat (the Messenger app, live since 0bbe856): chat.actionsync.com/messenger/, the same address the shared bar uses.
-  messenger:window.ASHeader ? ASHeader.url('messenger') : ON_AS ? 'https://chat.actionsync.com/messenger/' : '/messenger/' };
+  messenger:window.ASHeader ? ASHeader.url('messenger') : ON_AS ? 'https://chat.actionsync.com/messenger/' : '/messenger/',
+  // Business dashboard (business accounts only): the shared bar knows where it lives.
+  business:window.ASHeader ? ASHeader.url('business') : CAL + '/business/' };
 var LIVE = { messenger:true };   // apps that are live; a new app's tile or button can wait on its flag until it ships
 var FROM = { cal:['‹ Calendar', URLS.cal], calendar:['‹ Calendar', URLS.cal], map:['‹ Map', URLS.map], gear:['‹ Gear', URLS.gear],
   conditions:['‹ Conditions', URLS.conditions], spots:['‹ Spots', URLS.spots], messenger:['‹ Messages', URLS.messenger] };
@@ -282,6 +284,7 @@ function appsHtml(){
     ['📍', 'Spots', 'Set up your spot: areas, lines, bail-outs, picking and fishing', URLS.spots]];
   // Makers joins here when it lands (Gear & Makers chat).
   if (LIVE.messenger) a.push(['💬', 'Chat', 'Chats with friends, groups and plans', URLS.messenger]);
+  if (PROF && PROF.kind === 'business') a.push(['🏪', 'Business', 'Your business dashboard: counts, never names', URLS.business]);
   if (IS_ADMIN) a.push(['🛡', 'Admin', 'Moderation, tips, settings', URLS.admin]);
   return '<div class="sec">Your apps</div><div class="apps">' + a.map(function(x){
     return '<a class="app" href="' + esc(x[3]) + '"><div class="ic">' + x[0] + '</div><b>' + esc(x[1]) + '</b><span>' + esc(x[2]) + '</span></a>'; }).join('') + '</div>';
@@ -547,7 +550,7 @@ function settingsHtml(){
   } else {
     h += '<div class="list">'
       + rowHtml('🔔', 'Phone notifications', 'Pick what pings your phone (set up in Friend Calendar)', calOpen('notifications'))
-      + rowHtml('🏪', 'Business account', 'Run a bar, shop, gym or club? Business tools live in Friend Calendar', calOpen('business'))
+      + rowHtml('🏪', 'Business account', 'Run a café, pub, shop, club or trail society? Your business dashboard', URLS.business)
       + rowHtml('🚪', 'Sign out', 'Signs you out of every ActionSync app on this device', null, 'id="pf-out"')
       + rowHtml('🗑', 'Delete my account', 'Removes everything, for good', null, 'id="pf-del"')
       + '</div><div id="del-box"></div>';
