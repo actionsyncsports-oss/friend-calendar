@@ -223,14 +223,12 @@ function state(){
 function initials(n){ return String(n || '?').split(/\s+/).filter(function(w){ return w && !/^the$/i.test(w); }).slice(0, 2).map(function(w){ return w[0]; }).join('').toUpperCase() || '?'; }
 function logoHtml(){ var ph = safeImg(PROF && PROF.photo_url); return '<div class="lg">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : esc(initials(bizName()))) + '</div>'; }
 
-var FCP_COLS = 'user_id,taste,open_hours,biz_lat,biz_lng,biz_address,biz_place_id', PLACE_COLS = 'biz_town,biz_region,biz_province,biz_country,biz_country_code';
 function loadMe(){
   var c = sb(); if (!c || !ME) return Promise.resolve();
   return Promise.all([
     c.from('profiles').select('kind,verified,business_type,display_name,name,location,photo_url').eq('id', ME.id).maybeSingle(),
     c.from('business_applications').select('business_name,business_type,website,location,description,claims,contact_phone,status,reviewer_note,submitted_at').eq('applicant_id', ME.id).order('submitted_at', { ascending:false }).limit(1),
-    c.from('friend_calendar_profiles').select(FCP_COLS + ',' + PLACE_COLS).eq('user_id', ME.id).maybeSingle().then(function(r){
-      return r.error && /column/i.test(r.error.message || '') ? c.from('friend_calendar_profiles').select(FCP_COLS).eq('user_id', ME.id).maybeSingle() : r; })
+    c.from('friend_calendar_profiles').select('user_id,taste,open_hours,biz_lat,biz_lng,biz_address,biz_place_id').eq('user_id', ME.id).maybeSingle()
   ]).then(function(rs){
     PROF = rs[0].data || null; APP = (rs[1].data || [])[0] || null; FCP = rs[2].error ? null : (rs[2].data || { user_id:ME.id });
   });
@@ -910,9 +908,7 @@ function placeForm(){
       function(){ b.disabled = false; b.textContent = 'Use where I am now (stand at the door)'; $('#bp-err', s).textContent = 'Couldn’t get your location. Search for it instead.'; }, { enableHighAccuracy:true, timeout:15000 });
   };
   function save(v, msg){
-    var patch = { biz_lat:v ? v.lat : null, biz_lng:v ? v.lng : null, biz_address:v ? (v.address || null) : null, biz_place_id:v ? (v.place_id || null) : null };
-    if (FCP && 'biz_country' in FCP) PLACE_COLS.split(',').forEach(function(k){ patch[k] = null; });
-    saveFcp(patch).then(function(r){
+    saveFcp({ biz_lat:v ? v.lat : null, biz_lng:v ? v.lng : null, biz_address:v ? (v.address || null) : null, biz_place_id:v ? (v.place_id || null) : null }).then(function(r){
       if (r.error) { $('#bp-err', s).textContent = dbErr(r.error.message); return; }
       toast(msg); closeSheet(); render(); placeFill();
     });
@@ -1064,8 +1060,8 @@ function openPoster(ev, after){
   };
 }
 
-/* ---------------- where the business and its events are (SQL 125), for Admin's by-place analytics ---------------- */
-// Photon reverse lookup (never Nominatim). Only the business's pin and its events' places, never where people are.
+/* ---------------- where the business's markers are (SQL 125), for Admin's by-place analytics ---------------- */
+// Photon reverse lookup (never Nominatim) of the business's own markers. Never typed text, never where people are.
 // Quiet: no messages; if Photon is down it tries again the next time the dashboard opens.
 var _placeTried = {};
 function reversePlace(lat, lng){
@@ -1081,26 +1077,20 @@ function reversePlace(lat, lng){
     }, function(){ clearTimeout(t); return null; });
 }
 function placeFill(){
-  if (state() !== 'verified' || !navigator.onLine) return;
-  var jobs = [];
-  // The business's own pin.
-  var loc = bizLoc();
-  if (loc && FCP && 'biz_country' in FCP && !FCP.biz_country && !_placeTried.biz) {
-    _placeTried.biz = 1;
-    jobs.push(function(){ return reversePlace(loc.lat, loc.lng).then(function(p){ if (!p) return;
-      return saveFcp({ biz_town:p.town, biz_region:p.region, biz_province:p.province, biz_country:p.country, biz_country_code:p.country_code }); }); });
-  }
-  // Events with their own place (a show out of town counts where it happens). A few per visit.
-  ((D && D.events) || []).filter(function(e){ return e.lat != null && 'place_country' in e && !e.place_country && !_placeTried['e:' + e.id]; }).slice(0, 5).forEach(function(e){
-    _placeTried['e:' + e.id] = 1;
-    jobs.push(function(){ return reversePlace(e.lat, e.lng).then(function(p){ if (!p) return;
-      var row = { place_town:p.town, place_region:p.region, place_province:p.province, place_country:p.country, place_country_code:p.country_code };
-      return sb().from('friend_calendar_events').update(row).eq('id', e.id).eq('by_user_id', ME.id).then(function(r){ if (!r.error) Object.assign(e, row); }); }); });
-  });
-  // One at a time, gently.
-  jobs.reduce(function(p, job){ return p.then(job).then(null, function(){}); }, Promise.resolve());
+  // The server lists this business's markers (its pin, events, bounties, public spots) whose place is missing or was
+  // looked up for a pin that has since moved (as_biz_place_missing, SQL 125). Look each up, one at a time, and save it.
+  var c = sb(); if (!c || state() !== 'verified' || !navigator.onLine || _placeTried.busy) return;
+  _placeTried.busy = 1;
+  c.rpc('as_biz_place_missing', { p_limit:8 }).then(function(r){
+    var list = (Array.isArray(r.data) ? r.data : []).filter(function(m){ return !_placeTried[m.target_type + ':' + m.target_id + ':' + m.lat + ',' + m.lng]; });
+    return list.reduce(function(p, m){ return p.then(function(){
+      _placeTried[m.target_type + ':' + m.target_id + ':' + m.lat + ',' + m.lng] = 1;
+      return reversePlace(m.lat, m.lng).then(function(pl){ if (!pl) return;
+        return c.rpc('as_biz_place_set', { p_type:m.target_type, p_id:m.target_id, p_lat:m.lat, p_lng:m.lng, p_town:pl.town, p_region:pl.region,
+          p_province:pl.province, p_country:pl.country, p_country_code:pl.country_code }); });
+    }).then(null, function(){}); }, Promise.resolve());
+  }).then(function(){ _placeTried.busy = 0; }, function(){ _placeTried.busy = 0; });
 }
-
 /* ---------------- start ---------------- */
 (function(){ try { var q = new URLSearchParams(location.search), rc = q.get('redeem'); if (rc) { COUNTER.code = rc.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8); COUNTER.auto = true; TAB = 'counter'; history.replaceState(null, '', location.pathname + '#counter'); } } catch (e) {} })();
 if (window.ASHeader) ASHeader.mount('#as-header', { app:'business', title:'Business', theme:'auto', onSignIn:signInSheet });
