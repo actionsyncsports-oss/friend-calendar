@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05p · outdoors</div>
+<div class="stamp">V05q · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2892,7 +2892,7 @@ function usePickedSpot(p){ location.href = pickBackUrl(p); }
 // A separate map, like Friend Calendar's separate My spots calendar: businesses you follow, or that offer
 // something you like ("Offers burgers · you like burgers"). Their events and bounties at outdoor spots also
 // show on the outdoors map. Works signed out (no follows or likes then, so it shows everything nearby).
-var MODE = 'out', BIZ = { biz:[], events:[], bounties:[] }, _bizBox = null, _bizLayer = L.layerGroup().addTo(map), BIZ_ALL = false, BIZ_BTY = false, CATL = {};
+var MODE = 'out', BIZ = { biz:[], events:[], bounties:[] }, _bizBox = null, _bizLayer = L.layerGroup().addTo(map), BIZ_ALL = false, BIZ_BTY = false, BIZ_PICK = '', CATL = {};
 var BIZ_ICON = { bar:'🍺', restaurant:'🍽️', cafe:'☕', venue:'🎤', gym:'🏋️', shop:'🛍️', guide:'🧭', club:'👥', dogwalk:'🐕', petcare:'🐾', rental:'🚲', lessons:'🎓', repair:'🔧', lodging:'🏕️', bakery:'🥐', brewery:'🍻', gearshop:'🚲', hall:'🎖️', resort:'🎿', trailsoc:'🌲', park:'🏞️', other:'🏪' };
 var BIZ_TYPE = { bar:'Bar or pub', restaurant:'Restaurant', cafe:'Café', venue:'Venue', gym:'Gym or studio', shop:'Other shop', guide:'Guide or outfitter', club:'Club or league', dogwalk:'Dog walking & pet sitting', petcare:'Pet care & training', rental:'Rentals', lessons:'Lessons & coaching', repair:'Repair & tuning', lodging:'Campground or lodging', bakery:'Bakery', brewery:'Brewery, cidery or distillery', gearshop:'Gear or bike shop', hall:'Legion, Eagles, Lions or other club hall', resort:'Ski resort or bike park', trailsoc:'Trail society or land trust', park:'Park or conservation area', other:'Local business' };
 // What businesses offer, in words: read from Friend Calendar's shared list without loading it as a script
@@ -2909,7 +2909,8 @@ function bizWhy(b){
   else if (m.length) out.push('Offers ' + m.slice(0, 3).join(', ').toLowerCase() + ' · things you like');
   return out.join(' · ');
 }
-function forYou(b){ return b.following || (b.match && b.match.length); }
+// For you = places you follow + places that offer what you're into (matched, never paid). BIZ_PICK narrows it to one: 'f' or 'i'.
+function forYou(b){ var f = !!b.following, i = !!(b.match && b.match.length); return BIZ_PICK === 'f' ? f : BIZ_PICK === 'i' ? i : f || i; }
 // An event belongs in "For you" if you're going, you follow the business, or the business offers what you like.
 function evForYou(e){ var b = bizById(e.business_id); return BIZ_ALL || !ME || e.mine_going || e.following || !!(b && forYou(b)); }
 function bizShown(){ return BIZ.biz.filter(function(b){ return BIZ_ALL || !ME || forYou(b); }); }
@@ -3069,7 +3070,9 @@ function renderCrew(){
 document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-crewtab]'); if (b && MODE === 'crew') { CREW_TAB = b.dataset.crewtab; _crewMarkers = {}; _crewLayer.clearLayers(); render(); document.getElementById('feed').scrollTop = 0; } });
 document.getElementById('feed').addEventListener('click', function(e){ var r = e.target.closest('[data-crew]'); if (r && MODE === 'crew') { var x = (document.getElementById('feed')._crew || [])[+r.dataset.crew]; if (x) openCrew(x); } });
 function renderBiz(){
-  document.getElementById('tabs').innerHTML = '<button class="fchip' + (BIZ_ALL || BIZ_BTY ? '' : ' on') + '" data-bzall="0">★ For you</button><button class="fchip' + (BIZ_ALL && !BIZ_BTY ? ' on' : '') + '" data-bzall="1">All local</button>'
+  document.getElementById('tabs').innerHTML = '<button class="fchip' + (BIZ_ALL || BIZ_BTY || BIZ_PICK ? '' : ' on') + '" data-bzall="0">★ For you</button>'
+    + (ME ? '<button class="fchip' + (BIZ_PICK === 'f' && !BIZ_ALL ? ' on' : '') + '" data-bzall="f">Following</button><button class="fchip' + (BIZ_PICK === 'i' && !BIZ_ALL ? ' on' : '') + '" data-bzall="i">You’re into</button>' : '')
+    + '<button class="fchip' + (BIZ_ALL && !BIZ_BTY ? ' on' : '') + '" data-bzall="1">All local</button>'
     + '<button class="fchip' + (BIZ_BTY ? ' on' : '') + '" data-bzall="b">🎯 Bounties' + (BIZ.bounties.length ? ' · ' + BIZ.bounties.length : '') + '</button>';
   if (BIZ_BTY) { renderBounties(); return; }
   var bs = bizShown().map(function(b){ return { b:b, d:distTo(b) }; }).sort(function(a, c){ return a.d - c.d; });
@@ -3077,7 +3080,7 @@ function renderBiz(){
   var evs = BIZ.events.filter(function(e){ return evForYou(e) || shownIds[e.business_id]; })
     .sort(function(a, c){ return (c.mine_going ? 1 : 0) - (a.mine_going ? 1 : 0) || (a.date < c.date ? -1 : a.date > c.date ? 1 : 0); });
   var bys = BIZ.bounties.slice().sort(function(a, c){ return distTo(a) - distTo(c); });
-  document.getElementById('fh-l').textContent = bs.length + (bs.length === 1 ? ' business' : ' businesses') + (BIZ_ALL || !ME ? ' nearby' : ' for you');
+  document.getElementById('fh-l').textContent = bs.length + (bs.length === 1 ? ' business' : ' businesses') + (BIZ_ALL || !ME ? ' nearby' : BIZ_PICK === 'f' ? ' you follow' : BIZ_PICK === 'i' ? ' offering what you’re into' : ' for you');
   document.getElementById('fh-r').textContent = evs.length + ' events · ' + bys.length + ' bounties';
   var h = '';
   if (!ME) h += '<div class="note" style="margin-top:0">Sign in to see the places you follow and the ones that offer what you like. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
@@ -3119,11 +3122,11 @@ function bountyRowHtml(y){
     + '<div class="mt">' + (y.my_code ? claimLine(y) : (y.max_claims - y.claims) + ' left · until ' + esc(shortDay(y.ends))) + ' · ' + km(distTo(y)) + ' away</div></div></div>';
 }
 function shortDay(d){ return new Date(d + 'T12:00:00').toLocaleDateString('en', { month:'short', day:'numeric' }); }
-document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-bzall]'); if (b && MODE === 'biz') { BIZ_BTY = b.dataset.bzall === 'b'; BIZ_ALL = b.dataset.bzall !== '0'; drawBizMarkers(); render(); document.getElementById('feed').scrollTop = 0; } });
+document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-bzall]'); if (b && MODE === 'biz') { var v = b.dataset.bzall; BIZ_BTY = v === 'b'; BIZ_ALL = v === '1' || v === 'b'; BIZ_PICK = v === 'f' || v === 'i' ? v : ''; drawBizMarkers(); render(); document.getElementById('feed').scrollTop = 0; } });
 document.getElementById('feed').addEventListener('click', function(e){
   var t = e.target.closest('[data-bz],[data-be],[data-by],[data-bzall]'); if (!t) return;
   e.preventDefault();
-  if (t.dataset.bzall) { BIZ_ALL = true; BIZ_BTY = false; drawBizMarkers(); render(); }
+  if (t.dataset.bzall) { BIZ_ALL = true; BIZ_BTY = false; BIZ_PICK = ''; drawBizMarkers(); render(); }
   else if (t.dataset.bz) openBiz(t.dataset.bz); else if (t.dataset.be) openBizEvent(t.dataset.be); else openBounty(t.dataset.by);
 });
 function sheetOpen(html, lat, lng){
