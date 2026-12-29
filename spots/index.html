@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S06';
+var STAMP = 'S07';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -970,6 +970,8 @@ function openView(id){
     }
     d.items.forEach(function(i){ i.mine = !!d.spot.mine; i.spotOther = !d.spot.mine; });
     VW = d; renderView(true);
+    // Business analytics (SQL 123): count views of official business spots, not your own. Helper lives in the shared auth file.
+    if (d.spot.official && !d.spot.mine) { try { window.ASBizLog && ASBizLog('map_click', 'spot', d.spot.id || id, 'spots'); } catch (e) {} }
   }, function(err){ toast(errText(err)); go('list'); });
 }
 function renderView(fit){
