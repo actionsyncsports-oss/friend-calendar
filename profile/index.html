@@ -8,9 +8,11 @@
 <meta name="theme-color" content="#f3f5f3"/>
 <link rel="icon" type="image/png" href="/icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+<script src="/actionsync-theme.js"></script>
 <script>
-// Appearance: the shared as_theme cookie (set in Settings here, read by every app on .actionsync.com), then this site's own fc_theme.
-(function(){ try { var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/), t = m ? m[1] : localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+// Appearance: the shared ASTheme (actionsync-theme.js, loaded just above) sets html[data-theme] itself. Until that file
+// is deployed, the same thing by hand: the as_theme cookie (every app on .actionsync.com), then this site's own fc_theme.
+if (!window.ASTheme) (function(){ try { var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/), t = m ? m[1] : localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
@@ -207,14 +209,18 @@ function kmUnit(){ return window.ASUnits ? ASUnits.distUnit() : 'km'; }
 // profiles.units once SQL 122 is in, otherwise it still sticks on this device). Changes on tap, no Save needed.
 // Appearance (Automatic / Light / Dark) in Settings → My area, for every app: a cookie on .actionsync.com
 // (as_theme=auto|light|dark, so the shared pick always beats an app's old local one), plus this site's fc_theme.
-function themeGet(){ var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/); if (m) return m[1]; try { var t = localStorage.getItem('fc_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
+function themeGet(){ if (window.ASTheme) return ASTheme.get(); var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/); if (m) return m[1]; try { var t = localStorage.getItem('fc_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
 function themeSet(t){
+  if (window.ASTheme) { ASTheme.set(t); return; }
   t = t === 'light' || t === 'dark' ? t : 'auto';
   var shared = /(^|\.)actionsync\.com$/i.test(location.hostname);
   document.cookie = 'as_theme=' + t + (shared ? '; Domain=actionsync.com' : '') + '; Path=/; Max-Age=' + 60 * 60 * 24 * 365 + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
   try { if (t === 'auto') localStorage.removeItem('fc_theme'); else localStorage.setItem('fc_theme', t); } catch (e) {}
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
 }
+// A change from another tab or app (ASTheme) flips the Settings chips too.
+function themeChips(t){ document.querySelectorAll('[data-theme-pick]').forEach(function(b){ var on = b.dataset.themePick === t; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+if (window.ASTheme && ASTheme.onChange) ASTheme.onChange(function(){ themeChips(ASTheme.get()); });
 function themeHtml(){
   var cur = themeGet();
   return '<div class="field"><label>Appearance</label><div class="chips" id="theme-sw" style="margin:0">'
@@ -612,7 +618,7 @@ function bind(){
     if (d.sub) { SET_SUB = d.sub; draw(); return; }
     if (d.units && window.ASUnits) { ASUnits.set(d.units); return; }
     // Flip the chips in place (no redraw, so a half-typed town stays).
-    if (d.themePick) { themeSet(d.themePick); document.querySelectorAll('[data-theme-pick]').forEach(function(b){ var on = b.dataset.themePick === d.themePick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
+    if (d.themePick) { themeSet(d.themePick); themeChips(d.themePick); return; }
     if (d.walk) { location.href = URLS.map + '?walk=' + encodeURIComponent(d.walk); return; }
     if (d.color) { saveFcp({ color:d.color }); draw(); toast('Colour saved'); return; }
     if (d.certDel != null) { var cl = (PROF.certs || []).slice(); cl.splice(+d.certDel, 1); saveProf({ certs:cl }); return; }
