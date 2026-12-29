@@ -69,6 +69,13 @@
   .stats b{display:block;font:400 24px var(--serif)}
   .stats span{font-size:11.5px;color:var(--soft);line-height:1.2;display:block}
   @media (max-width:430px){ .stats{grid-template-columns:repeat(2,1fr)} }
+  .bars{margin:6px 0}.bar{display:grid;grid-template-columns:minmax(110px,40%) 1fr 44px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+  .bar .bl{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bar .bt{height:10px;background:var(--rule);border-radius:6px;overflow:hidden}
+  .bar .bt i{display:block;height:100%;background:var(--accent);border-radius:6px}.bar .bn{text-align:right;font-variant-numeric:tabular-nums}
+  .cols{display:flex;align-items:flex-end;gap:4px;height:120px;margin:8px 0 2px}.cols>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;min-width:0}
+  .cols i{display:block;width:100%;background:var(--accent);border-radius:4px 4px 0 0}.cols span{font-size:10px;color:var(--soft);margin-top:3px;white-space:nowrap}
+  .heat{display:grid;grid-template-columns:76px repeat(7,1fr);gap:3px;margin:10px 0;font-size:11px}.heat .hh{text-align:center;color:var(--soft)}.heat .hl{color:var(--soft);align-self:center}
+  .heat .hc{height:26px;border-radius:5px;background:var(--card);border:1px solid var(--rule);display:flex;align-items:center;justify-content:center;color:var(--soft)}
   .tabs{display:flex;gap:6px;margin:14px 0 4px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.tabs::-webkit-scrollbar{display:none}
   .chip{border:1.5px solid var(--rule);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:500 14px var(--sans);cursor:pointer;white-space:nowrap;text-decoration:none}
   .chip.on{background:var(--ink);color:var(--paper);border-color:var(--ink);font-weight:700}
@@ -163,6 +170,8 @@ function eventLink(id){ return appUrl('calendar', '?e=' + encodeURIComponent(id)
 function regLink(id){ return appUrl('calendar', '?reg=' + encodeURIComponent(id)); }
 function bizLink(id){ return appUrl('calendar', '?b=' + encodeURIComponent(id)); }
 function bountyLink(id, key){ return appUrl('map', '?bounty=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(key)); }
+// The printed QR codes carry src=qr so a scan counts apart from a shared link (as_biz_log 'scan', SQL 123).
+function qrLink(u){ return u + (u.indexOf('?') >= 0 ? '&' : '?') + 'src=qr'; }
 function mapAt(lat, lng){ return appUrl('map', '?local=1&at=' + lat + ',' + lng + ',16'); }
 function guestsLink(id){ return appUrl('messenger', '?event=' + encodeURIComponent(id) + '&from=business'); }
 function dbErr(m){ return /column|relation|function|schema cache/i.test(m || '') ? 'The database needs an update for this. Tell the manager: “' + m + '”' : m; }
@@ -331,7 +340,8 @@ function renderApply(app, st){
 }
 
 /* ---------------- the dashboard ---------------- */
-var TABS = [['home','Home'], ['events','Events'], ['bounties','Bounties'], ['place','Your place'], ['spots','Spots']];
+// Tab names are linked to from Calendar and Profile (#home #events #bounties #place #spots): never rename them.
+var TABS = [['home','Home'], ['stats','Stats'], ['events','Events'], ['bounties','Bounties'], ['counter','Counter'], ['place','Your place'], ['spots','Spots']];
 function setTab(t){ TAB = t; try { history.replaceState(null, '', '#' + t); } catch (e) {} render(); window.scrollTo(0, 0); }
 function evCount(id, k){ return ((D.byEv[id] || {})[k]) || 0; }
 function sumEv(k){ return D.events.reduce(function(a, e){ return a + evCount(e.id, k); }, 0); }
@@ -346,10 +356,14 @@ function renderDash(app){
   else if (TAB === 'bounties') html += bountiesHtml();
   else if (TAB === 'place') html += placeHtml(loc);
   else if (TAB === 'spots') html += spotsHtml();
+  else if (TAB === 'stats') html += statsHtml();
+  else if (TAB === 'counter') html += counterHtml();
   else html += homeHtml(st, loc);
   app.innerHTML = html + foot();
   $$('[data-tab]', app).forEach(function(b){ b.onclick = function(){ setTab(b.dataset.tab); }; });
   bindDash(app);
+  if (TAB === 'stats') bindStats(app);
+  if (TAB === 'counter') bindCounter(app);
 }
 function leftCounts(){
   var st = D.stats || {}, run = (D.bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; }).length;
@@ -370,7 +384,7 @@ function homeHtml(st, loc){
   if (!offerKeys().length) todo.push(['🍔', 'Say what you offer', 'Burgers, live music, bike tune-ups… You come up as a suggestion when a whole crew likes what you have.', 'offers']);
   return '<div class="stats"><div><b>' + (st.followers || 0) + '</b><span>followers</span></div><div><b>' + ((st.page_opens || 0) + sumEv('opens')) + '</b><span>QR scans and links opened</span></div>'
     + '<div><b>' + sumEv('going') + '</b><span>people going</span></div><div><b>' + sumEv('plans') + '</b><span>plans made with friends</span></div></div>'
-    + '<div class="hint">' + (signed ? signed + ' signed up for your events · ' : '') + 'Totals only. You never see who follows, scanned or is going.</div>'
+    + '<div class="hint">' + (signed ? signed + ' signed up for your events · ' : '') + 'Totals only. You never see who follows, scanned or is going. <a href="#stats" data-tab="stats">See all your stats</a></div>'
     + '<div class="sec">Post</div>' + postButtons()
     + (todo.length ? '<div class="sec">Get set up</div>' + todo.map(function(t){ return '<div class="box" data-go="' + t[3] + '" style="cursor:pointer"><div class="t">' + t[0] + ' ' + t[1] + '</div><div class="m">' + t[2] + '</div></div>'; }).join('') : '')
     + '<div class="sec">Coming up</div>' + (up.length ? up.slice(0, 3).map(evRow).join('') + (up.length > 3 ? '<button class="btn ghost small" data-tab="events">All ' + up.length + ' coming up</button>' : '') : '<div class="hint">Nothing posted yet. Post your first event, and print the QR poster for the door.</div>')
@@ -435,6 +449,159 @@ function spotsHtml(){
     + '<div class="sec">Official spots</div>' + (off.length ? off.map(row).join('') : '<div class="hint">None yet.</div>')
     + (other.length ? '<div class="sec">Your other spots</div>' + other.map(row).join('') : '');
 }
+/* ---------------- stats (SQL 123: as_biz_stats) ---------------- */
+// Counts only. The server already turns any day or time-of-day cell of 1 or 2 into null ("under 3").
+var STATS = { days:30, data:null, err:null, loading:false };
+var BLOCKS = ['Early (5–9am)', 'Morning (9am–noon)', 'Midday (noon–2pm)', 'Afternoon (2–5pm)', 'Evening (5–9pm)', 'Night (9pm–5am)'];
+var BLOCK_SHORT = ['early morning', 'morning', 'middle of the day', 'afternoon', 'evening', 'night'];
+var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
+function myTz(){ try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } }
+function loadStats(){
+  var c = sb(); if (!c) { STATS.loading = false; return; }
+  STATS.err = null;
+  c.rpc('as_biz_stats', { p_days:STATS.days, p_tz:myTz() }).then(function(r){
+    STATS.loading = false;
+    if (r.error || !r.data) { STATS.err = r.error ? dbErr(r.error.message) : 'Not a verified business yet.'; STATS.data = null; }
+    else STATS.data = r.data;
+    if (TAB === 'stats') render();
+  }, function(e){ STATS.loading = false; STATS.err = (e && e.message) || 'No connection'; if (TAB === 'stats') render(); });
+}
+function tot(k){ return (STATS.data && STATS.data.totals && STATS.data.totals[k]) || 0; }
+function nfmt(n){ return n == null ? 'under 3' : String(n); }
+// Horizontal bars: items = [[label, n]], n null = under 3.
+function bars(items){
+  var max = items.reduce(function(a, x){ return Math.max(a, x[1] || 0); }, 0);
+  return '<div class="bars">' + items.map(function(x){
+    var w = x[1] == null ? 2 : max ? Math.max(x[1] ? 3 : 0, Math.round(x[1] / max * 100)) : 0;
+    return '<div class="bar"><span class="bl">' + esc(x[0]) + '</span><span class="bt"><i style="width:' + w + '%"></i></span><span class="bn">' + (x[1] == null ? '<3' : x[1]) + '</span></div>';
+  }).join('') + '</div>';
+}
+function blockBars(obj){ obj = obj || {}; return bars(BLOCKS.map(function(l, i){ return [l, obj[i] === undefined ? 0 : obj[i]]; })); }
+function dayBars(obj){ obj = obj || {}; return bars(DOW_ORDER.map(function(d){ return [DOW_LONG[d], obj[d] === undefined ? 0 : obj[d]]; })); }
+function topKey(obj){ var best = null, bn = 0; Object.keys(obj || {}).forEach(function(k){ if (obj[k] != null && obj[k] > bn) { bn = obj[k]; best = k; } }); return best; }
+function targetName(t){
+  if (t.type === 'biz') return 'Your page (follow QR and link)';
+  if (t.type === 'event') { var e = findEv(t.id); return e ? (e.special ? 'Special: ' : '') + e.title + ' · ' + longDate(e.date) : 'An event you’ve deleted'; }
+  if (t.type === 'bounty') { var y = findBy(t.id); return y ? '🎯 ' + y.title : 'A bounty you’ve deleted'; }
+  if (t.type === 'spot') { var s = (D.spots || []).filter(function(x){ return x.id === t.id; })[0]; return s ? '📍 ' + s.name : 'A spot'; }
+  return t.type;
+}
+var ITEM_COLS = [['open', 'opens'], ['scan', 'from QR'], ['map_click', 'map taps'], ['suggest_shown', 'in suggestions'], ['going', 'going'], ['plan', 'plans'], ['signup', 'sign-ups'],
+  ['follow', 'follows'], ['claim', 'claims'], ['approve', 'OK’d'], ['redeem', 'rewards given']];
+function itemLine(c){ return ITEM_COLS.filter(function(k){ return c[k[0]]; }).map(function(k){ return c[k[0]] + ' ' + k[1]; }).join(' · ') || 'Nothing yet'; }
+function statsHtml(){
+  var chips = '<div class="tabs" style="margin-top:10px">' + [[7, 'Last 7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']].map(function(x){
+    return '<button class="chip' + (STATS.days === x[0] ? ' on' : '') + '" data-days="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+  if (STATS.err) return chips + '<div class="box"><div class="t">Couldn’t load your stats</div><div class="m">' + esc(STATS.err) + '</div><div class="acts"><button class="btn small" data-days="' + STATS.days + '">Try again</button></div></div>';
+  if (!STATS.data) { if (!STATS.loading) { STATS.loading = true; setTimeout(loadStats, 0); } return chips + '<div class="empty"><span class="spin"></span></div>'; }
+  var d = STATS.data, pw = d.plan_when || {}, mw = d.made_when || {};
+  var opens = tot('open'), scans = tot('scan'), net = tot('follow') - tot('unfollow');
+  var seen = tot('suggest_shown') + tot('map_click'), acted = tot('going') + tot('plan');
+  var html = chips
+    + '<div class="stats"><div><b>' + opens + '</b><span>opens of your pages and events</span></div><div><b>' + scans + '</b><span>of those from your QR codes</span></div>'
+    + '<div><b>' + tot('map_click') + '</b><span>taps on the map</span></div><div><b>' + tot('suggest_shown') + '</b><span>times you came up as a suggestion</span></div>'
+    + '<div><b>' + tot('plan') + '</b><span>plans made with friends</span></div><div><b>' + tot('going') + '</b><span>people going</span></div>'
+    + '<div><b>' + (net > 0 ? '+' : '') + net + '</b><span>followers (' + (d.followers || 0) + ' now)</span></div><div><b>' + tot('redeem') + '</b><span>bounty rewards given</span></div></div>'
+    + '<div class="hint">Counts only, never who. One person tapping ten times counts once a day. Anything by day or time of day shows “&lt;3” when fewer than 3 people did it, so nobody can be picked out.</div>';
+  // How people found you
+  html += '<div class="sec">How people found you</div>' + bars([['QR codes', scans], ['Shared links and the app', Math.max(0, opens - scans)], ['The map', tot('map_click')], ['Suggestions tapped', tot('suggest_tap')]]);
+  // From seen to there
+  html += '<div class="sec">From seeing you to showing up</div>' + bars([['Came up (map, suggestions)', seen], ['Opened your page or event', opens], ['Going or made a plan', acted], ['Signed up', tot('signup')]])
+    + (seen && acted ? '<div class="hint">About ' + Math.max(1, Math.round(acted / Math.max(seen, opens, 1) * 100)) + ' in 100 who came across you made it into a plan.</div>' : '');
+  // When people plan to come
+  var bb = topKey(pw.blocks), bd = topKey(pw.days);
+  html += '<div class="sec">When people plan to come</div>'
+    + (bb != null || bd != null ? '<div class="hint">Busiest: ' + esc([bd != null ? DOW_LONG[bd] + 's' : '', bb != null ? 'the ' + BLOCK_SHORT[bb] : ''].filter(Boolean).join(', in ')) + '. From the times on plans and “going”.</div>' : '<div class="hint">Not enough plans yet to show a pattern.</div>')
+    + dayBars(pw.days) + blockBars(pw.blocks) + heatGrid(pw.cells || []);
+  // When people make plans and look you up
+  var lb = topKey(mw.looks), ld = topKey(mw.look_days);
+  html += '<div class="sec">When people make plans and look you up</div>'
+    + (lb != null ? '<div class="box"><div class="t">💡 Best time to post</div><div class="m">People look you up most ' + esc((ld != null ? 'on ' + DOW_LONG[ld] + 's' : '') + (ld != null ? ', ' : '') + 'in the ' + BLOCK_SHORT[lb]) + '. Post a little before then, a day or two ahead of the thing itself.</div></div>' : '')
+    + '<div class="m" style="margin:6px 0 2px">Plans made (the moment someone makes the plan, your time)</div>' + blockBars(mw.plans) + dayBars(mw.plan_days)
+    + '<div class="m" style="margin:10px 0 2px">Looked you up (opens, QR scans, map taps)</div>' + blockBars(mw.looks) + dayBars(mw.look_days);
+  // Last 12 weeks
+  var wk = d.weekly || [];
+  if (wk.length) {
+    var mx = wk.reduce(function(a, w){ return Math.max(a, (w.counts.open || 0) + (w.counts.scan || 0) + (w.counts.map_click || 0)); }, 0);
+    html += '<div class="sec">Last 12 weeks</div><div class="cols">' + wk.map(function(w){
+      var c = w.counts || {}, n = (c.open || 0) + (c.map_click || 0), dd = new Date(w.week + 'T12:00:00');
+      return '<div title="' + esc(itemLine(c)) + '"><i style="height:' + (mx ? Math.max(n ? 4 : 1, Math.round(n / mx * 100)) : 1) + '%"></i><span>' + dd.toLocaleDateString('en', { month:'short', day:'numeric' }) + '</span></div>';
+    }).join('') + '</div><div class="hint">Opens and map taps each week. Tap a week to see plans, going and follows.</div><div id="st-wk"></div>';
+  }
+  // Each event, special, bounty
+  var ts = (d.targets || []).slice().sort(function(a, b){ return sumC(b.counts) - sumC(a.counts); });
+  html += '<div class="sec">Each event, special and bounty</div>'
+    + (ts.length ? ts.map(function(t){ return '<div class="box"><div class="t">' + esc(targetName(t)) + '</div><div class="m">' + esc(itemLine(t.counts || {})) + '</div></div>'; }).join('')
+      + '<button class="btn small ghost" id="st-csv">Download as a spreadsheet</button>' : '<div class="hint">Nothing in this window yet.</div>');
+  return html;
+}
+function sumC(c){ return Object.keys(c || {}).reduce(function(a, k){ return a + (c[k] || 0); }, 0); }
+function heatGrid(cells){
+  if (!cells.length) return '';
+  var g = {}, mx = 0; cells.forEach(function(c){ g[c.dow + ':' + c.block] = c.n; if (c.n) mx = Math.max(mx, c.n); });
+  return '<div class="heat"><div></div>' + DOW_ORDER.map(function(d){ return '<div class="hh">' + DOW[d] + '</div>'; }).join('')
+    + BLOCKS.map(function(l, b){ return '<div class="hl">' + esc(l.replace(/ \(.*/, '')) + '</div>' + DOW_ORDER.map(function(d){
+      var k = d + ':' + b, n = g[k];
+      if (!(k in g)) return '<div class="hc"></div>';
+      if (n == null) return '<div class="hc" style="background:var(--accent-bg)">&lt;3</div>';
+      return '<div class="hc" style="background:color-mix(in srgb, var(--accent) ' + Math.round(20 + n / mx * 70) + '%, transparent);color:#fff">' + n + '</div>';
+    }).join(''); }).join('') + '</div>';
+}
+function bindStats(app){
+  $$('[data-days]', app).forEach(function(b){ b.onclick = function(){ STATS.days = Number(b.dataset.days); STATS.data = null; STATS.err = null; render(); }; });
+  $$('.cols>div', app).forEach(function(c, i){ c.onclick = function(){ var w = (STATS.data.weekly || [])[i]; if (w) $('#st-wk', app).innerHTML = '<div class="box"><div class="t">Week of ' + esc(longDate(w.week)) + '</div><div class="m">' + esc(ITEM_COLS.concat([['unfollow', 'unfollows']]).filter(function(k){ return k[0] in w.counts; }).map(function(k){ return nfmt(w.counts[k[0]]) + ' ' + k[1]; }).join(' · ') || 'Nothing that week') + '</div></div>'; }; });
+  var csv = $('#st-csv', app);
+  if (csv) csv.onclick = function(){
+    var rows = [['Item', 'Type'].concat(ITEM_COLS.map(function(k){ return k[1]; }))];
+    (STATS.data.targets || []).forEach(function(t){ rows.push([targetName(t), t.type].concat(ITEM_COLS.map(function(k){ return (t.counts || {})[k[0]] || 0; }))); });
+    var blob = new Blob([rows.map(function(r){ return r.map(csvCell).join(','); }).join('\n')], { type:'text/csv' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'actionsync-stats-' + STATS.days + '-days-' + TODAY + '.csv';
+    document.body.appendChild(a); a.click(); setTimeout(function(){ a.remove(); URL.revokeObjectURL(a.href); }, 1000);
+  };
+}
+
+/* ---------------- counter: give a bounty reward in the shop (SQL 123: as_counter_redeem) ---------------- */
+// The person shows their claim code, or its QR from My rewards, which opens business.actionsync.com/?redeem=CODE.
+var COUNTER = { code:'', res:null, busy:false };
+function counterHtml(){
+  return '<div class="sec">Give a reward at the counter</div>'
+    + '<div class="box"><div class="m" style="color:var(--ink)">Someone did one of your bounties and is here for their reward? Ask for their code. It’s in My rewards in their app.</div>'
+    + '<div class="field" style="margin-top:10px"><label for="ct-code">Their code</label><input id="ct-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 3FA9C1" value="' + esc(COUNTER.code) + '" style="font:600 22px var(--mono, monospace);letter-spacing:3px;text-transform:uppercase"/></div>'
+    + '<div class="acts"><button class="btn" id="ct-check"' + (COUNTER.busy ? ' disabled' : '') + '>Check it</button></div></div>'
+    + '<div id="ct-res">' + counterRes() + '</div>'
+    + '<div class="hint">Faster: scan the QR in their app with your phone’s camera. It opens this screen with the code filled in, as long as you’re signed in here. You only ever see the code and the bounty, never who they are.</div>';
+}
+function counterRes(){
+  var r = COUNTER.res; if (!r) return '';
+  if (r.err) return '<div class="err">' + esc(r.err) + '</div>';
+  if (!r.ok) return '<div class="box"><div class="t">' + (r.why === 'not_found' ? 'No claim with that code' : 'Couldn’t check it') + '</div><div class="m">' + (r.why === 'not_found' ? 'Check the letters (0 is zero, not O). It has to be a claim on one of your bounties.' : 'Only verified businesses can give rewards.') + '</div></div>';
+  var info = r.reward_info ? '<div class="m">Your reward details: ' + esc(r.reward_info) + '</div>' : '';
+  var head = '<div class="t">🎯 ' + esc(r.title) + '</div><div class="m" style="color:var(--ink)">🎁 ' + esc(r.reward) + '</div>' + info;
+  if (r.given) return '<div class="box" style="border-color:var(--accent)"><div class="t">✓ Reward given</div>' + head + '<div class="m">They get a note in the app. Hand it over!</div></div>';
+  if (r.status === 'approved') return '<div class="box" style="border-color:var(--accent)">' + head + '<div class="m">✓ Good to go.</div><div class="acts"><button class="btn" data-give="1">Give the reward</button></div></div>';
+  if (r.status === 'claimed') return '<div class="box">' + head + '<div class="m">You haven’t OK’d this claim yet (they sent a note or photo). If you’ve checked it in person, you can give it now.</div><div class="acts"><button class="btn" data-give="1">OK it and give the reward</button></div></div>';
+  if (r.status === 'redeemed') return '<div class="box">' + head + '<div class="m">⚠️ Already given' + (r.given_at ? ' on ' + esc(new Date(r.given_at).toLocaleString('en', { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })) : '') + '.</div></div>';
+  if (r.status === 'rejected') return '<div class="box">' + head + '<div class="m">You turned this claim down, so there’s no reward for it.</div></div>';
+  return '<div class="box">' + head + '</div>';
+}
+function counterCall(give){
+  var c = sb(), code = String(COUNTER.code || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (!c || !code) return;
+  COUNTER.busy = true; COUNTER.code = code; if (TAB === 'counter') render();
+  c.rpc('as_counter_redeem', { p_code:code, p_give:!!give }).then(function(r){
+    COUNTER.busy = false; COUNTER.res = r.error ? { err:dbErr(r.error.message) } : (r.data || { ok:false });
+    if (give && COUNTER.res.given) { toast('Reward given'); STATS.data = null; }
+    if (TAB === 'counter') render();
+  }, function(e){ COUNTER.busy = false; COUNTER.res = { err:(e && e.message) || 'No connection' }; if (TAB === 'counter') render(); });
+}
+function bindCounter(app){
+  var inp = $('#ct-code', app);
+  if (inp) { inp.oninput = function(){ COUNTER.code = inp.value; COUNTER.res = null; $('#ct-res', app).innerHTML = ''; }; inp.onkeydown = function(e){ if (e.key === 'Enter') counterCall(false); }; if (!COUNTER.res && !COUNTER.busy) inp.focus(); }
+  var ck = $('#ct-check', app); if (ck) ck.onclick = function(){ counterCall(false); };
+  $$('[data-give]', app).forEach(function(b){ b.onclick = function(){ b.disabled = true; counterCall(true); }; });
+  if (COUNTER.auto) { COUNTER.auto = false; counterCall(false); }
+}
+
 function findEv(id){ return D.events.filter(function(e){ return e.id === id; })[0]; }
 function findBy(id){ return (D.bounties || []).filter(function(y){ return y.id === id; })[0]; }
 function bindDash(app){
@@ -852,7 +1019,7 @@ function posterCanvas(sp, logo){
   var box = 560, qx = (W - box) / 2, qy = y + 100;
   x.fillStyle = '#ffffff'; x.fillRect(qx - 30, qy - 30, box + 60, box + 60);
   var tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-9999px;top:0'; document.body.appendChild(tmp);
-  try { new QRCode(tmp, { text:sp.link, width:box, height:box, colorDark:'#111111', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M }); var qc = tmp.querySelector('canvas'); if (qc) x.drawImage(qc, qx, qy, box, box); } catch (e) {}
+  try { new QRCode(tmp, { text:qrLink(sp.link), width:box, height:box, colorDark:'#111111', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M }); var qc = tmp.querySelector('canvas'); if (qc) x.drawImage(qc, qx, qy, box, box); } catch (e) {}
   document.body.removeChild(tmp);
   x.fillStyle = '#ffffff'; x.font = '700 40px Karla, Arial, sans-serif';
   x.fillText(sp.cta, W / 2, qy + box + 100);
@@ -894,6 +1061,7 @@ function openPoster(ev, after){
 }
 
 /* ---------------- start ---------------- */
+(function(){ try { var q = new URLSearchParams(location.search), rc = q.get('redeem'); if (rc) { COUNTER.code = rc.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8); COUNTER.auto = true; TAB = 'counter'; history.replaceState(null, '', location.pathname + '#counter'); } } catch (e) {} })();
 if (window.ASHeader) ASHeader.mount('#as-header', { app:'business', title:'Business', theme:'auto', onSignIn:signInSheet });
 window.addEventListener('hashchange', function(){ var t = (location.hash || '').replace('#', ''); if (t && t !== TAB && TABS.some(function(x){ return x[0] === t; })) { TAB = t; render(); } });
 document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && ME && $('#sheet').style.display !== 'block') reload(); });
