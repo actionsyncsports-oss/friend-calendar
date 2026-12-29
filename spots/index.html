@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S09';
+var STAMP = 'S10';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -1021,7 +1021,10 @@ function renderView(fit){
   var bb = bot.querySelector('#vw-bb'); if (bb) bb.onclick = function(){ var first = ord.filter(function(i){ return i.kind === 'line'; })[0] || ord.filter(function(i){ return i.kind === 'bailout'; })[0]; backBySheet(sp, first, items); };
   bot.querySelector('#vw-share').onclick = function(){ shareLink(sp); };
   bot.querySelector('#vw-gpx').onclick = function(){ downloadGpx(sp.name, items.filter(function(i){ return !(i.fuzz && !sp.mine); })); };
-  var rep = bot.querySelector('#vw-rep'); if (rep) rep.onclick = function(){ reportSheet(sp); };
+  var rep = bot.querySelector('#vw-rep'); if (rep) rep.onclick = function(){
+    // Shared report sheet (actionsync-auth.js ASReport, SQL 135); our own sheet until it's live.
+    if (window.ASReport && ASReport.open) ASReport.open('spot', sp.id, { label: sp.name, onSignIn: function(){ openSignIn(function(){ openView(sp.id); }); } }); else reportSheet(sp);
+  };
   if (fit) fitTo(items, sp.s != null ? [(sp.s + sp.n) / 2, (sp.w + sp.e) / 2] : null);
 }
 function spotCentre(){
