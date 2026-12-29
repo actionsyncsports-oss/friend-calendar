@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05m · outdoors</div>
+<div class="stamp">V05n · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2844,7 +2844,14 @@ function openPlan(id){
 }
 // Pick mode: Friend Calendar sent you here to choose a spot -- for a plan, the business itself, an event or a bounty.
 // Tap a place and "Use this spot", or tap anywhere on the map to drop a pin there.
-var PICK_BACK = { plan:'planresume', biz:'bizspot', event:'bizevresume', bounty:'bountyresume' };
+var PICK_BACK = { plan:'planresume' };
+// Business owners' picks go straight back to their dashboard tab (the calendar's old business sheets are gone).
+var PICK_BIZTAB = { biz:'place', event:'events', bounty:'bounties' };
+function pickBackUrl(p){
+  if (PICK_BIZTAB[PICK]) { var q = p ? '?' + placeQs(p) : '';
+    return (window.ASHeader && ASHeader.url ? ASHeader.url('business', q) : '/business/' + q) + '#' + PICK_BIZTAB[PICK]; }
+  return calUrl('/?open=' + PICK_BACK[PICK] + (p ? '&' + placeQs(p) : ''));
+}
 var PICK_WHAT = { plan:'your plan', biz:'your business', event:'your event', bounty:'your bounty' };
 var _pickPin = null;
 if (PICK) {
@@ -2852,7 +2859,7 @@ if (PICK) {
   _pb.className = 'pickbar';
   _pb.innerHTML = '📍 <b>Pick a spot for ' + PICK_WHAT[PICK] + '</b> — tap a place, or tap the map to drop a pin. <button type="button" id="pick-x">Cancel</button>';
   document.body.appendChild(_pb);
-  document.getElementById('pick-x').addEventListener('click', function(){ location.href = calUrl('/?open=' + PICK_BACK[PICK]); });
+  document.getElementById('pick-x').addEventListener('click', function(){ location.href = pickBackUrl(); });
   map.on('click', function(ev){
     if (document.getElementById('sheet').classList.contains('on')) return;
     var ll = ev.latlng, pt = { id:'pin', name:pinName(ll), lat:Math.round(ll.lat * 1e5) / 1e5, lng:Math.round(ll.lng * 1e5) / 1e5, cat:'view' };
@@ -2870,7 +2877,7 @@ function pinName(ll){
   Object.keys(PLACES).forEach(function(id){ var p = PLACES[id]; if (!p.name || p.lat == null) return; var d = map.distance(ll, [p.lat, p.lng]); if (d < bd) { bd = d; best = p; } });
   return best ? (bd < 150 ? best.name : 'Near ' + best.name) : 'Dropped pin';
 }
-function usePickedSpot(p){ location.href = calUrl('/?open=' + PICK_BACK[PICK] + '&' + placeQs(p)); }
+function usePickedSpot(p){ location.href = pickBackUrl(p); }
 
 // ---- Local: the business map, business events and bounties (fc_map_business, section 87) ----
 // A separate map, like Friend Calendar's separate My spots calendar: businesses you follow, or that offer
