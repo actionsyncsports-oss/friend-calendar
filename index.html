@@ -574,7 +574,7 @@
   </div>
   <div style="max-width:380px;margin:0 auto;padding:0 20px;">
     <h1 style="text-align:center;font:400 38px var(--serif);margin:14px 0 6px;letter-spacing:-0.01em;">
-      <span style="color:#4fb8e8">Friend</span> <span style="color:#e2862a">Calendar</span>
+      <span style="color:#e2862a">Calendar</span>
     </h1>
     <div style="text-align:center;color:var(--soft);font-size:14px;line-height:1.5;margin:0 0 22px;">
       See when your friends are actually free, all on one calendar &mdash; so planning something together takes a glance, not a group chat.
@@ -2620,6 +2620,9 @@ function logPlanAtBiz(plan){
 function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   openIds = openIds || []; opts = opts || {};
   var mapPlace = opts.mapPlace || null, draft = opts.draft || null;
+  // opts.event: inviting friends to a business's event -- its name, place and kind are filled in, and its
+  // hours are already the town's own clock (opts.hoursInPlace), so they aren't converted from yours.
+  var fromEv = opts.event || null, hoursInPlace = !!(opts.hoursInPlace || fromEv);
   _planSource = null; _planBiz = null;
   var card = document.getElementById('sheet-card');
   var invitable = activeIds().filter(function(id){ return id !== viewerId; });
@@ -2631,6 +2634,8 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   }
   card.innerHTML = '<h4>Set something up</h4>'
     + '<div style="font-size:12px;color:var(--soft);margin-bottom:10px">' + longDate(date) + '</div>'
+    + (fromEv ? '<div class="plan-card" style="margin-bottom:10px"><div class="t">📅 ' + esc(fromEv.title) + '</div><div class="m">' + esc([fromEv.biz, fromEv.when].filter(Boolean).join(' · ')) + '</div>'
+        + '<div class="m">Pick who to invite. Everything else is filled in from the event.</div></div>' : '')
     + '<div class="field"><label>What kind of plan</label><select id="plan-item"></select><div id="plan-fit" class="pairrow" style="font-size:12px;color:var(--soft)"></div></div>'
     + '<div class="field"><label>What’s the plan?</label><input type="text" id="plan-title" placeholder="e.g. Saturday hike"/></div>'
     + '<div class="row2"><div class="field"><label>From</label><select id="plan-start">' + timeOptions(start, HMIN, HMAX - 1) + '</select></div>'
@@ -2675,6 +2680,13 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   fillKinds();showFit();
   var autoTitle = titleFor(document.getElementById('plan-item').value);
   document.getElementById('plan-title').value = autoTitle;                       // pre-fill from the best match
+  if (fromEv) {   // the event's own name, place and kind (or "Something else" if its kind isn't offered)
+    var isel = document.getElementById('plan-item');
+    isel.value = fromEv.item && Array.prototype.some.call(isel.options, function(o){ return o.value === fromEv.item; }) ? fromEv.item : '';
+    showFit(); autoTitle = null;
+    document.getElementById('plan-title').value = fromEv.title || '';
+    if (fromEv.biz) document.getElementById('plan-spot').value = fromEv.biz;
+  }
   ['plan-start', 'plan-end'].forEach(function(id){ document.getElementById(id).addEventListener('change', function(){
     var cur = document.getElementById('plan-item').value, ti = document.getElementById('plan-title'), wasAuto = !ti.value || ti.value === autoTitle;
     fillKinds(cur); showFit(); showSpots();
@@ -2700,6 +2712,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     resolvePlaceTz(v).then(function(z){
       if (whereEl.value.trim() !== v || !document.body.contains(whereEl)) return;
       z = z || viewTzOn(date);
+      if (hoursInPlace) { formTz = z; hoursInPlace = false; }   // already that town's hours: nothing to convert
       var st = document.getElementById('plan-start'), en = document.getElementById('plan-end');
       var a = convertDateTimeToZone(date, Number(st.value), formTz, z), b = convertDateTimeToZone(date, Number(en.value), formTz, z);
       formTz = z;
@@ -4782,7 +4795,7 @@ document.addEventListener('click', function(e){
   var x = _fsugCtx.list[Number(b.dataset.fsugPlan != null ? b.dataset.fsugPlan : b.dataset.fsugEv)]; if (!x) return;
   var who = _fsugCtx.ids.filter(function(i){ return i !== viewerId; }), ev = b.dataset.fsugEv != null ? x.evs[0] : null;
   var key = ev ? (ev.item || x.match[0]) : x.match[0];
-  renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId));
+  renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId), { hoursInPlace:!!(ev && ev.start != null) });
   _planSource = ev ? ev.id : null;
   _planBiz = ev ? null : { id:x.f.id, name:x.f.name };
   if (window.ASBizLog) { if (ev) ASBizLog('suggest_tap', 'event', ev.id, 'suggestion'); else ASBizLog('suggest_tap', 'biz', x.f.id, 'suggestion'); }
@@ -4848,11 +4861,9 @@ function setFollow(bid, on, card){
 }
 function invitePubEvent(ev, bizName){
   var who = activeIds().filter(function(i){ return i !== viewerId && windowsFor(i, ev.date).some(function(w){ return w[0] < (ev.end || 24) && w[1] > (ev.start || 0); }); });
-  renderPlanForm(ev.date, ev.start == null ? 18 : ev.start, ev.end == null ? 21 : ev.end, who, [], townTitle(ev.area) ? ev.area : areaOf(viewerId));
+  renderPlanForm(ev.date, ev.start == null ? 18 : ev.start, ev.end == null ? 21 : ev.end, who, [], townTitle(ev.area) ? ev.area : areaOf(viewerId),
+    { event:{ title:ev.title, biz:bizName || '', item:ev.item || '', when:evWhen(ev) } });
   _planSource = ev.id;
-  document.getElementById('plan-title').value = ev.title;
-  var spot = document.getElementById('plan-spot'); if (spot && bizName) spot.value = bizName;
-  var sel = document.getElementById('plan-item'); if (ev.item && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === ev.item; })) sel.value = ev.item;
 }
 
 // A business sees Followers instead: numbers only, never names.
@@ -4904,12 +4915,12 @@ function openPubEvent(id){
     function draw(){
       var going = !!ev.interested[viewerId], fol = isFollowing(b.id) || (j.following && !mine);
       card.innerHTML = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([b.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
-        + (ev.special ? '<div style="margin-top:6px"><span class="spb">App-only special</span><span style="font-size:12px;color:var(--soft)">Just for people on Friend Calendar</span></div>' : '')
+        + (ev.special ? '<div style="margin-top:6px"><span class="spb">App-only special</span><span style="font-size:12px;color:var(--soft)">Just for people on ActionSync</span></div>' : '')
         + '<h4 style="margin:6px 0 2px">' + esc(ev.title) + '</h4>'
         + '<div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
         + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
         + (url ? '<div style="font-size:14px;margin-top:6px"><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">More info</a></div>' : '')
-        + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on Friend Calendar</div><div id="pe-extra"></div>'
+        + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on ActionSync</div><div id="pe-extra"></div>'
         + (mine ? '<div class="acts" style="margin-top:12px"><button class="btn" id="pe-qr">QR poster</button><button class="btn ghost" id="pe-home">Business tools</button></div>'
                 : '<div class="acts" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">'
                   + '<button class="btn' + (going ? ' ok' : '') + '" id="pe-go">' + (going ? 'Going ✓' : 'I’m going') + '</button>'
@@ -4958,7 +4969,7 @@ function openBizPage(id){
   if (id !== viewerId) countBizOpenOnce(id);
   sb.rpc('fc_public_business', { p_id:id }).then(function(r){
     var j = r.data;
-    if (r.error || !j) { card.innerHTML = '<h4>Not available</h4><div style="font-size:14px">This business isn’t on Friend Calendar right now.</div><button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>'; document.getElementById('bp-x').addEventListener('click', closeSheet); return; }
+    if (r.error || !j) { card.innerHTML = '<h4>Not available</h4><div style="font-size:14px">This business isn’t on ActionSync right now.</div><button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>'; document.getElementById('bp-x').addEventListener('click', closeSheet); return; }
     var mine = j.id === viewerId;
     function draw(){
       var fol = isFollowing(j.id) || j.following;
@@ -5006,10 +5017,10 @@ function renderBizTeaser(id){
   countBizOpenOnce(id);
   sb.rpc('fc_public_business', { p_id:id }).then(function(r){
     var j = r.data;
-    if (r.error || !j) { el.innerHTML = '<div class="ae" style="font-size:14px">That business isn’t on Friend Calendar right now — but you can still make an account below.</div>'; return; }
+    if (r.error || !j) { el.innerHTML = '<div class="ae" style="font-size:14px">That business isn’t on ActionSync right now — but you can still make an account below.</div>'; return; }
     el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
       + (j.events.length ? '<div style="font-weight:700;font-size:14px;margin:4px 0 2px">Coming up</div>' + j.events.slice(0, 5).map(function(e){ return '<div style="font-size:14px;margin-top:4px"><b>' + esc(e.title) + '</b> <span style="color:var(--soft)">' + esc(longDate(e.date)) + ', ' + (e.all_day || e.start_hour == null ? 'all day' : shortRange(e.start_hour, e.end_hour)) + '</span></div>'; }).join('') : '')
-      + (j.specials_hidden ? '<div style="font-size:14px;margin-top:8px"><span class="spb">App only</span>' + j.specials_hidden + ' special' + (j.specials_hidden === 1 ? '' : 's') + ' coming up, just for people on Friend Calendar.</div>' : '')
+      + (j.specials_hidden ? '<div style="font-size:14px;margin-top:8px"><span class="spb">App only</span>' + j.specials_hidden + ' special' + (j.specials_hidden === 1 ? '' : 's') + ' coming up, just for people on ActionSync.</div>' : '')
       + (j.hours ? '<div style="font-size:13px;color:var(--soft);margin-top:8px">' + openHoursLines(j.hours).map(esc).join(' · ') + '</div>' : '')
       + '<div style="font-size:14px;margin-top:10px">Make a free account below to follow ' + esc(j.name) + ' and get their events' + (j.specials_hidden ? ' and specials' : '') + ' in your calendar.</div></div>';
   });
@@ -5029,14 +5040,14 @@ function renderEventTeaser(id){
     var b = j.business || {}, ev = rowToPub(j);
     if (j.locked) {
       el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
-        + '<div><span class="spb">App-only special</span></div><div style="font-weight:700;font-size:18px;margin-top:6px">' + esc(b.name) + ' has a special just for people on Friend Calendar.</div>'
+        + '<div><span class="spb">App-only special</span></div><div style="font-weight:700;font-size:18px;margin-top:6px">' + esc(b.name) + ' has a special just for people on ActionSync.</div>'
         + '<div style="font-size:14px;margin-top:10px">Make a free account below to see the deal and follow ' + esc(b.name) + '.</div></div>';
       return;
     }
     el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
       + '<div style="font-weight:700;font-size:18px">' + esc(ev.title) + '</div><div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
       + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
-      + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on Friend Calendar</div>'
+      + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on ActionSync</div>'
       + '<div style="font-size:14px;margin-top:10px">Make a free account below to say you’re going, follow ' + esc(b.name) + ' and invite friends. Or:</div>'
       + '<button class="btn ghost" id="ae-ics" style="width:100%;margin-top:8px">Just add it to my phone’s calendar</button></div>';
     document.getElementById('ae-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
@@ -5121,7 +5132,7 @@ function openRegPage(id){
     function done(party){
       shell(head + '<div class="rp-ok">✓ You’re signed up' + (party > 1 ? ' — ' + party + ' people' : '') + '</div>'
         + '<button class="btn" id="rp-ics" style="width:100%">Add it to my calendar</button>'
-        + (viewerId ? '' : '<div style="font-size:13px;color:var(--soft);margin-top:10px">Want ' + esc(b.name) + '’s other events in your calendar, and to plan around them with friends? Make a free Friend Calendar account.</div><button class="btn ghost" id="rp-acct" style="width:100%;margin-top:6px">Make a free account</button>'));
+        + (viewerId ? '' : '<div style="font-size:13px;color:var(--soft);margin-top:10px">Want ' + esc(b.name) + '’s other events in your calendar, and to plan around them with friends? Make a free ActionSync account.</div><button class="btn ghost" id="rp-acct" style="width:100%;margin-top:6px">Make a free account</button>'));
       document.getElementById('rp-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
       var ac = document.getElementById('rp-acct'); if (ac) ac.addEventListener('click', close);
     }
@@ -5193,8 +5204,8 @@ function posterSpec(ev, b){
   if (ev.reg) return { kicker:b.name || '', title:ev.title, s1:evWhen(ev), s2:'Sign up here', link:regLink(ev.id), cta:'Scan to sign up — no account needed' };
   if (ev.bounty) return { kicker:'🎯 Bounty · ' + (b.name || ''), title:ev.title, s1:'Reward: ' + (ev.reward || ''), s2:ev.place || '', link:ev.link, cta:'Scan to claim your reward' };
   return ev.follow
-    ? { kicker:'Follow us on Friend Calendar', title:b.name || 'Us', s1:town, s2:'Our events, right in your calendar', link:bizLink(b.id), cta:'Scan to follow us and see what’s on' }
-    : ev.special ? { kicker:b.name || '', title:'App-only special', s1:evWhen(ev), s2:'Only for people on Friend Calendar', link:eventLink(ev.id), cta:'Scan to see the deal in the app' }
+    ? { kicker:'Follow us on ActionSync', title:b.name || 'Us', s1:town, s2:'Our events, right in your calendar', link:bizLink(b.id), cta:'Scan to follow us and see what’s on' }
+    : ev.special ? { kicker:b.name || '', title:'App-only special', s1:evWhen(ev), s2:'Only for people on ActionSync', link:eventLink(ev.id), cta:'Scan to see the deal in the app' }
     : { kicker:b.name || '', title:ev.title, s1:evWhen(ev), s2:ev.area ? (townTitle(ev.area) === ev.area ? ev.area : ev.area.split(',').slice(0, 2).join(',')) : '', link:eventLink(ev.id), cta:'Scan to save it, follow us, and bring friends' };
 }
 function posterCanvas(ev, b){
@@ -5222,7 +5233,7 @@ function posterCanvas(ev, b){
   x.fillStyle = '#ffffff'; x.font = '700 40px Karla, Arial, sans-serif';
   x.fillText(sp.cta, W / 2, qy + box + 100);
   // Footer: "Friend Calendar · site" centred as one line.
-  var f1 = '400 36px "Young Serif", Georgia, serif', f2 = '500 28px Karla, Arial, sans-serif', t1 = 'Friend Calendar', t2 = '  ·  ' + location.host;
+  var f1 = '400 36px "Young Serif", Georgia, serif', f2 = '500 28px Karla, Arial, sans-serif', t1 = 'ActionSync', t2 = '  ·  ' + location.host;
   x.font = f1; var w1 = x.measureText(t1).width; x.font = f2; var w2 = x.measureText(t2).width, fx = (W - w1 - w2) / 2;
   x.textAlign = 'left'; x.font = f1; x.fillStyle = '#4fb8e8'; x.fillText(t1, fx, H - 60);
   x.font = f2; x.fillStyle = '#9fb0aa'; x.fillText(t2, fx + w1, H - 60);
@@ -5234,7 +5245,7 @@ function openPoster(ev, b, back){
   card.innerHTML = (ev.bounty ? '<h4>Bounty QR code</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Put this at ' + esc(ev.place || 'the spot') + ' or hand it out when someone does the task. Scanning it claims the bounty and gives them a code to show you. Keep the link to yourself — anyone with it can claim.</div>'
       : ev.reg ? '<h4>Sign-up QR code</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Anyone who scans this goes straight to the sign-up for ' + esc(ev.title) + ' — no account needed. You see the totals and answers in Business tools → See sign-ups.</div>'
       : ev.follow ? '<h4>Follow QR code and link</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Put it by the door, on the menu, or post it online. Anyone who scans it sees your page and upcoming events and can follow you — they can make a free account right there.</div>'
-      : ev.special ? '<h4>Special poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">The poster says there’s an app-only special but not what it is. People who scan it see the deal once they’re signed in to Friend Calendar.</div>'
+      : ev.special ? '<h4>Special poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">The poster says there’s an app-only special but not what it is. People who scan it see the deal once they’re signed in to ActionSync.</div>'
       : '<h4>QR poster</h4><div style="font-size:13px;color:var(--soft);margin-bottom:6px">Print it, put it on the tables, or post it online. Anyone who scans it can see the event, follow ' + esc(b.name || 'you') + ' and invite friends — with or without an account.</div>')
     + '<div class="biz-linkrow" style="font-size:13px;margin:2px 0 6px;overflow-wrap:anywhere"><b>Link:</b> ' + esc(posterSpec(ev, b).link) + '</div>'
     + '<div id="po-wrap" style="text-align:center;color:var(--soft);font-size:13px">Making it…</div>'
@@ -5253,7 +5264,7 @@ function openPoster(ev, b, back){
   document.getElementById('po-share').addEventListener('click', function(){
     if (!blob) return;
     var file = new File([blob], name, { type:'image/png' });
-    if (navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file], title:posterSpec(ev, b).title, text:(ev.follow ? 'Follow ' + b.name + ' on Friend Calendar' : ev.special ? 'App-only special at ' + b.name : ev.title) + ' — ' + link }).catch(function(){});
+    if (navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file], title:posterSpec(ev, b).title, text:(ev.follow ? 'Follow ' + b.name + ' on ActionSync' : ev.special ? 'App-only special at ' + b.name : ev.title) + ' — ' + link }).catch(function(){});
     else download();
   });
   document.getElementById('po-copy').addEventListener('click', function(){
