@@ -223,12 +223,14 @@ function state(){
 function initials(n){ return String(n || '?').split(/\s+/).filter(function(w){ return w && !/^the$/i.test(w); }).slice(0, 2).map(function(w){ return w[0]; }).join('').toUpperCase() || '?'; }
 function logoHtml(){ var ph = safeImg(PROF && PROF.photo_url); return '<div class="lg">' + (ph ? '<img src="' + esc(ph) + '" alt=""/>' : esc(initials(bizName()))) + '</div>'; }
 
+var FCP_COLS = 'user_id,taste,open_hours,biz_lat,biz_lng,biz_address,biz_place_id', PLACE_COLS = 'biz_town,biz_region,biz_province,biz_country,biz_country_code';
 function loadMe(){
   var c = sb(); if (!c || !ME) return Promise.resolve();
   return Promise.all([
     c.from('profiles').select('kind,verified,business_type,display_name,name,location,photo_url').eq('id', ME.id).maybeSingle(),
     c.from('business_applications').select('business_name,business_type,website,location,description,claims,contact_phone,status,reviewer_note,submitted_at').eq('applicant_id', ME.id).order('submitted_at', { ascending:false }).limit(1),
-    c.from('friend_calendar_profiles').select('user_id,taste,open_hours,biz_lat,biz_lng,biz_address,biz_place_id').eq('user_id', ME.id).maybeSingle()
+    c.from('friend_calendar_profiles').select(FCP_COLS + ',' + PLACE_COLS).eq('user_id', ME.id).maybeSingle().then(function(r){
+      return r.error && /column/i.test(r.error.message || '') ? c.from('friend_calendar_profiles').select(FCP_COLS).eq('user_id', ME.id).maybeSingle() : r; })
   ]).then(function(rs){
     PROF = rs[0].data || null; APP = (rs[1].data || [])[0] || null; FCP = rs[2].error ? null : (rs[2].data || { user_id:ME.id });
   });
@@ -252,7 +254,7 @@ function loadDash(){
           spots:rs[5].error ? null : (rs[5].data || []) };
   });
 }
-function reload(){ return loadMe().then(loadDash).then(render); }
+function reload(){ return loadMe().then(loadDash).then(function(){ render(); placeFill(); }); }
 
 /* ---------------- pages ---------------- */
 function render(){
@@ -620,7 +622,7 @@ function bindDash(app){
     sb().from('friend_calendar_bounties').update({ active:false }).eq('id', b.dataset.end).eq('by_user_id', ME.id).then(function(r){ if (r.error) toast('Couldn’t end it: ' + r.error.message); else { toast('Ended'); refresh(); } });
   }); }; });
 }
-function refresh(){ return loadDash().then(render); }
+function refresh(){ return loadDash().then(function(){ render(); placeFill(); }); }
 
 /* ---------------- spot picking (place search, our place, or here) ---------------- */
 // A "where on the map" picker: our own place, a place you search for, or not on the map. Returns { get() }.
@@ -908,9 +910,11 @@ function placeForm(){
       function(){ b.disabled = false; b.textContent = 'Use where I am now (stand at the door)'; $('#bp-err', s).textContent = 'Couldn’t get your location. Search for it instead.'; }, { enableHighAccuracy:true, timeout:15000 });
   };
   function save(v, msg){
-    saveFcp({ biz_lat:v ? v.lat : null, biz_lng:v ? v.lng : null, biz_address:v ? (v.address || null) : null, biz_place_id:v ? (v.place_id || null) : null }).then(function(r){
+    var patch = { biz_lat:v ? v.lat : null, biz_lng:v ? v.lng : null, biz_address:v ? (v.address || null) : null, biz_place_id:v ? (v.place_id || null) : null };
+    if (FCP && 'biz_country' in FCP) PLACE_COLS.split(',').forEach(function(k){ patch[k] = null; });
+    saveFcp(patch).then(function(r){
       if (r.error) { $('#bp-err', s).textContent = dbErr(r.error.message); return; }
-      toast(msg); closeSheet(); render();
+      toast(msg); closeSheet(); render(); placeFill();
     });
   }
   $('#bp-save', s).onclick = function(){
@@ -1058,6 +1062,43 @@ function openPoster(ev, after){
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(sp.link).then(function(){ toast('Link copied'); }, function(){ prompt('Copy this link', sp.link); });
     else prompt('Copy this link', sp.link);
   };
+}
+
+/* ---------------- where the business and its events are (SQL 125), for Admin's by-place analytics ---------------- */
+// Photon reverse lookup (never Nominatim). Only the business's pin and its events' places, never where people are.
+// Quiet: no messages; if Photon is down it tries again the next time the dashboard opens.
+var _placeTried = {};
+function reversePlace(lat, lng){
+  var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 8000) : 0;
+  return fetch('https://photon.komoot.io/reverse?lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng) + '&lang=en&limit=1', ctl ? { signal:ctl.signal } : {})
+    .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      clearTimeout(t);
+      var pr = j && j.features && j.features[0] && j.features[0].properties; if (!pr || !pr.country) return null;
+      var isTown = pr.osm_key === 'place' && /^(city|town|village|hamlet|municipality)$/.test(pr.osm_value || pr.type || '');
+      var cut = function(v){ return v ? String(v).slice(0, 100) : null; };
+      return { town:cut(isTown ? pr.name : (pr.city || pr.town || pr.locality || pr.district)), region:cut(pr.county), province:cut(pr.state),
+               country:cut(pr.country), country_code:pr.countrycode ? String(pr.countrycode).toUpperCase().slice(0, 2) : null };
+    }, function(){ clearTimeout(t); return null; });
+}
+function placeFill(){
+  if (state() !== 'verified' || !navigator.onLine) return;
+  var jobs = [];
+  // The business's own pin.
+  var loc = bizLoc();
+  if (loc && FCP && 'biz_country' in FCP && !FCP.biz_country && !_placeTried.biz) {
+    _placeTried.biz = 1;
+    jobs.push(function(){ return reversePlace(loc.lat, loc.lng).then(function(p){ if (!p) return;
+      return saveFcp({ biz_town:p.town, biz_region:p.region, biz_province:p.province, biz_country:p.country, biz_country_code:p.country_code }); }); });
+  }
+  // Events with their own place (a show out of town counts where it happens). A few per visit.
+  ((D && D.events) || []).filter(function(e){ return e.lat != null && 'place_country' in e && !e.place_country && !_placeTried['e:' + e.id]; }).slice(0, 5).forEach(function(e){
+    _placeTried['e:' + e.id] = 1;
+    jobs.push(function(){ return reversePlace(e.lat, e.lng).then(function(p){ if (!p) return;
+      var row = { place_town:p.town, place_region:p.region, place_province:p.province, place_country:p.country, place_country_code:p.country_code };
+      return sb().from('friend_calendar_events').update(row).eq('id', e.id).eq('by_user_id', ME.id).then(function(r){ if (!r.error) Object.assign(e, row); }); }); });
+  });
+  // One at a time, gently.
+  jobs.reduce(function(p, job){ return p.then(job).then(null, function(){}); }, Promise.resolve());
 }
 
 /* ---------------- start ---------------- */
