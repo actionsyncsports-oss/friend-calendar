@@ -261,7 +261,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P19</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P20</div>';
   bind();
 }
 function go(tab){
@@ -1145,7 +1145,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P19</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P20</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1297,7 +1297,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P19</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P20</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1305,23 +1305,50 @@ function drawFriend(){
 }
 
 // ---- Signed out ----
+// Sign in, or make an account right here. Sign-up asks one thing: here for you, or running a place. Picking the place
+// sends them to the business dashboard's apply form (ASHeader.url('business'), the only apply form) once the account
+// exists. ?signup=1 opens sign-up; ?biz=1 opens it with "I run a place" already picked (the link business outreach uses).
+var SI_MODE = 'in', SI_BIZ = false, BIZ_INTENT = 'as_biz_intent';
+function bizIntent(v){ try { if (v === undefined) return localStorage.getItem(BIZ_INTENT) === '1'; if (v) localStorage.setItem(BIZ_INTENT, '1'); else localStorage.removeItem(BIZ_INTENT); } catch (e) { return false; } }
+function toBusiness(){ bizIntent(false); location.href = URLS.business; }
 function renderSignIn(msg){
   document.getElementById('tabs').style.display = 'none';
-  document.getElementById('main').innerHTML = '<div class="card"><div class="nm">Sign in to ActionSync</div>'
-    + '<div class="sub">One account for Friend Calendar, the Outdoors map, Gear and what comes next.</div>'
+  var up = SI_MODE === 'up';
+  function opt(v, ic, t, sub){ var on = SI_BIZ === v; return '<button type="button" class="row" data-si-biz="' + (v ? 1 : 0) + '" aria-pressed="' + on + '" style="' + (on ? 'border-color:var(--accent);background:var(--accent-bg)' : '') + '"><span class="ic">' + ic + '</span><span class="tx">' + t + '<small>' + sub + '</small></span><span class="go">' + (on ? '✓' : '') + '</span></button>'; }
+  document.getElementById('main').innerHTML = '<div class="card"><div class="nm">' + (up ? 'Make your ActionSync account' : 'Sign in to ActionSync') + '</div>'
+    + '<div class="sub">One account for Friend Calendar, the Outdoors map, Gear and what comes next.' + (up ? ' Free, no subscription.' : '') + '</div>'
+    + (up ? '<div class="list" style="margin-top:14px">' + opt(false, '🙋', 'I’m here for me', 'Friends, free time, trails, gear')
+        + opt(true, '🏪', 'I run a place', 'Café, pub, shop, club, trail society… you’ll set up your business next') + '</div>' : '')
     + '<div class="field" style="margin-top:14px"><label>Email</label><input type="email" id="si-em" autocomplete="email"/></div>'
-    + '<div class="field"><label>Password</label><input type="password" id="si-pw" autocomplete="current-password"/></div>'
+    + '<div class="field"><label>Password</label><input type="password" id="si-pw" autocomplete="' + (up ? 'new-password' : 'current-password') + '"/></div>'
     + '<div class="err" id="si-err">' + esc(msg || '') + '</div>'
-    + '<div class="acts"><button class="btn" id="si-go">Sign in</button><button class="btn ghost" id="si-forgot">Forgot password</button></div>'
-    + '<div class="note">New here? <a href="' + URLS.cal + '">Create a free account in Friend Calendar</a> — it works everywhere.</div></div>' + appsHtml();
+    + '<div class="acts"><button class="btn" id="si-go">' + (up ? 'Make my account' : 'Sign in') + '</button>' + (up ? '' : '<button class="btn ghost" id="si-forgot">Forgot password</button>') + '</div>'
+    + '<div class="note">' + (up ? 'Already have one? <a href="#" id="si-mode">Sign in</a>' : 'New here? <a href="#" id="si-mode">Make a free account</a> — it works in every ActionSync app.') + '</div></div>' + appsHtml();
   var err = document.getElementById('si-err');
+  document.getElementById('si-mode').onclick = function(e){ e.preventDefault(); SI_MODE = up ? 'in' : 'up'; renderSignIn(); };
+  document.querySelectorAll('[data-si-biz]').forEach(function(b){ b.onclick = function(){ var em = document.getElementById('si-em').value, pw = document.getElementById('si-pw').value; SI_BIZ = b.dataset.siBiz === '1'; renderSignIn(); document.getElementById('si-em').value = em; document.getElementById('si-pw').value = pw; }; });
   document.getElementById('si-go').onclick = function(){
-    var b = this; b.disabled = true; err.textContent = '';
-    AS.auth.signIn(document.getElementById('si-em').value, document.getElementById('si-pw').value).then(function(r){
-      b.disabled = false; if (!r.ok) { err.textContent = r.error || 'Couldn’t sign in.'; return; } load();
-    }, function(){ b.disabled = false; err.textContent = 'Couldn’t sign in — check your connection.'; });
+    var b = this, em = document.getElementById('si-em').value.trim(), pw = document.getElementById('si-pw').value;
+    if (!em || !pw) { err.textContent = 'Email and password are both needed.'; return; }
+    b.disabled = true; err.textContent = '';
+    if (!up) {
+      AS.auth.signIn(em, pw).then(function(r){
+        b.disabled = false; if (!r.ok) { err.textContent = r.error || 'Couldn’t sign in.'; return; }
+        if (bizIntent()) { toBusiness(); return; }   // picked "I run a place" at sign-up, then confirmed their email
+        load();
+      }, function(){ b.disabled = false; err.textContent = 'Couldn’t sign in — check your connection.'; });
+      return;
+    }
+    AS.auth.signUp(em, pw).then(function(r){
+      b.disabled = false; if (!r.ok) { err.textContent = r.error || 'Couldn’t make your account.'; return; }
+      bizIntent(SI_BIZ);
+      if (r.needsConfirm) { SI_MODE = 'in'; renderSignIn('Check your email to confirm your account, then sign in here.' + (SI_BIZ ? ' You’ll go straight to setting up your business.' : '')); return; }
+      if (SI_BIZ) { toBusiness(); return; }
+      load();
+    }, function(){ b.disabled = false; err.textContent = 'Couldn’t make your account — check your connection.'; });
   };
-  document.getElementById('si-forgot').onclick = function(){
+  var fg = document.getElementById('si-forgot');
+  if (fg) fg.onclick = function(){
     var em = document.getElementById('si-em').value.trim(); if (!em) { err.textContent = 'Type your email first.'; return; }
     AS.auth.requestPasswordReset(em).then(function(r){ err.textContent = r.ok ? 'Check your email for a reset link.' : r.error; });
   };
@@ -1336,12 +1363,15 @@ var QS = new URLSearchParams(location.search), FROM_KEY = FROM[QS.get('from')] ?
   if (window.ASHeader) ASHeader.mount('#as-header', { app:'profile', theme:'auto', slot:[bk], onSignIn:function(){ window.scrollTo(0, 0); var e = document.getElementById('si-em'); if (e) e.focus(); } });
 })();
 if (TABS.some(function(t){ return t[0] === QS.get('tab'); })) TAB = QS.get('tab');
+if (QS.get('biz') === '1') { SI_MODE = 'up'; SI_BIZ = true; } else if (QS.get('signup') === '1') SI_MODE = 'up';
 if (/^(area|privacy|account)$/.test(QS.get('sub') || '')) SET_SUB = QS.get('sub');
 if (QS.get('sub') === 'kids') TAB = 'pets';   // old link to Settings → My kids
 function load(){
   return AS.auth.ready().then(function(){
     ME = AS.auth.user();
     if (!ME) { renderSignIn(); return; }
+    // Signed in and came by the business link (or picked "I run a place" before confirming their email): on to the dashboard.
+    if (QS.get('biz') === '1' || bizIntent()) { toBusiness(); return; }
     var c = sb();
     return Promise.all([
       c.from('profiles').select('*').eq('id', ME.id).maybeSingle(),
