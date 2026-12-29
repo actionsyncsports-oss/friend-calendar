@@ -4800,7 +4800,7 @@ function followCardHtml(ev, withDate){
 function bindFollowCards(root, redraw){
   root.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(e){ if (e.target.closest('button')) return; openPubEvent(c.dataset.fopen); }); });
   root.querySelectorAll('[data-fgo]').forEach(function(b){ b.addEventListener('click', function(){ togglePubGoing(b.dataset.fgo); renderFollowCalendarIfOn(); renderFollowing(); if (redraw) redraw(); }); });
-  root.querySelectorAll('[data-finv]').forEach(function(b){ b.addEventListener('click', function(){ var ev = PUB_EVENTS.filter(function(x){ return x.id === b.dataset.finv; })[0]; if (ev) { invitePubEvent(ev, placeName(ev.by)); openSheet(); } }); });
+  root.querySelectorAll('[data-finv]').forEach(function(b){ b.addEventListener('click', function(){ var ev = PUB_EVENTS.filter(function(x){ return x.id === b.dataset.finv; })[0]; if (ev) { invitePubEvent(ev, placeName(ev.by), 'event_page', ev.by); openSheet(); } }); });
 }
 function renderFollowCalendarIfOn(){ if (followMode() && viewMode !== 'week') renderFollowCalendar(); }
 function openFollowDay(date){
@@ -4946,8 +4946,8 @@ function setFollow(bid, on, card){
     return true;
   });
 }
-// via: 'event_page' from the event's own page ('qr' if this visit came from its printed QR code, or its
-// business's); left empty from a My spots card.
+// via: 'event_page' from the event's own page or a My spots card ('qr' if this visit came from its printed
+// QR code, or its business's).
 function invitePubEvent(ev, bizName, via, bizId){
   var who = activeIds().filter(function(i){ return i !== viewerId && windowsFor(i, ev.date).some(function(w){ return w[0] < (ev.end || 24) && w[1] > (ev.start || 0); }); });
   renderPlanForm(ev.date, ev.start == null ? 18 : ev.start, ev.end == null ? 21 : ev.end, who, [], townTitle(ev.area) ? ev.area : areaOf(viewerId),
