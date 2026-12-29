@@ -94,6 +94,12 @@
   .s-dry{background:var(--good)} .s-damp{background:var(--larch)} .s-wet{background:var(--bad)} .s-rain{background:var(--rain)} .s-icy{background:#9fb6c9}
   .hrs{display:flex;justify-content:space-between;font-size:10.5px;color:var(--soft);margin-top:2px}
   .plan{font:700 12.5px var(--sans);color:var(--accent);text-decoration:none;white-space:nowrap}
+  .plan.soft{font-weight:500;color:var(--soft)}
+  .day.best{border-color:var(--good);box-shadow:inset 3px 0 0 var(--good)}
+  table.snow tr.best td{background:var(--good-bg)}
+  .bestbox{background:var(--good-bg);border-radius:12px;padding:10px 12px;margin:10px 0 4px;font-size:14px}
+  .bestbox a{display:block;color:inherit;text-decoration:none;margin-top:4px}
+  .bestbox .bd{font-weight:700;color:var(--accent)}
   .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--soft);margin:4px 0}
   .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px}
   .compass{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-width:230px;margin:8px auto}
@@ -738,7 +744,7 @@ function drawSpot(){
   h += '<div id="body">';
   if (S.fcErr) h += '<div class="empty">Couldn’t get the forecast — check your connection and try again.</div>';
   else if (!S.fc || !S.terr) h += '<div class="empty"><span class="spin"></span> Getting the forecast…</div>';
-  else h += S.tab === 'rock' || S.tab === 'skate' || S.tab === 'dirt' ? dryHtml(S.tab) : S.tab === 'snow' ? snowHtml() : S.tab === 'bc' ? bcHtml() : S.tab === 'water' ? waterHtml() : S.tab === 'river' ? riverHtml() : wxHtml();
+  else { BEST = []; var th = S.tab === 'rock' || S.tab === 'skate' || S.tab === 'dirt' ? dryHtml(S.tab) : S.tab === 'snow' ? snowHtml() : S.tab === 'bc' ? bcHtml() : S.tab === 'water' ? waterHtml() : S.tab === 'river' ? riverHtml() : wxHtml(); h += th.replace('%%BEST%%', function(){ return bestHtml(localToday(S.fc)); }); }
   h += '</div>';
   h += '<div class="sec">🌦 What people found here</div><div id="logs">' + logsHtml() + '</div>'
     + '<a class="btn ghost wide" style="margin-top:6px" href="' + esc($('#maplink').href) + '">Report conditions on the map</a>';
@@ -770,7 +776,14 @@ function planLink(ds){
   var s = SPOT.s, pid = s.id && /^[a-z]{1,3}\d{1,14}$/.test(s.id) ? s.id : 'pin';
   return CAL + '/?open=planat&pid=' + pid + '&lat=' + s.lat.toFixed(5) + '&lng=' + s.lng.toFixed(5) + '&pn=' + encodeURIComponent(s.name) + '&d=' + ds;
 }
-function planA(ds, txt){ return '<a class="plan" href="' + esc(planLink(ds)) + '">' + esc(txt || 'Plan it →') + '</a>'; }
+// Every day can be planned (people go out in the rain too); good days get the bold link and land in "Best days to go".
+function planA(ds, txt, good){ return '<a class="plan' + (good === false ? ' soft' : '') + '" href="' + esc(planLink(ds)) + '">' + esc(good === false ? 'Plan' : (txt || 'Plan it →')) + '</a>'; }
+var BEST = [];
+function best(ds, good, why){ if (good) BEST.push({ ds:ds, why:why || '' }); return good ? ' best' : ''; }
+function bestHtml(today){
+  if (!BEST.length) return '<div class="bestbox"><b>Best days to go:</b> nothing stands out this week — you can still plan any day below.</div>';
+  return '<div class="bestbox"><b>⭐ Best days to go</b>' + BEST.slice(0, 4).map(function(b){ return '<a href="' + esc(planLink(b.ds)) + '"><span class="bd">' + esc(dayName(b.ds, today)) + '</span>' + (b.why ? ' <span class="hint">' + esc(b.why) + '</span>' : '') + '</a>'; }).join('') + '</div>';
+}
 
 // ---- "is it dry?" tabs: rock, skatepark, trail ----
 function dryCfg(surf){
@@ -791,12 +804,12 @@ function dryHtml(surf){
   } else if (surf === 'skate') setup = '<b>' + esc(SK_SHADE[cfg.shade].label) + '</b><div class="hint" style="margin-top:2px">Concrete, puddles in the low spots</div>';
   else setup = '<b>' + esc(CANOPY[cfg.canopy].label) + '</b><div class="hint" style="margin-top:2px">' + esc(SOILS[cfg.soil].label) + '</div>';
   h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px">' + setup + '</div><button class="btn ghost small" id="setdry">' + (surf === 'rock' && (cfg.face == null || guessed) ? 'Set the wall' : 'Change') + '</button></div>';
-  h += '<div class="sec">Next 7 days · daylight</div><div class="legend">' + Object.keys(N).map(function(k){ return '<span><i class="s-' + k + '"></i>' + esc(N[k]) + '</span>'; }).join('')
+  h += '%%BEST%%<div class="sec">Next 7 days · daylight</div><div class="legend">' + Object.keys(N).map(function(k){ return '<span><i class="s-' + k + '"></i>' + esc(N[k]) + '</span>'; }).join('')
     + (surf === 'rock' ? '<span><i style="background:var(--larch);border-radius:50%;width:6px;height:6px;vertical-align:4px"></i>Sun on the wall</span>' : '') + '</div>';
   sm.days.forEach(function(d){
     var first = d.idx.length ? +H.time[d.idx[0]].slice(11, 13) : 0, last = d.idx.length ? +H.time[d.idx[d.idx.length - 1]].slice(11, 13) + 1 : 0;
-    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, sm.today)) + '</span><span class="dv"><span class="vd ' + d.cls + '">' + esc(d.v) + '</span></span>'
-      + (d.good >= 4 ? planA(d.ds) : '') + '</div>'
+    h += '<div class="day' + best(d.ds, d.good >= 4, d.v) + '"><div class="top"><span class="dn">' + esc(dayName(d.ds, sm.today)) + '</span><span class="dv"><span class="vd ' + d.cls + '">' + esc(d.v) + '</span></span>'
+      + planA(d.ds, null, d.good >= 4) + '</div>'
       + '<div class="strip">' + d.idx.map(function(k){ return '<span class="s-' + run[k].st + (run[k].sun ? ' sun' : '') + '" title="' + esc(hourTxt(+H.time[k].slice(11, 13)) + ': ' + N[run[k].st]) + '"></span>'; }).join('') + '</div>'
       + '<div class="hrs"><span>' + hShort(first) + '</span><span>' + hShort(last) + '</span></div>'
       + '<div class="dx">' + tN(d.tmax) + '° high' + (d.sun ? ' · ' + esc(d.sun) : '') + '</div></div>';
@@ -910,13 +923,13 @@ function waterHtml(){
     // lakes and rivers: wind is what matters
     var ws = H.wind_speed_10m[ni], g = H.wind_gusts_10m[ni], c = ws < 10 ? 'v-good' : ws < 20 ? 'v-mid' : 'v-bad';
     h += '<div class="hero ' + c + '"><div class="big">' + (ws < 10 ? 'Glassy — go paddle' : ws < 20 ? 'A bit of chop' : 'Windy — whitecaps likely') + '</div><div class="sub">Wind ' + wTxt(ws) + ' from the ' + DIRS_LONG[sector(H.wind_direction_10m[ni])] + (g > ws + 10 ? ', gusts ' + wN(g) : '') + '. No ocean swell here' + (mode === 'surf' ? ', so no surf forecast' : '') + ' — this is wind on open water.</div></div>';
-    h += '<div class="sec">Next 7 days · calm hours in daylight</div>';
+    h += '%%BEST%%<div class="sec">Next 7 days · calm hours in daylight</div>';
     var byD = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (byD[ds] = byD[ds] || []).push(i); });
     Object.keys(byD).sort().slice(0, 7).forEach(function(ds){
       var st = suns[ds] || [7, 18], idx = byD[ds].filter(function(i){ var hh = +H.time[i].slice(11, 13); return hh >= Math.floor(st[0]) && hh < Math.ceil(st[1]); });
       var calm = idx.filter(function(i){ return H.wind_speed_10m[i] < 10 && (H.precipitation[i] || 0) < 0.5; });
       var wmax = 0; idx.forEach(function(i){ wmax = Math.max(wmax, H.wind_gusts_10m[i] || 0); });
-      h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + (calm.length >= 4 ? 'v-good' : calm.length ? 'v-mid' : 'v-bad') + '">' + (calm.length ? calm.length + ' calm hours' : 'Windy all day') + '</span> <span class="hint">gusts to ' + Math.round(wmax) + '</span></span>' + (calm.length >= 4 ? planA(ds) : '') + '</div>'
+      h += '<div class="day' + best(ds, calm.length >= 4, calm.length + ' calm hours') + '"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + (calm.length >= 4 ? 'v-good' : calm.length ? 'v-mid' : 'v-bad') + '">' + (calm.length ? calm.length + ' calm hours' : 'Windy all day') + '</span> <span class="hint">gusts to ' + Math.round(wmax) + '</span></span>' + planA(ds, null, calm.length >= 4) + '</div>'
         + '<div class="strip">' + idx.map(function(i){ var w = H.wind_speed_10m[i]; return '<span class="' + (w < 10 ? 's-dry' : w < 20 ? 's-damp' : 's-wet') + '" title="' + esc(hourTxt(+H.time[i].slice(11, 13)) + ': ' + wTxt(w)) + '"></span>'; }).join('') + '</div></div>';
     });
     h += '<div class="legend"><span><i class="s-dry"></i>Under ' + wTxt(10) + '</span><span><i class="s-damp"></i>' + wN(10) + '–' + wN(20) + '</span><span><i class="s-wet"></i>' + wN(20) + '+</span></div>';
@@ -938,7 +951,7 @@ function waterHtml(){
   h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (face == null ? 'Beach direction not set' : 'Faces ' + dir16(face)) + '</b>' + (S.cfg.beach == null && face != null ? ' <span class="hint">(from the coastline)</span>' : '')
     + '<div class="hint" style="margin-top:2px">Sets which swells reach it and what counts as offshore wind.</div></div><button class="btn ghost small" id="setbeach">Change</button></div>';
   var tide = tides(W.m.hourly, today);
-  h += '<div class="sec">Next 7 days · daylight</div>';
+  h += '%%BEST%%<div class="sec">Next 7 days · daylight</div>';
   var byDay = {}; W.m.hourly.time.forEach(function(t){ var ds = t.slice(0, 10); if (ds >= today) (byDay[ds] = byDay[ds] || []).push(t); });
   Object.keys(byDay).sort().slice(0, 7).forEach(function(ds){
     var st = suns[ds] || [7, 18], ts = byDay[ds].filter(function(t){ var hh = +t.slice(11, 13); return hh >= Math.floor(st[0]) && hh < Math.ceil(st[1]); });
@@ -949,7 +962,7 @@ function waterHtml(){
     var v = mode === 'surf' ? RATE[bx.r][0] + (bx.r ? ' ' + wvTxt(bx.fh * 0.8).split(' ')[0] + '–' + wvTxt(bx.fh * 1.1) + ' · ' + Math.round(bx.t) + ' s · ' + bx.wq + ' ~' + hShort(+best.t.slice(11, 13)) + (bx.big ? ' · big, experts' : '') : '')
       : ['Rough', 'OK', 'Calm'][bx.pr] + (bx.pr ? ' ~' + hShort(+best.t.slice(11, 13)) + ' · waves ' + wvTxt(bx.hw || 0) + ' · wind ' + wN(bx.ws) : '');
     var vc = mode === 'surf' ? ['', 'v-bad', 'v-mid', 'v-good', 'v-good'][bx.r] : ['v-bad', 'v-mid', 'v-good'][bx.pr];
-    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + vc + '">' + esc(v) + '</span></span>' + (good ? planA(ds) : '') + '</div>'
+    h += '<div class="day' + best(ds, good, v.split(' ~')[0]) + '"><div class="top"><span class="dn">' + esc(dayName(ds, today)) + '</span><span class="dv"><span class="vd ' + vc + '">' + esc(v) + '</span></span>' + planA(ds, null, good) + '</div>'
       + '<div class="strip">' + hrs.map(function(o){ var c = mode === 'surf' ? RATE[o.x.r][1] : ['s-wet', 's-damp', 's-dry'][o.x.pr]; return '<span class="' + c + '" title="' + esc(hourTxt(+o.t.slice(11, 13)) + ': ' + (mode === 'surf' ? RATE[o.x.r][0] + ' ' + wvTxt(o.x.fh) : ['Rough', 'OK', 'Calm'][o.x.pr])) + '"></span>'; }).join('') + '</div>'
       + '<div class="hrs"><span>' + hShort(+hrs[0].t.slice(11, 13)) + '</span><span>' + hShort(+hrs[hrs.length - 1].t.slice(11, 13) + 1) + '</span></div>'
       + (tide[ds] ? '<div class="dx">🌊 ' + esc(tide[ds].join(' · ')) + '</div>' : '') + '</div>';
@@ -1214,15 +1227,15 @@ function snowHtml(){
   }).join('') + '</div>';
   h += '<div class="hint" style="display:flex;gap:8px;align-items:center"><span style="flex:1">' + (fromLift ? 'Top and base from the lifts and runs on the map. ' : 'Heights are a guess. ') + 'Last 3 days up top: ' + snTxt(t72) + ' · next 3 days: ' + snTxt(n72) + '.</span><button class="btn ghost small" id="setbands">Heights</button></div>';
   // days
-  h += '<div class="sec">Next 7 days · new snow (' + snU() + ')</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th></th></tr>';
+  h += '%%BEST%%<div class="sec">Next 7 days · new snow (' + snU() + ')</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th></th></tr>';
   var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
   Object.keys(days).sort().slice(0, 7).forEach(function(ds){
     var ix = days[ds], flMax = 0; ix.forEach(function(i){ flMax = Math.max(flMax, H.freezing_level_height[i] || 0); });
     var top = 0; ix.forEach(function(i){ top += runs[0].sn[i]; });
     // the day after a dump is the one to plan
     var prev = sum(runs[0].sn, ix[0] - 24, ix[0] - 1) + sum(runs[0].sn, ix[0], ix[0] + 9);
-    h += '<tr><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = snN(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + mmTxt(rn) + ' rain</div>' : '') + '</td>'; }).join('')
-      + '<td>' + (flMax < 50 ? 'valley' : elTxt(flMax, 50)) + '</td><td>' + (prev >= 10 ? planA(ds, 'Plan →') : '') + '</td></tr>';
+    h += '<tr class="' + best(ds, prev >= 10, snTxt(prev) + ' fresh up top') + '"><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = snN(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + mmTxt(rn) + ' rain</div>' : '') + '</td>'; }).join('')
+      + '<td>' + (flMax < 50 ? 'valley' : elTxt(flMax, 50)) + '</td><td>' + planA(ds, 'Plan →', prev >= 10) + '</td></tr>';
   });
   h += '</table>';
   // wind loading
@@ -1323,13 +1336,14 @@ function bcHtml(){
   });
   h += '</table><div class="legend" style="margin-top:6px"><span>💨 blown snow piling up (💨💨 a lot)</span><span>☀️ strong sun today — moist, crusts when it cools</span><span>💧 above freezing — wet snow</span><span>❄️ cold new snow</span></div>';
   // 7 days
-  h += '<div class="sec">Next 7 days</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th>Ridge<br>wind</th></tr>';
+  h += '%%BEST%%<div class="sec">Next 7 days</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th>Ridge<br>wind</th><th></th></tr>';
   var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
   Object.keys(days).sort().slice(0, 7).forEach(function(ds){
     var ix = days[ds], flMax = 0, wmax = 0, wdx = 0, wdy = 0;
     ix.forEach(function(i){ flMax = Math.max(flMax, H.freezing_level_height[i] || 0); var ws = H['wind_speed_' + wl.lvl][i] || 0, wd = H['wind_direction_' + wl.lvl][i] || 0; wmax = Math.max(wmax, ws); wdx += ws * Math.sin(rad(wd)); wdy += ws * Math.cos(rad(wd)); });
-    h += '<tr><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = snN(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + mmTxt(rn) + ' rain</div>' : '') + '</td>'; }).join('')
-      + '<td>' + (flMax < 50 ? 'valley' : elTxt(flMax, 50)) + '</td><td>' + wN(wmax) + ' ' + DIRS[sector(deg(Math.atan2(wdx, wdy)))] + '</td></tr>';
+    var fresh = sum(runs[0].sn, ix[0] - 24, ix[0] - 1) + sum(runs[0].sn, ix[0], ix[0] + 9), bgood = fresh >= 10 && wmax < 40 && flMax < runs[0].b.ele;
+    h += '<tr class="' + best(ds, bgood, snTxt(fresh) + ' fresh, light wind') + '"><td><b>' + esc(dayName(ds, today)) + '</b></td>' + runs.map(function(r){ var s = 0, rn = 0; ix.forEach(function(i){ s += r.sn[i]; rn += r.rn[i]; }); s = snN(s); return '<td><span class="cm' + (s ? '' : ' z') + '">' + s + '</span>' + (rn >= 2 ? '<div style="font-size:11px;color:var(--rain)">+' + mmTxt(rn) + ' rain</div>' : '') + '</td>'; }).join('')
+      + '<td>' + (flMax < 50 ? 'valley' : elTxt(flMax, 50)) + '</td><td>' + wN(wmax) + ' ' + DIRS[sector(deg(Math.atan2(wdx, wdy)))] + '</td><td>' + planA(ds, 'Plan →', bgood) + '</td></tr>';
   });
   h += '</table><div class="hint">' + (IMP() ? 'Inches' : 'Cm') + ' of new snow. Ridge wind in ' + wU() + ', from the direction shown, at ~' + elTxt(wl.lvl === '700hPa' ? 3000 : 1500, 500) + '.</div>';
   h += '<div class="sec">Wind loading · last 3 days + tomorrow</div><div class="box rose">' + roseSvg(wl.lev) + '<div style="flex:1;min-width:180px;font-size:14px"><b>Mostly from the ' + DIRS_LONG[sector(wl.from)] + '</b>, up to ' + wTxt(wl.wmax) + ' at ridge height.'
@@ -1345,11 +1359,11 @@ function wxHtml(){
   var cls = p3 >= 1 ? 'v-rain' : w > 35 ? 'v-mid' : 'v-good';
   var h = '<div class="hero ' + cls + '"><div class="big">' + wIc(H.weather_code[ni]) + ' ' + tN(T) + '° · ' + (p3 >= 0.2 ? mmTxt(p3) + ' in the next 3 h' : 'dry next few hours') + '</div>'
     + '<div class="sub">Wind ' + wTxt(w) + ' from the ' + DIRS_LONG[sector(H.wind_direction_10m[ni])] + (g > w + 10 ? ', gusts ' + wN(g) : '') + ' · humidity ' + Math.round(H.relative_humidity_2m[ni]) + '%</div></div>';
-  h += '<div class="sec">Next 7 days</div>';
+  h += '%%BEST%%<div class="sec">Next 7 days</div>';
   ds.forEach(function(d){
     var good = d.p < 1 && d.g < 50;
-    h += '<div class="day"><div class="top"><span class="dn">' + esc(dayName(d.ds, today)) + '</span><span class="dv">' + wIc(d.code) + ' <b>' + tN(d.hi) + '°</b> / ' + tN(d.lo) + '° · ' + (d.p < 0.2 ? 'dry' : mmTxt(d.p) + (d.sn >= 1 ? ' (' + snTxt(d.sn) + ' snow)' : '')) + ' · wind ' + wN(d.w) + (d.g > d.w + 10 ? '–' + wN(d.g) : '') + ' ' + wU() + '</span>'
-      + (good ? planA(d.ds) : '') + '</div></div>';
+    h += '<div class="day' + best(d.ds, good, tN(d.hi) + '°, dry') + '"><div class="top"><span class="dn">' + esc(dayName(d.ds, today)) + '</span><span class="dv">' + wIc(d.code) + ' <b>' + tN(d.hi) + '°</b> / ' + tN(d.lo) + '° · ' + (d.p < 0.2 ? 'dry' : mmTxt(d.p) + (d.sn >= 1 ? ' (' + snTxt(d.sn) + ' snow)' : '')) + ' · wind ' + wN(d.w) + (d.g > d.w + 10 ? '–' + wN(d.g) : '') + ' ' + wU() + '</span>'
+      + planA(d.ds, null, good) + '</div></div>';
   });
   h += '<div class="hint" style="margin-top:8px">Swell and wind for paddling and surf spots are next.</div>';
   return h;
