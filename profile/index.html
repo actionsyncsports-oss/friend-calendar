@@ -261,7 +261,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P21</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P22</div>';
   bind();
 }
 function go(tab){
@@ -1095,7 +1095,7 @@ function bbOwnerCard(b, link){
   return '<div class="card" style="padding:12px 14px;' + (al ? 'border-color:var(--bad);background:var(--bad-bg)' : late ? 'background:var(--warn-bg)' : 'background:var(--good-bg);border-color:var(--good)') + '">'
     + (al ? '⚠️ <b>Your friends were alerted.</b> Tap I’m back so they know you’re OK.' : late ? '⏰ <b>You’re past your Back by.</b>' : '⏰ <b>Out at ' + esc(b.where_text) + '</b>')
     + '<div class="note" style="margin:2px 0 8px">Back by ' + esc(bbWhen(b.back_by)) + (b.grace_min ? ' · friends alerted ' + b.grace_min + ' min after' : ' · friends alerted right away') + (link ? ' · <a href="?backby=' + encodeURIComponent(b.id) + '">Details</a>' : '') + '</div>'
-    + '<div class="acts" style="margin-top:0"><button class="btn small" data-bb-back="' + esc(b.id) + '">✅ I’m back</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|30">+30 min</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|60">+1 h</button><button class="btn small ghost" data-bb-cancel="' + esc(b.id) + '">Cancel</button></div></div>';
+    + '<div class="acts" style="margin-top:0"><button class="btn small" data-bb-back="' + esc(b.id) + '">✅ I’m back</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|30">+30 min</button><button class="btn small ghost" data-bb-add="' + esc(b.id) + '|60">+1 h</button><button class="btn small ghost" data-bb-cancel="' + esc(b.id) + '">Cancel</button></div>' + (link ? BB_NOTE : '') + '</div>';
 }
 function bbUpdate(id, patch, msg){
   return sb().from('as_backby').update(patch).eq('id', id).select('*').then(function(r){
@@ -1108,6 +1108,8 @@ function bbUpdate(id, patch, msg){
 // Back by history (Settings → Who can see what): every Back by you've made, newest first, so you can delete any of
 // them whenever you like. Only uses what's already allowed: you can read and delete your own as_backby rows.
 // The daily clean-up (SQL 134) also clears them on its own: 30 days after they end, 90 if never closed.
+// Legal's line (Q40a), wherever a Back by shows.
+var BB_NOTE = '<div class="note" style="margin:6px 0 0;font-size:12px">Back by just gives your friends a heads-up. It’s not a rescue service; in an emergency, call 911.</div>';
 var BBH = null;   // null = not loaded, [] = none, 'err' = couldn't load
 function loadBackByHist(){
   BBH = 'loading';
@@ -1121,7 +1123,7 @@ function bbHistHtml(){
   if (BBH === 'err') return h + '<div class="note">Couldn’t load your Back bys.</div><button class="btn small ghost" data-bbh-reload="1">Try again</button>';
   if (!BBH.length) return h + '<div class="note">No Back bys yet. When you set one, it shows here and you can delete it any time.</div>';
   var closed = BBH.filter(function(b){ return !bbOpen(b); }).length;
-  return h + '<div class="note" style="margin-top:0">Every Back by you’ve set: where you went and when. Delete any of them whenever you want. We also clear them on our own, 30 days after they end (90 if you never closed one).</div>'
+  return h + '<div class="note" style="margin-top:0">Every Back by you’ve set: where you went and when. Delete any of them whenever you want. We also clear them on our own, 30 days after they end (90 if you never closed one).</div>' + BB_NOTE
     + BBH.map(function(b){
         var st = b.status === 'back' ? '✅ Back' + (b.back_at ? ' ' + bbWhen(b.back_at) : '') : b.status === 'cancelled' ? '✖️ Cancelled' : b.status === 'alerted' ? '⚠️ Never closed (friends were alerted)' : Date.parse(b.back_by) < Date.now() ? '⏰ Never closed' : '🟢 Out now';
         return '<div class="item" style="align-items:center"><div class="f"><b>' + esc(b.where_text || 'Somewhere') + '</b><div class="s" style="font-size:13px;color:var(--soft)">'
@@ -1193,7 +1195,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P21</div>';
+  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P22</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1345,7 +1347,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P21</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P22</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
