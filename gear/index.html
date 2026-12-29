@@ -472,7 +472,7 @@ function openListing(id){
       + (it.safety ? '<details class="safety"><summary>⚠️ ' + esc(it.safety.t) + ' — read before buying</summary><div style="margin-top:6px">' + esc(it.safety.b) + '</div></details>' : '')
       + (l.brand || l.model ? '<a href="' + esc(lookUpUrl(l)) + '" target="_blank" rel="noopener">🔎 Look up this model online</a>' : '')
       + '<div id="offer-area"></div>'
-      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && ME ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
+      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && (ME || window.ASReport) ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
     var s = openSheet(h);
     s.querySelector('#x').onclick = closeSheet;
     // Shop listings (SQL 126): a Shop badge, and a view on the shop's Business dashboard (not their own views).
@@ -483,7 +483,10 @@ function openListing(id){
     });
     s.querySelector('#l-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?l=' + l.id;
       if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
-    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
+    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault();
+      // Shared report sheet (actionsync-auth.js ASReport, SQL 135): reasons, sign-in prompt and toast. Old prompt until it's live.
+      if (window.ASReport) { ASReport.open('gear', l.id, { label:l.title, onSignIn:function(){ openSignIn(); } }); return; }
+      var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
       sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
     fillGuide(s.querySelector('#l-pg'), l.item, l.brand, l.model, l.condition, l.id, l.price);
     bindBikeCheck(s);
@@ -842,13 +845,16 @@ function openMakerListing(l){
       + '<b>Listed</b><span>' + ago(l.created_at) + '</span></div>'
       + (l.description ? '<div style="white-space:pre-wrap;margin:8px 0">' + esc(l.description) + '</div>' : '')
       + '<div id="offer-area"></div>'
-      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && ME ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
+      + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && (ME || window.ASReport) ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
     var s = openSheet(h);
     s.querySelector('#x').onclick = closeSheet;
     s.querySelector('#l-shop').onclick = function(e){ e.preventDefault(); openShop(l.seller_id); };
     s.querySelector('#l-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?l=' + l.id;
       if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
-    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (not handmade, food, scam, stolen…)'); if (!why || !why.trim()) return;
+    var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault();
+      // Shared report sheet (actionsync-auth.js ASReport, SQL 135): reasons, sign-in prompt and toast. Old prompt until it's live.
+      if (window.ASReport) { ASReport.open('maker', l.id, { label:l.title, onSignIn:function(){ openSignIn(); } }); return; }
+      var why = window.prompt('What’s wrong with this listing? (not handmade, food, scam, stolen…)'); if (!why || !why.trim()) return;
       sb().from('gear_reports').insert({ listing_id:l.id, reporter_id:ME.id, reason:why.trim().slice(0, 500) }).then(function(r){ toast(r.error ? (r.error.code === '23505' ? 'You already reported this one' : 'Couldn’t send the report') : 'Thanks — an admin will look at it'); }); };
     drawMakerBuy(l, s.querySelector('#offer-area'));
   });
