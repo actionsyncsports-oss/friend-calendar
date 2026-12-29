@@ -44,7 +44,12 @@ def wr(sub, k, v):
     open(os.path.join(DATA, sub, k + '.json.gz'), 'wb').write(gzip.compress(raw, 9, mtime=0))
 
 idx = json.load(open(os.path.join(DATA, 'index.json')))
-add_p, add_g, n = {}, {}, Counter()
+add_p, add_g, n, longs = {}, {}, Counter(), []
+# Long rivers (LONG_M+) also go in data/rivers.json.gz, one small file, so an app can find a river that passes near
+# you even when its middle (where its place and line live) is in a tile far away: the Columbia at Revelstoke.
+# Each entry: id, name, k, len, tile (where its full place and line are), tiles (every tile it crosses),
+# pts (flat lat,lng about every 2 km along it; coarser on the very longest so none passes 600 points).
+LONG_M = 50000
 for src in SRCS:
     rs = json.load(open(src, encoding='utf-8'))['places']; longest = Counter()
     for r in rs:
@@ -62,6 +67,15 @@ for src in SRCS:
         p = {'id': r['id'], 'type': 'way', 'osm': int(r['id'][2:]), 'lat': r['lat'], 'lng': r['lng'], 'cat': 'river', 'k': r['kind'],
              'name': r['name'], 'len': r['len'], 'pts': samples(lines, r['len']), 't': t}
         k = key(p['lat'], p['lng'])
+        if r['len'] >= LONG_M:
+            step = max(2000, r['len'] / 600.0); lp, last = [], None
+            for l in shape:
+                for q in l:
+                    if last is None or dist(last, q) >= step: lp.append(q); last = q
+            lp.append(shape[-1][-1])
+            crossed = sorted({key(a, b) for l in shape for a, b in l} | {key(a, b) for a, b in lp})
+            longs.append({'id': p['id'], 'name': p['name'], 'k': p['k'], 'len': p['len'], 'tile': k, 'tiles': crossed,
+                          'pts': [round(v, 4) for q in lp for v in q]})
         add_p.setdefault(k, []).append(p); add_g.setdefault(k, {})[p['id']] = shape; n[r['kind']] += 1
 
 tiles, shapes = set(idx['tiles']), set(idx.get('shapes', []))
@@ -77,6 +91,9 @@ for k in sorted(shapes | set(add_g)):
     if k in add_g: cur.update(add_g[k])
     if k in add_g or len(cur) != had: wr('g', k, cur); shapes.add(k)
 idx['tiles'] = sorted(tiles); idx['shapes'] = sorted(shapes)
+raw = json.dumps({'built': idx.get('built'), 'min_len': LONG_M, 'rivers': longs}, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+open(os.path.join(DATA, 'rivers.json.gz'), 'wb').write(gzip.compress(raw, 9, mtime=0)); idx['rivers'] = 'rivers.json.gz'
+print('long rivers', len(longs), 'rivers.json.gz', len(gzip.compress(raw, 9, mtime=0)), 'bytes')
 cnt = Counter(idx.get('counts', {})); cnt['river'] = sum(len(v) for v in add_p.values()); idx['counts'] = dict(cnt)
 json.dump(idx, open(os.path.join(DATA, 'index.json'), 'w'), separators=(',', ':'))
 print('added', dict(n), 'tiles touched', len(add_p))
