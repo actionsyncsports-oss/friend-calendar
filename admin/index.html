@@ -310,14 +310,19 @@
         return '<div class="card' + (r.held ? ' hotcard' : '') + '"><div class="ph">' + (r.thumb ? '<div class="lg" data-thumb="' + i + '"></div>' : '')
           + '<div style="flex:1"><div class="t" style="font-size:16px">' + esc(r.title || k.l) + (r.held ? '<span class="pill rejected">Hidden</span>' : '') + (gone ? '<span class="pill more_info">Already down</span>' : '') + '</div>'
           + '<div class="m">' + esc([k.l + (r.kind === 'message' ? ' in ' + (r.title || 'a chat') : ''), by, r.extra ? (r.kind === 'bounty' ? 'Reward: ' + r.extra : when(r.extra + 'T12:00:00')) : '', r.place_name || '', r.posted_at ? ago(r.posted_at) : ''].filter(Boolean).join(' · ')) + '</div></div></div>'
-          + (r.kind === 'message' ? '<div class="info" style="white-space:pre-line">' + (r.quote ? esc(r.quote) : '<span class="hint">No words came with the report.</span>') + '<div class="hint" style="margin-top:4px">' + (r.verified ? '✓ Checked against the stored message.' : 'As the reporter’s phone sent it, not checked yet. Chats are end-to-end encrypted, so this is the only copy we can read.') + '</div></div>' : '')
+          + (r.kind === 'message' ? '<div class="info" style="white-space:pre-line" data-msg="' + i + '">' + (r.quote ? esc(r.quote) : '<span class="hint">No words came with the report.</span>')
+              + '<div class="hint" style="margin-top:4px">' + (r.msg_key && r.cipher ? 'Checking it with the key the reporter shared…' : 'As the reporter’s phone sent it, not checked. Chats are end-to-end encrypted, so this is the only copy we can read.') + '</div></div>' : '')
+          + (r.owner_suspended ? '<div class="m"><span class="pill rejected">Suspended</span></div>' : '')
           + (r.body ? (r.kind === 'photo' ? '<div class="m">Activity: ' + esc(r.body) + '</div>' : '<div style="margin-top:6px;white-space:pre-line">' + esc(r.body) + '</div>') : '')
           + '<div class="m" style="color:var(--busy);font-weight:700;margin-top:6px">' + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' · last ' + esc(ago(r.last_report)) + '</div>'
           + (r.reasons && r.reasons.length ? '<div class="m">' + r.reasons.slice(0, 5).map(function(x){ return '“' + esc(NEWK.indexOf(r.kind) !== -1 ? repReason(x) : x) + '”'; }).join(' · ') + '</div>' : '')
           + '<div class="acts"><button class="btn ok" data-rk="' + i + '" data-a="keep">Keep it</button>' + (gone ? '' : '<button class="btn g x" data-rk="' + i + '" data-a="remove">' + esc(k.off) + '</button>')
+          + (r.owner_id && r.owner_suspended !== undefined ? (r.owner_suspended ? '<button class="btn g" data-unsus="' + esc(r.owner_id) + '" data-n="' + esc(r.owner_name || 'this account') + '">Lift suspension</button>'
+              : '<button class="btn g x" data-sus="' + esc(r.owner_id) + '" data-n="' + esc(r.owner_name || 'this account') + '">Suspend ' + (r.kind === 'profile' ? 'account' : 'poster') + '</button>') : '')
           + (link ? '<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" href="' + esc(link) + '" target="_blank" rel="noopener">Open it</a>' : '') + '</div></div>';
       }).join('');
     REPVIEW = rows;
+    rows.forEach(function(r, i){ if (r.kind === 'message' && r.msg_key && r.cipher) checkMsg(r, b.querySelector('[data-msg="' + i + '"]')); });
     rows.forEach(function(r, i){
       if (!r.thumb) return; var el = b.querySelector('[data-thumb="' + i + '"]'); if (!el) return;
       var put = function(u){ if (u) el.innerHTML = '<img alt="" src="' + esc(u) + '">'; };
@@ -326,6 +331,30 @@
     });
   }
   var REPVIEW = [];
+  // Reported chat messages: the reporter's phone shared that ONE message's unlock key. Open the stored locked
+  // message with it here, in the browser, so we read exactly what was sent (and nothing else in the chat).
+  var SODIUM = null;
+  function sodiumReady(){
+    if (SODIUM) return SODIUM;
+    var libs = [['https://cdn.jsdelivr.net/npm/libsodium@0.7.15/dist/modules/libsodium.js', 'sha384-ed/t8oyh8ueUd20kj71mN50JoqVOXOMat3pwINOWdDFPvG+rqqFC+/Z3enFJ02Pc'],
+      ['https://cdn.jsdelivr.net/npm/libsodium-wrappers@0.7.15/dist/modules/libsodium-wrappers.js', 'sha384-Ke/M093F2nkCtYtfjMexgZEIU3S3EqPl8ZLZC52CSafBgRHrvz5ToAuVGFrWCoGy']];
+    function load(l){ return new Promise(function(ok, no){ var s = document.createElement('script'); s.src = l[0]; s.integrity = l[1]; s.crossOrigin = 'anonymous'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+    SODIUM = (window.sodium && sodium.ready ? Promise.resolve() : load(libs[0]).then(function(){ return load(libs[1]); })).then(function(){ return sodium.ready; }).then(function(){ return window.sodium; });
+    SODIUM.catch(function(){ SODIUM = null; });
+    return SODIUM;
+  }
+  function checkMsg(r, el){
+    if (!el) return;
+    sodiumReady().then(function(na){
+      var u = function(t){ return na.from_base64(t, na.base64_variants.ORIGINAL); };
+      var c = JSON.parse(r.cipher), txt = na.to_string(na.crypto_secretbox_open_easy(u(c.c), u(c.n), u(r.msg_key)));
+      var same = r.quote == null || r.quote === txt;
+      el.innerHTML = esc(txt) + '<div class="hint" style="margin-top:4px">✓ Opened with the key the reporter shared: this is exactly what was sent. Only this one message can be opened.'
+        + (same ? '' : ' The words the reporter typed in differ from it; this is the real one.') + '</div>';
+    }).catch(function(){
+      var h = el.querySelector('.hint'); if (h) h.textContent = 'The shared key didn’t open the stored message (or it was deleted), so these are the reporter’s words, not checked. Treat them with care.';
+    });
+  }
   function resolveRep(i, action){
     var r = REPVIEW[+i]; if (!r) return; var k = RK[r.kind] || { off:'Take it down', offT:'' };
     ask({ title:action === 'keep' ? 'Keep it' : k.off, danger:action !== 'keep',
@@ -440,28 +469,65 @@
 
   // ---------- Users ----------
   var USERS = [], userQ = '';
+  // ---------- Suspend (SQL 135): Supabase Auth's banned_until, so it works in every app ----------
+  var SUSP = {};
+  function loadSusp(){ return sb.rpc('as_admin_suspended').then(function(r){ SUSP = {}; (r.data || []).forEach(function(x){ SUSP[x.user_id] = x; }); }, function(){ SUSP = {}; }); }
+  function suspUntil(x){ return x.until ? 'until ' + when(x.until) : 'until lifted'; }
+  function suspendAsk(uid, name, after){
+    var d = document.createElement('div'); d.className = 'ovl'; var days = 7;
+    var opts = [[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'Until lifted']];
+    d.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><div class="t">Suspend ' + esc(name) + '?</div>'
+      + '<p class="hint">They’re signed out everywhere and can’t sign in to any ActionSync app until it ends. Their posts stay as they are; take those down separately. You can lift it any time.</p>'
+      + '<div class="chips" id="sus-d">' + opts.map(function(o){ return '<button type="button" data-d="' + o[0] + '" class="' + (o[0] === days ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'
+      + '<textarea id="sus-r" rows="3" maxlength="400" placeholder="Why? (recorded in the admin log)"></textarea><div class="err" id="sus-e"></div>'
+      + '<div class="acts"><button class="btn x2" id="sus-ok">Suspend</button><button class="btn g" id="sus-no">Cancel</button></div></div>';
+    document.body.appendChild(d);
+    d.querySelectorAll('#sus-d button').forEach(function(b){ b.onclick = function(){ days = Number(b.dataset.d); d.querySelectorAll('#sus-d button').forEach(function(x){ x.classList.toggle('on', x === b); }); }; });
+    d.querySelector('#sus-no').onclick = function(){ d.remove(); };
+    d.addEventListener('click', function(e){ if (e.target === d) d.remove(); });
+    d.querySelector('#sus-ok').onclick = function(){
+      var why = d.querySelector('#sus-r').value.trim(); if (!why) { d.querySelector('#sus-e').textContent = 'Give a reason — it goes in the admin log.'; return; }
+      var ok = this; ok.disabled = true;
+      sb.rpc('as_admin_suspend', { p_user:uid, p_days:days || null, p_reason:why }).then(function(r){
+        var e = r.error ? r.error.message : (r.data && r.data.ok === false ? r.data.error : null);
+        if (e) { ok.disabled = false; d.querySelector('#sus-e').textContent = /as_admin_suspend/.test(e) ? 'Suspending needs database section 135. Run it in Supabase, then try again.' : e; return; }
+        d.remove(); after && after();
+      });
+    };
+  }
+  function unsuspendAsk(uid, name, after){
+    ask({ title:'Lift the suspension on ' + name + '?', text:'They can sign in again straight away. Why? (recorded in the admin log)', ok:'Lift it', required:true })
+      .then(function(why){ if (why != null) act('as_admin_unsuspend', { p_user:uid, p_reason:why }, after); });
+  }
+
   function loadUsers(){
     var el = document.getElementById('list');
     el.innerHTML = '<form id="uq" class="srch"><input id="uq-in" type="search" placeholder="Name or email" aria-label="Search accounts" value="' + esc(userQ) + '"><button class="btn">Search</button></form><div id="us-body"><div class="empty">Loading…</div></div>';
     document.getElementById('uq').addEventListener('submit', function(e){ e.preventDefault(); userQ = document.getElementById('uq-in').value.trim(); loadUsers(); });
-    sb.rpc('as_list_users', { p_q:userQ, p_limit:100 }).then(function(r){
+    Promise.all([sb.rpc('as_list_users', { p_q:userQ, p_limit:100 }), loadSusp()]).then(function(rr){ var r = rr[0];
       var b = document.getElementById('us-body'); if (!b) return;
       if (r.error) { b.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
       USERS = r.data || [];
+      var sl = Object.keys(SUSP).map(function(k){ return SUSP[k]; });
+      var suspHtml = sl.length ? '<h2>Suspended now (' + sl.length + ')</h2>' + sl.map(function(x){
+        return '<div class="card"><div class="t">' + esc(x.name) + '<span class="pill rejected">Suspended</span></div><div class="m">' + esc(suspUntil(x)) + ' · since ' + esc(when(x.since)) + ' · “' + esc(x.reason) + '”</div>'
+          + '<div class="acts"><button class="btn g sm" data-unsus="' + esc(x.user_id) + '" data-n="' + esc(x.name) + '">Lift suspension</button></div></div>'; }).join('') + '<h2>Accounts</h2>' : '';
       if (!USERS.length) { b.innerHTML = '<div class="empty">No accounts match.</div>'; return; }
       var admins = USERS.filter(function(u){ return u.is_admin; }).length;
-      b.innerHTML = '<p class="hint">' + USERS.length + ' account' + (USERS.length === 1 ? '' : 's') + ' shown · ' + admins + ' admin' + (admins === 1 ? '' : 's') + '</p>'
+      b.innerHTML = suspHtml + '<p class="hint">' + USERS.length + ' account' + (USERS.length === 1 ? '' : 's') + ' shown · ' + admins + ' admin' + (admins === 1 ? '' : 's') + '</p>'
         + (admins === 1 && !userQ ? '<div class="warn">You’re the only admin. Appoint a second before you need one — the last admin can’t be removed, and there’s no other way back in.</div>' : '')
         + USERS.map(function(u){
           var mine = me && u.id === me.id;
           var kind = u.kind === 'business' ? 'Business' + (u.business_type ? ' (' + bizType(u.business_type) + ')' : '') : u.kind === 'responder' ? 'Responder' : 'Member';
-          return '<div class="card"><div class="t" style="font-size:16px">' + esc(u.name || 'No name') + (mine ? ' <span class="hint">(you)</span>' : '') + (u.is_admin ? '<span class="pill approved">Admin</span>' : '') + '</div>'
+          return '<div class="card"><div class="t" style="font-size:16px">' + esc(u.name || 'No name') + (mine ? ' <span class="hint">(you)</span>' : '') + (u.is_admin ? '<span class="pill approved">Admin</span>' : '') + (SUSP[u.id] ? '<span class="pill rejected">Suspended</span>' : '') + '</div>'
             + '<div class="m">' + esc(u.email || '') + ' · ' + kind + (u.verified ? ' ✓ verified' : '') + ' · ' + esc(u.tier || 'free') + '</div>'
             + '<div class="acts">'
             + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="ver">' + (u.verified ? 'Remove ✓' : 'Verify') + '</button>'
             + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="tier">' + (u.tier === 'pro' ? 'Set to Adventurer' : 'Make Pro') + '</button>'
             + '<button class="btn g sm" data-u="' + esc(u.id) + '" data-do="resp">' + (u.kind === 'responder' ? 'Remove responder' : 'Make responder') + '</button>'
             + '<button class="btn g sm' + (u.is_admin ? ' x' : '') + '" data-u="' + esc(u.id) + '" data-do="admin">' + (u.is_admin ? 'Remove admin' : 'Make admin') + '</button>'
+            + (mine || u.is_admin ? '' : SUSP[u.id] ? '<button class="btn g sm" data-unsus="' + esc(u.id) + '" data-n="' + esc(u.name || 'this account') + '">Lift suspension</button>'
+              : '<button class="btn g sm x" data-sus="' + esc(u.id) + '" data-n="' + esc(u.name || 'this account') + '">Suspend</button>')
             + '</div></div>';
         }).join('');
     });
@@ -1044,6 +1110,8 @@
     else if ((x = e.target.closest('[data-sw]'))) toggle(x.dataset.sw, x.dataset.on === '1');
     else if ((x = e.target.closest('[data-and]'))) { AN.days = Number(x.dataset.and); loadAn(); }
     else if ((x = e.target.closest('[data-ant]'))) { AN.trend = x.dataset.ant; drawAn(); }
+    else if ((x = e.target.closest('[data-sus]'))) suspendAsk(x.dataset.sus, x.dataset.n, function(){ draw(); });
+    else if ((x = e.target.closest('[data-unsus]'))) unsuspendAsk(x.dataset.unsus, x.dataset.n, function(){ draw(); });
     else if ((x = e.target.closest('[data-anpl]'))) { AN.plv = x.dataset.anpl; AN.pf = AN.pf.slice(0, plIdx(AN.plv)); var y3 = window.scrollY; drawAn(); window.scrollTo(0, y3); }
     else if ((x = e.target.closest('[data-anpd]'))) { var pr = (AN._pl || [])[Number(x.dataset.anpd)]; if (pr) { AN.pf = pr.path.slice(); AN.plv = AN_PL[Math.min(pr.path.length, AN_PL.length - 1)][0]; var y4 = window.scrollY; drawAn(); window.scrollTo(0, y4); } }
     else if ((x = e.target.closest('[data-anpc]'))) { var ci = Number(x.dataset.anpc); AN.pf = AN.pf.slice(0, ci); AN.plv = AN_PL[ci][0]; var y5 = window.scrollY; drawAn(); window.scrollTo(0, y5); }

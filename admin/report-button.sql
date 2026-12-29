@@ -15,6 +15,11 @@
 --      (as_report_outcomes, read with as_my_report_updates()), never who decided.
 --      Replaces as_report_inbox, as_report_inbox_named and as_report_resolve (p_id is text now: event,
 --      bounty and message ids aren't uuids). Nothing in the apps changes until they call as_report.
+--      Chat messages: the reporter's phone sends that one message's own unlock key (msg_key). Admin's page opens
+--      the stored locked message with it, so the words are checked, and only that one message can be opened.
+--      Suspend (user's pick, Q49): as_admin_suspend / as_admin_unsuspend set Supabase Auth's banned_until on the
+--      account and sign out its sessions, so a suspended person can't sign in to any app. Admins can't be
+--      suspended. Every suspension is kept in as_suspensions and the admin log.
 --      Safe to run again.
 -- =====================================================================
 
@@ -118,7 +123,8 @@ DROP FUNCTION IF EXISTS public.as_report_inbox();
 CREATE FUNCTION public.as_report_inbox()
 RETURNS TABLE (kind text, target_id text, owner_id uuid, owner_name text, title text, body text, place_name text,
                lat float8, lng float8, thumb text, status text, held boolean, reports int, reasons text[],
-               first_report timestamptz, last_report timestamptz, posted_at timestamptz, quote text, verified boolean, extra text)
+               first_report timestamptz, last_report timestamptz, posted_at timestamptz, quote text, verified boolean, extra text,
+               msg_key text, cipher text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT * FROM (
     SELECT 'photo'::text, m.id::text, m.user_id, NULL::text,
@@ -126,7 +132,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
            m.sport, m.place_name, m.lat, m.lng, COALESCE(m.thumb_path, m.path), m.privacy,
            count(*) >= 2, count(*)::int,
            array_agg(r.reason || COALESCE(': ' || NULLIF(r.note, ''), '') ORDER BY r.created_at DESC),
-           min(r.created_at), max(r.created_at), m.created_at, NULL::text, NULL::boolean, NULL::text
+           min(r.created_at), max(r.created_at), m.created_at, NULL::text, NULL::boolean, NULL::text, NULL::text, NULL::text
       FROM public.map_media m
       JOIN public.map_media_reports r ON r.media_id = m.id AND r.created_at > COALESCE(m.reviewed_at, '-infinity'::timestamptz)
      GROUP BY m.id
@@ -136,7 +142,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
            u.body, u.place_name, u.lat, u.lng, NULL, u.privacy,
            count(*) >= 2, count(*)::int,
            array_remove(array_agg(NULLIF(r.reason, '') ORDER BY r.created_at DESC), NULL),
-           min(r.created_at), max(r.created_at), u.created_at, NULL, NULL, NULL
+           min(r.created_at), max(r.created_at), u.created_at, NULL, NULL, NULL, NULL, NULL
       FROM public.as_updates u
       JOIN public.as_update_reports r ON r.update_id = u.id AND r.created_at > COALESCE(u.reviewed_at, '-infinity'::timestamptz)
      GROUP BY u.id
@@ -145,7 +151,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
            g.title, left(g.description, 400), g.town, g.lat, g.lng, g.photos -> 0 ->> 't', g.status,
            false, count(*)::int,
            array_agg(r.reason ORDER BY r.created_at DESC),
-           min(r.created_at), max(r.created_at), g.created_at, NULL, NULL, NULL
+           min(r.created_at), max(r.created_at), g.created_at, NULL, NULL, NULL, NULL, NULL
       FROM public.gear_listings g
       LEFT JOIN public.as_report_reviews v ON v.kind = 'gear' AND v.target_id = g.id
       JOIN public.gear_reports r ON r.listing_id = g.id AND r.created_at > COALESCE(v.reviewed_at, '-infinity'::timestamptz)
@@ -155,7 +161,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
            s.name, left(s.notes, 400), NULL, (s.s + s.n) / 2, (s.w + s.e) / 2, NULL, s.privacy,
            count(*) >= 2, count(*)::int,
            array_remove(array_agg(NULLIF(r.reason, '') ORDER BY r.created_at DESC), NULL),
-           min(r.created_at), max(r.created_at), s.created_at, NULL, NULL, NULL
+           min(r.created_at), max(r.created_at), s.created_at, NULL, NULL, NULL, NULL, NULL
       FROM public.as_spots s
       JOIN public.as_spot_reports r ON r.spot_id = s.id AND r.created_at > COALESCE(s.reviewed_at, '-infinity'::timestamptz)
      GROUP BY s.id
@@ -194,16 +200,18 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
                  WHEN 'profile' THEN NULL
                  ELSE (SELECT e.created_at FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
            (array_agg(f.quote ORDER BY f.created_at DESC) FILTER (WHERE f.quote IS NOT NULL))[1],
-           false,   -- set true once Admin can check the words with msg_key (Chat step 7)
+           false,   -- Admin's page sets this itself once msg_key opens the stored message
            max(CASE f.target_type
                  WHEN 'bounty' THEN (SELECT b.reward FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
                  WHEN 'event'  THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id = f.target_id)
-                 WHEN 'special' THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id = f.target_id) END)
+                 WHEN 'special' THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+           (array_agg(f.msg_key ORDER BY f.created_at DESC) FILTER (WHERE f.msg_key IS NOT NULL))[1],
+           max(CASE WHEN f.target_type = 'message' THEN (SELECT m.cipher FROM public.friend_calendar_messages m WHERE m.id = f.target_id) END)
       FROM public.flags f
      WHERE f.target_type IN ('profile', 'message', 'event', 'special', 'bounty') AND COALESCE(f.status, 'open') = 'open'
      GROUP BY f.target_type, f.target_id
   ) x (kind, target_id, owner_id, owner_name, title, body, place_name, lat, lng, thumb, status, held, reports, reasons,
-       first_report, last_report, posted_at, quote, verified, extra)
+       first_report, last_report, posted_at, quote, verified, extra, msg_key, cipher)
   WHERE COALESCE(public.as_is_admin(), false)
   ORDER BY x.reports DESC, x.last_report DESC
   LIMIT 300;
@@ -211,12 +219,14 @@ $$;
 CREATE FUNCTION public.as_report_inbox_named()
 RETURNS TABLE (kind text, target_id text, owner_id uuid, owner_name text, title text, body text, place_name text,
                lat float8, lng float8, thumb text, status text, held boolean, reports int, reasons text[],
-               first_report timestamptz, last_report timestamptz, posted_at timestamptz, quote text, verified boolean, extra text)
+               first_report timestamptz, last_report timestamptz, posted_at timestamptz, quote text, verified boolean, extra text,
+               msg_key text, cipher text, owner_suspended boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT i.kind, i.target_id, i.owner_id,
          COALESCE((SELECT public.as_person_name(p) FROM public.profiles p WHERE p.id = i.owner_id), 'An ActionSync member'),
          i.title, i.body, i.place_name, i.lat, i.lng, i.thumb, i.status, i.held, i.reports, i.reasons,
-         i.first_report, i.last_report, i.posted_at, i.quote, i.verified, i.extra
+         i.first_report, i.last_report, i.posted_at, i.quote, i.verified, i.extra, i.msg_key, i.cipher,
+         COALESCE((SELECT u.banned_until > now() FROM auth.users u WHERE u.id = i.owner_id), false)
     FROM public.as_report_inbox() i;
 $$;
 REVOKE ALL ON FUNCTION public.as_report_inbox() FROM PUBLIC, anon;
@@ -317,3 +327,74 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.as_my_report_updates(boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.as_my_report_updates(boolean) TO authenticated;
+
+-- ---- Suspend an account (Q49) ----
+CREATE TABLE IF NOT EXISTS public.as_suspensions (
+  id         bigserial PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  until      timestamptz,                          -- null = until an admin lifts it
+  reason     text NOT NULL,
+  by_admin   uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  lifted_at  timestamptz,
+  lifted_by  uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  lift_note  text
+);
+CREATE INDEX IF NOT EXISTS as_suspensions_user_idx ON public.as_suspensions (user_id, created_at DESC);
+ALTER TABLE public.as_suspensions ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.as_suspensions FROM anon, authenticated;
+
+-- p_days null = until lifted. Signs the account out everywhere; it can't sign back in while suspended.
+CREATE OR REPLACE FUNCTION public.as_admin_suspend(p_user uuid, p_days int, p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE til timestamptz;
+BEGIN
+  IF NOT COALESCE(public.as_is_admin(), false) THEN RETURN jsonb_build_object('ok', false, 'error', 'Admins only.'); END IF;
+  IF p_user IS NULL OR p_user = auth.uid() THEN RETURN jsonb_build_object('ok', false, 'error', 'You can’t suspend yourself.'); END IF;
+  IF COALESCE((SELECT is_admin FROM public.profiles WHERE id = p_user), false) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'That’s an admin. Remove their admin first.');
+  END IF;
+  IF NULLIF(trim(COALESCE(p_reason, '')), '') IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Give a reason. It goes in the admin log.'); END IF;
+  IF p_days IS NOT NULL AND (p_days < 1 OR p_days > 3650) THEN RETURN jsonb_build_object('ok', false, 'error', 'Pick 1 to 3650 days, or until lifted.'); END IF;
+  til := CASE WHEN p_days IS NULL THEN NULL ELSE now() + make_interval(days => p_days) END;
+  UPDATE auth.users SET banned_until = COALESCE(til, 'infinity'::timestamptz) WHERE id = p_user;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'No such account.'); END IF;
+  BEGIN DELETE FROM auth.sessions WHERE user_id = p_user; EXCEPTION WHEN OTHERS THEN NULL; END;
+  BEGIN DELETE FROM auth.refresh_tokens WHERE user_id = p_user::text; EXCEPTION WHEN OTHERS THEN NULL; END;
+  UPDATE public.as_suspensions SET lifted_at = now(), lifted_by = auth.uid(), lift_note = 'Replaced by a new suspension'
+   WHERE user_id = p_user AND lifted_at IS NULL;
+  INSERT INTO public.as_suspensions (user_id, until, reason, by_admin) VALUES (p_user, til, left(p_reason, 400), auth.uid());
+  INSERT INTO public.admin_actions (admin_id, action, target_type, target_id, reason)
+  VALUES (auth.uid(), 'suspend', 'user', p_user::text, left(COALESCE(p_days::text || ' days: ', 'Until lifted: ') || p_reason, 400));
+  RETURN jsonb_build_object('ok', true, 'until', til);
+END $$;
+REVOKE ALL ON FUNCTION public.as_admin_suspend(uuid, int, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.as_admin_suspend(uuid, int, text) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.as_admin_unsuspend(p_user uuid, p_reason text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT COALESCE(public.as_is_admin(), false) THEN RETURN jsonb_build_object('ok', false, 'error', 'Admins only.'); END IF;
+  IF NULLIF(trim(COALESCE(p_reason, '')), '') IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'Give a reason. It goes in the admin log.'); END IF;
+  UPDATE auth.users SET banned_until = NULL WHERE id = p_user;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error', 'No such account.'); END IF;
+  UPDATE public.as_suspensions SET lifted_at = now(), lifted_by = auth.uid(), lift_note = left(p_reason, 400)
+   WHERE user_id = p_user AND lifted_at IS NULL;
+  INSERT INTO public.admin_actions (admin_id, action, target_type, target_id, reason)
+  VALUES (auth.uid(), 'unsuspend', 'user', p_user::text, left(p_reason, 400));
+  RETURN jsonb_build_object('ok', true);
+END $$;
+REVOKE ALL ON FUNCTION public.as_admin_unsuspend(uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.as_admin_unsuspend(uuid, text) TO authenticated;
+
+-- Who's suspended right now (Admin's Users tab and report cards).
+CREATE OR REPLACE FUNCTION public.as_admin_suspended()
+RETURNS TABLE (user_id uuid, name text, until timestamptz, reason text, since timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT s.user_id, COALESCE((SELECT public.as_person_name(p) FROM public.profiles p WHERE p.id = s.user_id), 'A member'), s.until, s.reason, s.created_at
+    FROM public.as_suspensions s JOIN auth.users u ON u.id = s.user_id
+   WHERE COALESCE(public.as_is_admin(), false) AND s.lifted_at IS NULL AND u.banned_until > now()
+   ORDER BY s.created_at DESC;
+$$;
+REVOKE ALL ON FUNCTION public.as_admin_suspended() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.as_admin_suspended() TO authenticated;
