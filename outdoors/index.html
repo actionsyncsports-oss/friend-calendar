@@ -254,7 +254,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05w · outdoors</div>
+<div class="stamp">V05x · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2902,7 +2902,37 @@ function bizWhy(b){
 function forYou(b){ var f = !!b.following, i = !!(b.match && b.match.length); return BIZ_PICK === 'f' ? f : BIZ_PICK === 'i' ? i : f || i; }
 // An event belongs in "For you" if you're going, you follow the business, or the business offers what you like.
 function evForYou(e){ var b = bizById(e.business_id); return BIZ_ALL || !ME || e.mine_going || e.following || !!(b && forYou(b)); }
-function bizShown(){ return BIZ.biz.filter(function(b){ return BIZ_ALL || !ME || forYou(b); }); }
+function bizShown(){ return BIZ.biz.filter(function(b){ return (BIZ_ALL || !ME || forYou(b)) && bizTypeOk(b); }); }
+// ☰ Types in Local: hide the kinds of places you don't care about, and per kind keep "only my likes" (the business offers
+// something in your profile's likes, b.match from the server, same as You're into). Kept on this phone.
+var BIZ_OFF = {}, BIZ_LIKE = {};
+try { var _bt = JSON.parse(localStorage.getItem('as_biz_types') || '{}'); BIZ_OFF = _bt.off || {}; BIZ_LIKE = _bt.like || {}; } catch (e) {}
+function saveBizTypes(){ try { localStorage.setItem('as_biz_types', JSON.stringify({ off:BIZ_OFF, like:BIZ_LIKE })); } catch (e) {} }
+function bizTypeOk(b){ var t = b.type || 'other'; return !BIZ_OFF[t] && (!BIZ_LIKE[t] || !ME || !!(b.match && b.match.length)); }
+function bizTypeFilters(){ return Object.keys(BIZ_OFF).length + (ME ? Object.keys(BIZ_LIKE).length : 0); }
+function openBizTypes(){
+  var cnt = {}; BIZ.biz.forEach(function(b){ var t = b.type || 'other'; cnt[t] = (cnt[t] || 0) + 1; });
+  var types = Object.keys(BIZ_TYPE).filter(function(t){ return cnt[t] || BIZ_OFF[t] || BIZ_LIKE[t]; });
+  var drawn = false;
+  function draw(){
+    var keep = drawn ? document.getElementById('sheet').scrollTop : 0; drawn = true;   // tapping a kind redraws the list; stay where you were
+    var sh = sheetOpen('<div class="cat" style="color:#eab308">🏪 Local</div><h3>Which places?</h3>'
+      + '<div style="font-size:13px;color:var(--soft);margin-top:4px">Tap a kind off to hide it.' + (ME ? ' <b>Only my likes</b> keeps just the ones offering something you like (from your profile).' : '') + '</div>'
+      + (types.length ? types.map(function(t){
+          var on = !BIZ_OFF[t];
+          return '<div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span class="c' + (on ? ' on' : '') + '" data-bt="' + t + '" style="flex:1;cursor:pointer;padding:8px 10px;border-radius:10px;border:1px solid ' + (on ? 'var(--cyan)' : 'var(--border)') + ';opacity:' + (on ? 1 : 0.5) + '">' + (on ? '✓ ' : '') + (BIZ_ICON[t] || '🏪') + ' ' + esc(BIZ_TYPE[t]) + ' <span style="color:var(--soft)">· ' + (on ? (cnt[t] || 0) : 'hidden') + '</span></span>'
+            + (ME ? '<label style="display:flex;align-items:center;gap:5px;font-size:12.5px;white-space:nowrap;opacity:' + (on ? 1 : 0.4) + '"><input type="checkbox" data-bl="' + t + '"' + (BIZ_LIKE[t] ? ' checked' : '') + (on ? '' : ' disabled') + '/>Only my likes</label>' : '') + '</div>';
+        }).join('') : '<div class="empty">No local businesses in the circle yet.</div>')
+      + (bizTypeFilters() ? '<button class="btn" id="bt-reset" style="width:100%;margin-top:12px">Show every kind again</button>' : ''));
+    sh.scrollTop = keep;
+    sh.onclick = function(e){
+      var c = e.target.closest('[data-bt]'); if (c) { var t = c.dataset.bt; if (BIZ_OFF[t]) delete BIZ_OFF[t]; else BIZ_OFF[t] = 1; saveBizTypes(); drawBizMarkers(); render(); draw(); return; }
+      if (e.target.closest('#bt-reset')) { BIZ_OFF = {}; BIZ_LIKE = {}; saveBizTypes(); drawBizMarkers(); render(); draw(); }
+    };
+    sh.onchange = function(e){ var l = e.target.closest('[data-bl]'); if (!l) return; if (l.checked) BIZ_LIKE[l.dataset.bl] = 1; else delete BIZ_LIKE[l.dataset.bl]; saveBizTypes(); drawBizMarkers(); render(); };
+  }
+  draw();
+}
 function bizById(id){ return BIZ.biz.filter(function(b){ return b.id === id; })[0]; }
 function openNow(h){
   if (!h) return '';
@@ -3062,7 +3092,8 @@ function renderBiz(){
   document.getElementById('tabs').innerHTML = '<button class="fchip' + (BIZ_ALL || BIZ_BTY || BIZ_PICK ? '' : ' on') + '" data-bzall="0">★ For you</button>'
     + (ME ? '<button class="fchip' + (BIZ_PICK === 'f' && !BIZ_ALL ? ' on' : '') + '" data-bzall="f">Following</button><button class="fchip' + (BIZ_PICK === 'i' && !BIZ_ALL ? ' on' : '') + '" data-bzall="i">You’re into</button>' : '')
     + '<button class="fchip' + (BIZ_ALL && !BIZ_BTY ? ' on' : '') + '" data-bzall="1">All local</button>'
-    + '<button class="fchip' + (BIZ_BTY ? ' on' : '') + '" data-bzall="b">🎯 Bounties' + (BIZ.bounties.length ? ' · ' + BIZ.bounties.length : '') + '</button>';
+    + '<button class="fchip' + (BIZ_BTY ? ' on' : '') + '" data-bzall="b">🎯 Bounties' + (BIZ.bounties.length ? ' · ' + BIZ.bounties.length : '') + '</button>'
+    + (BIZ_BTY ? '' : '<button class="fchip' + (bizTypeFilters() ? ' on' : '') + '" data-bztypes="1">☰ Types' + (bizTypeFilters() ? ' · ' + bizTypeFilters() : '') + '</button>');
   if (BIZ_BTY) { renderBounties(); return; }
   var bs = bizShown().map(function(b){ return { b:b, d:distTo(b) }; }).sort(function(a, c){ return a.d - c.d; });
   var shownIds = {}; bs.forEach(function(x){ shownIds[x.b.id] = 1; });
@@ -3073,6 +3104,8 @@ function renderBiz(){
   document.getElementById('fh-r').textContent = evs.length + ' events · ' + bys.length + ' bounties';
   var h = '';
   if (!ME) h += '<div class="note" style="margin-top:0">Sign in to see the places you follow and the ones that offer what you like. <a href="#" data-signin="1" style="color:var(--cyan)">Sign in</a></div>';
+  if (!bs.length && bizTypeFilters() && BIZ.biz.length) h += '<div class="empty">Your ☰ Types filter is hiding the places around here. <a href="#" data-bztypes="1" style="color:var(--cyan)">Change it</a></div>';
+  else if (!ME) {}
   else if (!bs.length && !BIZ_ALL) h += '<div class="empty">No businesses you follow or that offer what you like around here yet. <a href="#" data-bzall="1" style="color:var(--cyan)">See all local businesses</a>. Follow places from their QR code or page in Friend Calendar, and add likes in your profile.</div>';
   h += bs.slice(0, 100).map(function(x){
     var b = x.b, why = bizWhy(b), ne = BIZ.events.filter(function(e){ return e.business_id === b.id; }).length;
@@ -3111,8 +3144,10 @@ function bountyRowHtml(y){
     + '<div class="mt">' + (y.my_code ? claimLine(y) : (y.max_claims - y.claims) + ' left · until ' + esc(shortDay(y.ends))) + ' · ' + km(distTo(y)) + ' away</div></div></div>';
 }
 function shortDay(d){ return new Date(d + 'T12:00:00').toLocaleDateString('en', { month:'short', day:'numeric' }); }
+document.getElementById('tabs').addEventListener('click', function(e){ if (MODE === 'biz' && e.target.closest('[data-bztypes]')) { openBizTypes(); return; } });
 document.getElementById('tabs').addEventListener('click', function(e){ var b = e.target.closest('[data-bzall]'); if (b && MODE === 'biz') { var v = b.dataset.bzall; BIZ_BTY = v === 'b'; BIZ_ALL = v === '1' || v === 'b'; BIZ_PICK = v === 'f' || v === 'i' ? v : ''; drawBizMarkers(); render(); document.getElementById('feed').scrollTop = 0; } });
 document.getElementById('feed').addEventListener('click', function(e){
+  if (e.target.closest('[data-bztypes]')) { e.preventDefault(); openBizTypes(); return; }
   var t = e.target.closest('[data-bz],[data-be],[data-by],[data-bzall]'); if (!t) return;
   e.preventDefault();
   if (t.dataset.bzall) { BIZ_ALL = true; BIZ_BTY = false; BIZ_PICK = ''; drawBizMarkers(); render(); }
