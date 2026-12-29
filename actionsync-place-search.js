@@ -86,6 +86,12 @@ window.ASPlaceSearch = (function () {
     return n.indexOf(f) === 0 || (' ' + n).indexOf(' ' + f) !== -1;
   }
   var TOWN_RANK = { city:0, town:0, municipality:0, village:1, borough:1, hamlet:2, suburb:2, quarter:2, neighbourhood:3, locality:4, island:4 };
+  // Roads and house numbers only show when the search looks like an address: a number, or a street word
+  // ("Revelstoke" is the town; "Revelstoke Dr" or "123 Revelstoke" is a street).
+  var ADDRESSY = /\d|\b(st|street|rd|road|ave|avenue|dr|drive|way|blvd|boulevard|hwy|highway|ln|lane|cres|crescent|ct|court|pl|place|pkwy|parkway|cir|circle|terr?|terrace|sq|square)\b\.?$|\b(street|road|avenue|drive|boulevard|highway|lane|crescent|court|parkway)\b/i;
+  // Trails are highway=path/footway/track/cycleway/bridleway in OSM too: those stay.
+  var ROADS = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|road|busway)(_link)?$/;
+  function isRoad(pr) { return (pr.osm_key === 'highway' && ROADS.test(pr.osm_value || '')) || pr.type === 'house' || (pr.osm_key === 'building' && pr.housenumber) || (pr.housenumber && pr.street); }
   function distKm(a, b, c, d) { var r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r * Math.cos((a + c) / 2 * r); return 6371 * Math.sqrt(x * x + y * y); }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
@@ -96,11 +102,11 @@ window.ASPlaceSearch = (function () {
     park:['🌲', 'Park'], nature_reserve:['🌲', 'Nature reserve'], national_park:['🏞', 'National park'], protected_area:['🌲', 'Protected area'],
     peak:['⛰', 'Peak'], volcano:['🌋', 'Volcano'], lake:['💧', 'Lake'], water:['💧', 'Water'], river:['〰️', 'River'], beach:['🏖', 'Beach'], bay:['🌊', 'Bay'], island:['🏝', 'Island'], glacier:['🧊', 'Glacier'],
     trailhead:['🪧', 'Trailhead'], camp_site:['⛺', 'Campsite'], alpine_hut:['🛖', 'Hut'], wilderness_hut:['🛖', 'Hut'], winter_sports:['🏔', 'Ski area'], viewpoint:['👁', 'Viewpoint'],
-    road:['🛣', 'Road'], house:['🏠', 'Address'], street:['🛣', 'Street']
+    road:['🛣', 'Road'], path:['🥾', 'Trail'], footway:['🥾', 'Trail'], track:['🥾', 'Trail'], bridleway:['🥾', 'Trail'], cycleway:['🚲', 'Bike path'], house:['🏠', 'Address'], street:['🛣', 'Street']
   };
   function kindOf(pr) {
     var v = pr.osm_value, k = pr.osm_key, t = pr.type;
-    return KIND[v] || (k === 'highway' ? KIND.road : k === 'boundary' && v === 'national_park' ? KIND.national_park : KIND[t]) || ['📍', ''];
+    return (k === 'highway' && !ROADS.test(v || '') && KIND[v]) || (k !== 'highway' && KIND[v]) || (k === 'highway' ? KIND.road : k === 'boundary' && v === 'national_park' ? KIND.national_park : KIND[t]) || ['📍', ''];
   }
   function photonUrl(q, o) {
     var c = o.near && o.near();
@@ -161,10 +167,11 @@ window.ASPlaceSearch = (function () {
         ctl = window.AbortController ? new AbortController() : null;
         fetch(photonUrl(q, opts), ctl ? { signal:ctl.signal } : {}).then(function (r) { return r.ok ? r.json() : { features:[] }; }).then(function (j) {
           if (my !== seq) return;
-          var seen = {};
+          var seen = {}, addr = ADDRESSY.test(q);
           var osm = (j.features || []).filter(function (f) {
             var pr = f.properties || {};
-            return f.geometry && pr.name && (!pr.countrycode || countries.indexOf(String(pr.countrycode).toUpperCase()) !== -1);
+            return f.geometry && pr.name && (!pr.countrycode || countries.indexOf(String(pr.countrycode).toUpperCase()) !== -1)
+              && (addr || !isRoad(pr));
           }).map(function (f) {
             var pr = f.properties, k = kindOf(pr), c = f.geometry.coordinates;
             if (labelMode) {
@@ -175,10 +182,10 @@ window.ASPlaceSearch = (function () {
               var tl = townLabel(pr, town), label = isTown ? tl : tl + ' · ' + pr.name;
               return { label:label, name:label, sub:isTown ? (k[1] || 'Town') + (pr.county ? ' · ' + pr.county : '') : k[1] || 'Place', town:town,
                 region:REGION_ABBR[String(pr.state || '').toLowerCase()] || pr.state || '', state:pr.state || '', country:pr.country || '', countrycode:pr.countrycode || '',
-                lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
+                lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, nm:pr.name, road:isRoad(pr), source:'osm' };
             }
             var where = [pr.city !== pr.name ? pr.city : '', pr.county, pr.state].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(', ');
-            return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, source:'osm' };
+            return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, nm:pr.name, road:isRoad(pr), source:'osm' };
           }).filter(function (x) { if (!x) return false; var key = labelMode ? x.label : x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; });
           if (opts.mode === 'town') {
             var c0 = opts.near && opts.near(), home = (opts.country || countries[0] || '').toUpperCase();
@@ -187,6 +194,15 @@ window.ASPlaceSearch = (function () {
                 + (TOWN_RANK[x.kind] != null ? TOWN_RANK[x.kind] : 3) * 2
                 + (home && String(x.countrycode).toUpperCase() !== home ? 3 : 0)
                 + (c0 && isFinite(c0.lat) ? Math.min(distKm(c0.lat, c0.lng, x.lat, x.lng) / 500, 6) : i * 0.01);
+            });
+            osm.sort(function (a, b) { return a._r - b._r; });
+          } else {
+            // Other boxes: the exact name first, then names that start with what you typed, roads after real places, then nearest
+            // (Photon's own order when the box gives no `near`).
+            var c1 = opts.near && opts.near();
+            osm.forEach(function (x, i) {
+              x._r = (fold(x.nm) === fold(q) ? 0 : startsMatch(x.nm, q) ? 5 : 10) + (x.road ? 4 : 0)
+                + (c1 && isFinite(c1.lat) ? Math.min(distKm(c1.lat, c1.lng, x.lat, x.lng) / 100, 8) : i * 0.01);
             });
             osm.sort(function (a, b) { return a._r - b._r; });
           }
