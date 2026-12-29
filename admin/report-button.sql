@@ -24,6 +24,15 @@
 -- Chat-message reports carry the words (and later the message key) the reporter's phone attached.
 ALTER TABLE public.flags ADD COLUMN IF NOT EXISTS quote   text;
 ALTER TABLE public.flags ADD COLUMN IF NOT EXISTS msg_key text;
+-- The live flags.target_id is uuid (an older flags table was there before section 34), but chat messages, events
+-- and bounties have text ids. Make it text, as section 34 meant. Existing uuids keep their exact text form.
+DO $$
+BEGIN
+  IF (SELECT data_type FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'flags' AND column_name = 'target_id') <> 'text' THEN
+    ALTER TABLE public.flags ALTER COLUMN target_id TYPE text USING target_id::text;
+  END IF;
+END $$;
 
 -- "Thanks, handled": one row per reporter per decision. Only the reporter reads it, through as_my_report_updates.
 CREATE TABLE IF NOT EXISTS public.as_report_outcomes (
@@ -64,10 +73,10 @@ BEGIN
     ELSIF p_kind = 'spot' THEN SELECT user_id, true INTO owner, found FROM public.as_spots WHERE id = p_id::uuid;
     ELSIF p_kind = 'profile' THEN SELECT id, true INTO owner, found FROM public.profiles WHERE id = p_id::uuid;
     ELSIF p_kind = 'message' THEN
-      SELECT m.from_user_id, true INTO owner, found FROM public.friend_calendar_messages m JOIN public.friend_calendar_threads t ON t.id = m.thread_id
-       WHERE m.id = p_id AND NOT COALESCE(m.sys, false) AND t.member_ids @> jsonb_build_array(uid::text);
-    ELSIF p_kind IN ('event', 'special') THEN SELECT by_user_id, true INTO owner, found FROM public.friend_calendar_events WHERE id = p_id AND COALESCE(public, false);
-    ELSIF p_kind = 'bounty' THEN SELECT by_user_id, true INTO owner, found FROM public.friend_calendar_bounties WHERE id = p_id;
+      SELECT m.from_user_id, true INTO owner, found FROM public.friend_calendar_messages m JOIN public.friend_calendar_threads t ON t.id::text = m.thread_id::text
+       WHERE m.id::text = p_id AND NOT COALESCE(m.sys, false) AND t.member_ids @> jsonb_build_array(uid::text);
+    ELSIF p_kind IN ('event', 'special') THEN SELECT by_user_id, true INTO owner, found FROM public.friend_calendar_events WHERE id::text = p_id AND COALESCE(public, false);
+    ELSIF p_kind = 'bounty' THEN SELECT by_user_id, true INTO owner, found FROM public.friend_calendar_bounties WHERE id::text = p_id;
     END IF;
   EXCEPTION WHEN invalid_text_representation THEN found := false;
   END;
@@ -165,49 +174,49 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
      GROUP BY s.id
     UNION ALL
     -- Profiles, chat messages, business events/specials and bounties (open reports in flags)
-    SELECT f.target_type, f.target_id, max(f.target_owner::text)::uuid, NULL,
+    SELECT f.target_type, f.target_id::text, max(f.target_owner::text)::uuid, NULL,
            max(CASE f.target_type
-                 WHEN 'profile' THEN (SELECT public.as_person_name(p) FROM public.profiles p WHERE p.id::text = f.target_id)
+                 WHEN 'profile' THEN (SELECT public.as_person_name(p) FROM public.profiles p WHERE p.id::text = f.target_id::text)
                  WHEN 'message' THEN (SELECT COALESCE(NULLIF(t.title, ''), CASE t.kind WHEN 'group' THEN 'Group chat' ELSE 'Chat' END)
-                                        FROM public.friend_calendar_messages m JOIN public.friend_calendar_threads t ON t.id = m.thread_id WHERE m.id = f.target_id)
-                 WHEN 'bounty'  THEN (SELECT b.title FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                 ELSE (SELECT e.title FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+                                        FROM public.friend_calendar_messages m JOIN public.friend_calendar_threads t ON t.id::text = m.thread_id::text WHERE m.id::text = f.target_id::text)
+                 WHEN 'bounty'  THEN (SELECT b.title FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                 ELSE (SELECT e.title FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
            max(CASE f.target_type
-                 WHEN 'profile' THEN (SELECT left(p.bio, 400) FROM public.profiles p WHERE p.id::text = f.target_id)
-                 WHEN 'bounty'  THEN (SELECT left(b.task, 400) FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
+                 WHEN 'profile' THEN (SELECT left(p.bio, 400) FROM public.profiles p WHERE p.id::text = f.target_id::text)
+                 WHEN 'bounty'  THEN (SELECT left(b.task, 400) FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
                  WHEN 'message' THEN NULL
-                 ELSE (SELECT left(e.note, 400) FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
-           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.place_name FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.place_name FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
-           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.lat FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.lat FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
-           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.lng FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.lng FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+                 ELSE (SELECT left(e.note, 400) FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
+           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.place_name FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.place_name FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
+           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.lat FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.lat FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
+           max(CASE WHEN f.target_type = 'bounty' THEN (SELECT b.lng FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                    WHEN f.target_type IN ('event', 'special') THEN (SELECT e.lng FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
            NULL,
            max(CASE f.target_type
-                 WHEN 'profile' THEN (SELECT CASE WHEN COALESCE(p.public_profile, true) THEN 'public' ELSE 'hidden' END FROM public.profiles p WHERE p.id::text = f.target_id)
-                 WHEN 'message' THEN CASE WHEN EXISTS (SELECT 1 FROM public.friend_calendar_messages m WHERE m.id = f.target_id) THEN 'sent' ELSE 'deleted' END
-                 WHEN 'bounty'  THEN (SELECT CASE WHEN b.active THEN 'open' ELSE 'closed' END FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                 ELSE (SELECT CASE WHEN COALESCE(e.public, false) THEN 'public' ELSE 'hidden' END FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+                 WHEN 'profile' THEN (SELECT CASE WHEN COALESCE(p.public_profile, true) THEN 'public' ELSE 'hidden' END FROM public.profiles p WHERE p.id::text = f.target_id::text)
+                 WHEN 'message' THEN CASE WHEN EXISTS (SELECT 1 FROM public.friend_calendar_messages m WHERE m.id::text = f.target_id::text) THEN 'sent' ELSE 'deleted' END
+                 WHEN 'bounty'  THEN (SELECT CASE WHEN b.active THEN 'open' ELSE 'closed' END FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                 ELSE (SELECT CASE WHEN COALESCE(e.public, false) THEN 'public' ELSE 'hidden' END FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
            false, count(*)::int,
            array_agg(f.reason || COALESCE(': ' || NULLIF(f.detail, ''), '') ORDER BY f.created_at DESC),
            min(f.created_at), max(f.created_at),
            max(CASE f.target_type
-                 WHEN 'message' THEN (SELECT m.created_at FROM public.friend_calendar_messages m WHERE m.id = f.target_id)
-                 WHEN 'bounty'  THEN (SELECT b.created_at FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
+                 WHEN 'message' THEN (SELECT m.created_at FROM public.friend_calendar_messages m WHERE m.id::text = f.target_id::text)
+                 WHEN 'bounty'  THEN (SELECT b.created_at FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
                  WHEN 'profile' THEN NULL
-                 ELSE (SELECT e.created_at FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+                 ELSE (SELECT e.created_at FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
            (array_agg(f.quote ORDER BY f.created_at DESC) FILTER (WHERE f.quote IS NOT NULL))[1],
            false,   -- Admin's page sets this itself once msg_key opens the stored message
            max(CASE f.target_type
-                 WHEN 'bounty' THEN (SELECT b.reward FROM public.friend_calendar_bounties b WHERE b.id = f.target_id)
-                 WHEN 'event'  THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id = f.target_id)
-                 WHEN 'special' THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id = f.target_id) END),
+                 WHEN 'bounty' THEN (SELECT b.reward FROM public.friend_calendar_bounties b WHERE b.id::text = f.target_id::text)
+                 WHEN 'event'  THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text)
+                 WHEN 'special' THEN (SELECT e.date FROM public.friend_calendar_events e WHERE e.id::text = f.target_id::text) END),
            (array_agg(f.msg_key ORDER BY f.created_at DESC) FILTER (WHERE f.msg_key IS NOT NULL))[1],
-           max(CASE WHEN f.target_type = 'message' THEN (SELECT m.cipher FROM public.friend_calendar_messages m WHERE m.id = f.target_id) END)
+           max(CASE WHEN f.target_type = 'message' THEN (SELECT m.cipher FROM public.friend_calendar_messages m WHERE m.id::text = f.target_id::text) END)
       FROM public.flags f
      WHERE f.target_type IN ('profile', 'message', 'event', 'special', 'bounty') AND COALESCE(f.status, 'open') = 'open'
-     GROUP BY f.target_type, f.target_id
+     GROUP BY f.target_type, f.target_id::text
   ) x (kind, target_id, owner_id, owner_name, title, body, place_name, lat, lng, thumb, status, held, reports, reasons,
        first_report, last_report, posted_at, quote, verified, extra, msg_key, cipher)
   WHERE COALESCE(public.as_is_admin(), false)
@@ -271,7 +280,7 @@ BEGIN
       GET DIAGNOSTICS n = ROW_COUNT;
     ELSIF p_kind IN ('profile', 'message', 'event', 'special', 'bounty') THEN
       SELECT array_agg(reporter_id) INTO who FROM public.flags
-       WHERE target_type = p_kind AND target_id = p_id AND COALESCE(status, 'open') = 'open';
+       WHERE target_type = p_kind AND target_id::text = p_id AND COALESCE(status, 'open') = 'open';
       IF p_kind = 'profile' THEN
         SELECT 'A profile' INTO lbl;
         IF p_action = 'remove' THEN UPDATE public.profiles SET public_profile = false WHERE id = p_id::uuid;
@@ -279,23 +288,23 @@ BEGIN
         GET DIAGNOSTICS n = ROW_COUNT;
       ELSIF p_kind = 'message' THEN
         lbl := 'A chat message';
-        IF p_action = 'remove' THEN DELETE FROM public.friend_calendar_messages WHERE id = p_id; GET DIAGNOSTICS n = ROW_COUNT;
+        IF p_action = 'remove' THEN DELETE FROM public.friend_calendar_messages WHERE id::text = p_id; GET DIAGNOSTICS n = ROW_COUNT;
         ELSE n := 1; END IF;   -- kept: fine even if the sender has since deleted it
       ELSIF p_kind = 'bounty' THEN
-        SELECT title INTO lbl FROM public.friend_calendar_bounties WHERE id = p_id;
-        IF p_action = 'remove' THEN UPDATE public.friend_calendar_bounties SET active = false WHERE id = p_id;
-        ELSE PERFORM 1 FROM public.friend_calendar_bounties WHERE id = p_id; END IF;
+        SELECT title INTO lbl FROM public.friend_calendar_bounties WHERE id::text = p_id;
+        IF p_action = 'remove' THEN UPDATE public.friend_calendar_bounties SET active = false WHERE id::text = p_id;
+        ELSE PERFORM 1 FROM public.friend_calendar_bounties WHERE id::text = p_id; END IF;
         GET DIAGNOSTICS n = ROW_COUNT;
       ELSE
-        SELECT title INTO lbl FROM public.friend_calendar_events WHERE id = p_id;
-        IF p_action = 'remove' THEN UPDATE public.friend_calendar_events SET public = false WHERE id = p_id;
-        ELSE PERFORM 1 FROM public.friend_calendar_events WHERE id = p_id; END IF;
+        SELECT title INTO lbl FROM public.friend_calendar_events WHERE id::text = p_id;
+        IF p_action = 'remove' THEN UPDATE public.friend_calendar_events SET public = false WHERE id::text = p_id;
+        ELSE PERFORM 1 FROM public.friend_calendar_events WHERE id::text = p_id; END IF;
         GET DIAGNOSTICS n = ROW_COUNT;
       END IF;
       -- The reports are settled either way (even if the thing is already gone).
       UPDATE public.flags SET status = CASE WHEN p_action = 'remove' THEN 'actioned' ELSE 'dismissed' END,
              resolver_id = auth.uid(), resolver_note = left(p_note, 400), resolved_at = now()
-       WHERE target_type = p_kind AND target_id = p_id AND COALESCE(status, 'open') = 'open';
+       WHERE target_type = p_kind AND target_id::text = p_id AND COALESCE(status, 'open') = 'open';
       IF n = 0 THEN n := 1; out := 'removed'; END IF;   -- already deleted by its owner: counts as handled
     ELSE
       RETURN jsonb_build_object('ok', false, 'error', 'Unknown kind.');
