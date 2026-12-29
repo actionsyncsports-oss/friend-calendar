@@ -620,9 +620,7 @@
     <button class="btn" id="biz-btn">Business account</button>
     <button class="btn" id="theme-btn">Appearance</button>
     <button class="btn" id="notify-btn">Notifications</button>
-    <a class="btn" id="msgr-link-btn" href="/messenger/link.html">💬 Move my chats to Chat</a>
     <button class="btn ghost" id="install-btn" style="display:none">Install app</button>
-    <button class="btn ghost" id="actionsync-sync-btn">ActionSync sync (later)</button>
     <button class="btn ghost signout" id="signout-btn">Sign out</button>
   </div>
 </div>
@@ -5994,10 +5992,6 @@ function openEditGroup(g){
     });
   });
 }
-
-document.getElementById('actionsync-sync-btn').addEventListener('click', function(){
-  window.alert('Not built yet. Syncing with your ActionSync calendar is a planned later step — for now, this calendar lives only in this prototype.');
-});
 
 // Reload rather than hand-resetting PEOPLE/GROUPS/PLANS/THREADS etc.
 // individually -- a fresh load re-runs the exact same boot path a signed-out
