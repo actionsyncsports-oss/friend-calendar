@@ -86,6 +86,9 @@
   .post button:disabled{opacity:.5;cursor:default}
   @media (max-width:430px){ .post{grid-template-columns:1fr} .post button{display:flex;align-items:center;gap:10px;text-align:left} .post button span{margin:0} }
   .spb{display:inline-block;background:var(--larch-bg);color:var(--ink);font:700 11px var(--sans);border-radius:6px;padding:1px 6px;margin-right:6px;vertical-align:1px}
+  .phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}.ph img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;display:block}
+  .phb{display:flex;gap:4px;margin-top:4px}.phb .btn{padding:3px 8px}
+  .mrow{display:grid;grid-template-columns:1fr 80px auto;gap:6px;margin-bottom:8px}.mrow [data-io]{grid-column:1/-1}
   .tag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 7px;margin:4px 4px 0 0;background:var(--accent-bg);color:var(--accent)}
   .ohrow{display:flex;align-items:center;gap:6px;margin-bottom:6px}
   .ohrow.off select{opacity:.35}
@@ -248,7 +251,8 @@ function loadDash(){
     safe(c.from('as_spots').select('id,name,sports,privacy,official,updated_at').eq('user_id', ME.id).order('updated_at', { ascending:false }).limit(50)),
     safe(c.from('gear_listings').select('id,title,price,status,created_at').eq('seller_id', ME.id).in('status', ['active', 'pending']).order('created_at', { ascending:false }).limit(30)),
     safe(c.rpc('as_my_sponsorships')),
-    safe(c.rpc('as_sponsor_requests'))
+    safe(c.rpc('as_sponsor_requests')),
+    safe(c.rpc('as_biz_profile_get'))
   ]).then(function(rs){
     var by = {}; ((rs[0].data && rs[0].data.events) || []).forEach(function(e){ by[e.id] = e; });
     var guests = {}; (Array.isArray(rs[4].data) ? rs[4].data : []).forEach(function(g){ guests[g.event_id] = g.guests; });
@@ -256,7 +260,8 @@ function loadDash(){
           events:(rs[1].data || []).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start_hour || 0) - (b.start_hour || 0); }),
           bounties:rs[2].error ? null : (rs[2].data || []), signups:rs[3].data || {}, guests:guests, guestsOk:!rs[4].error,
           spots:rs[5].error ? null : (rs[5].data || []), gear:rs[6].error ? null : (rs[6].data || []),
-          spons:rs[7].error ? null : (rs[7].data || []), sreq:rs[8].error ? null : (rs[8].data || []) };
+          spons:rs[7].error ? null : (rs[7].data || []), sreq:rs[8].error ? null : (rs[8].data || []),
+          bp:rs[9].error ? false : (rs[9].data || null) };
   });
 }
 function reload(){ return loadMe().then(loadDash).then(function(){ render(); placeFill(); }); }
@@ -372,6 +377,7 @@ function renderDash(app){
   if (TAB === 'stats') bindStats(app);
   if (TAB === 'counter') bindCounter(app);
   if (TAB === 'spots') bindSponsor(app);
+  if (TAB === 'place') bindBizProfile(app);
 }
 function leftCounts(){
   var st = D.stats || {}, run = (D.bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; }).length;
@@ -455,6 +461,7 @@ function placeHtml(loc){
     + '<div class="sec">Opening hours</div><div class="box"><div class="m" style="color:var(--ink)">' + (oh.length ? esc(oh.join(' · ')) : 'Not set yet') + '</div><div class="m">Friends only get pointed your way while you’re open, unless you’ve posted an event or special then.</div><div class="acts"><button class="btn small" data-go="hours">Set hours</button></div></div>'
     + '<div class="sec">What you offer</div><div class="box"><div>' + (off.length ? off.map(function(k){ return '<span class="tag">' + esc(catLabel(k)) + '</span>'; }).join('') : '<span class="m">Nothing picked yet.</span>') + '</div>'
     + '<div class="m">Picked from the same list people rate. You come up as a suggestion only for people who follow you, when a whole crew likes what you offer, and you’re open then.</div><div class="acts"><button class="btn small" data-go="offers">Pick what you offer</button></div></div>'
+    + bizProfileHtml()
     + gearHtml()
     + '<div class="sec">Name, logo and town</div><div class="box"><div class="m">Your name, logo and town come from your ActionSync profile.</div><div class="acts"><a class="btn small ghost" href="' + esc(appUrl('profile', '?from=business')) + '">Edit in Profile</a></div></div>'
     + '<div class="sec">Follow QR code</div><div class="box"><div class="m">Your page with your upcoming events. Anyone can follow you from it.</div><div class="acts"><button class="btn small" data-follow="1">Get the QR code</button><a class="btn small ghost" href="' + esc(bizLink(ME.id)) + '">See your page</a></div></div>';
@@ -469,6 +476,131 @@ function spotsHtml(){
     + '<div class="sec">Official spots</div>' + (off.length ? off.map(row).join('') : '<div class="hint">None yet.</div>')
     + (other.length ? '<div class="sec">Your other spots</div>' + other.map(row).join('') : '')
     + sponsorRequestsHtml() + sponsorHtml();
+}
+/* ---------------- profile tabs: about, contact, photos, menu (SQL 138) ---------------- */
+// What people see on your page (?b=): Offers, Hours & location, Photos, Events. Hours, place and offers are above;
+// these are the rest. Saved with as_biz_profile_save, photos in the public biz-photos bucket under your own folder.
+function BP(){ return D.bp || { about:null, phone:null, website:null, photos:[], menu:null }; }
+function bpSave(patch, msg){
+  var b = Object.assign({}, BP(), patch);
+  return sb().rpc('as_biz_profile_save', { p_about:b.about || '', p_phone:b.phone || '', p_website:b.website || '', p_photos:b.photos || [], p_menu:b.menu || null })
+    .then(function(r){ if (r.error) { toast(dbErr(r.error.message)); return false; } D.bp = b; toast(msg || 'Saved'); render(); return true; });
+}
+function menuCount(m){ return ((m && m.sections) || []).reduce(function(a, s){ return a + ((s.items || []).length); }, 0); }
+function bizProfileHtml(){
+  if (D.bp === undefined) return '';
+  if (D.bp === false) return '<div class="sec">Your page</div><div class="box"><div class="m">About, photos and menus need the database update (section 138).</div></div>';
+  var b = BP(), ph = b.photos || [], mc = menuCount(b.menu);
+  return '<div class="sec">About and contact</div><div class="box"><div class="m" style="color:var(--ink)">' + (b.about ? esc(b.about) : 'Not written yet') + '</div>'
+    + (b.phone || b.website ? '<div class="m">' + esc([b.phone, b.website].filter(Boolean).join(' · ')) + '</div>' : '')
+    + '<div class="acts"><button class="btn small" data-bp="about">' + (b.about ? 'Edit' : 'Write a few lines') + '</button></div></div>'
+    + '<div class="sec">Photos</div><div class="box">' + (ph.length ? '<div class="phg">' + ph.map(function(p, i){
+        return '<div class="ph"><img src="' + esc(safeImg(p.url)) + '" alt="' + esc(p.caption || '') + '" loading="lazy"/>'
+          + '<div class="phb">' + (i ? '<button class="btn small ghost" data-phl="' + i + '" aria-label="Move left">◀</button>' : '')
+          + '<button class="btn small ghost" data-phc="' + i + '">Caption</button><button class="btn small danger" data-phd="' + i + '">✕</button></div>'
+          + (p.caption ? '<div class="m">' + esc(p.caption) + '</div>' : '') + '</div>'; }).join('') + '</div>' : '<div class="m">No photos yet. Your place, your food, your shop, your crew.</div>')
+    + '<div class="acts">' + (ph.length < 12 ? '<label class="btn small">📷 Add photos<input type="file" accept="image/*" multiple data-phadd="1" hidden/></label>' : '') + '<span class="m">' + ph.length + ' of 12</span></div></div>'
+    + '<div class="sec">Menu or price list</div><div class="box"><div class="m" style="color:var(--ink)">'
+    + (mc ? mc + ' item' + (mc === 1 ? '' : 's') + ' in ' + b.menu.sections.length + ' section' + (b.menu.sections.length === 1 ? '' : 's') : (b.menu && (b.menu.link || b.menu.photo) ? 'A ' + (b.menu.link ? 'link' : 'photo') : 'None yet'))
+    + '</div><div class="m">Rentals, lessons, tune-ups, food: whatever has a price. It shows on your page’s Offers tab.</div>'
+    + '<div class="acts"><button class="btn small" data-bp="menu">' + (mc || (b.menu && (b.menu.link || b.menu.photo)) ? 'Edit' : 'Add a menu or price list') + '</button></div></div>';
+}
+function aboutForm(){
+  var b = BP();
+  var s = openSheet('<h3>About and contact</h3><div class="hint">Shows at the top of your page. Keep it short: what you are, what you’re known for.</div>'
+    + '<div class="field"><label for="ab-t">About</label><textarea id="ab-t" maxlength="600" rows="5">' + esc(b.about || '') + '</textarea></div>'
+    + '<div class="field"><label for="ab-p">Phone (optional)</label><input type="tel" id="ab-p" maxlength="40" value="' + esc(b.phone || '') + '"/></div>'
+    + '<div class="field"><label for="ab-w">Website (optional)</label><input type="url" id="ab-w" maxlength="300" placeholder="https://" value="' + esc(b.website || '') + '"/></div>'
+    + '<button class="btn wide" id="ab-save">Save</button>');
+  $('#ab-save', s).onclick = function(){
+    var w = $('#ab-w', s).value.trim(); if (w && !/^https?:\/\//i.test(w)) w = 'https://' + w;
+    this.disabled = true; bpSave({ about:$('#ab-t', s).value.trim(), phone:$('#ab-p', s).value.trim(), website:w }).then(function(ok){ if (ok) closeSheet(); else $('#ab-save', s).disabled = false; });
+  };
+}
+// Photos: shrink to 1600px on the long side, JPEG, then into biz-photos/<you>/.
+function shrinkImage(f, max){
+  return new Promise(function(ok, bad){
+    if (!/^image\//.test(f.type)) return bad(new Error('That isn’t an image.'));
+    var u = URL.createObjectURL(f), img = new Image();
+    img.onerror = function(){ URL.revokeObjectURL(u); bad(new Error('Couldn’t open that image.')); };
+    img.onload = function(){
+      var k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(function(b){ b ? ok(b) : bad(new Error('Couldn’t shrink that image.')); }, 'image/jpeg', 0.82);
+    };
+    img.src = u;
+  });
+}
+function bizUpload(f){
+  return shrinkImage(f, 1600).then(function(blob){
+    var path = ME.id + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.jpg', st = sb().storage.from('biz-photos');
+    return st.upload(path, blob, { contentType:'image/jpeg', upsert:false }).then(function(r){ if (r.error) throw r.error; return st.getPublicUrl(path).data.publicUrl; });
+  });
+}
+function bizUnlink(url){
+  var m = /\/biz-photos\/(.+)$/.exec(url || ''); if (!m) return;
+  var p = decodeURIComponent(m[1].split('?')[0]); if (p.indexOf(ME.id + '/') === 0) sb().storage.from('biz-photos').remove([p]).then(function(){}, function(){});
+}
+function bindBizProfile(app){
+  $$('[data-bp]', app).forEach(function(b){ b.onclick = function(){ (b.dataset.bp === 'menu' ? menuForm : aboutForm)(); }; });
+  $$('[data-phadd]', app).forEach(function(inp){ inp.onchange = function(){
+    var files = [].slice.call(inp.files || [], 0, 12 - (BP().photos || []).length); if (!files.length) return;
+    toast('Uploading ' + files.length + '…');
+    files.reduce(function(p, f){ return p.then(function(urls){ return bizUpload(f).then(function(u){ return urls.concat([u]); }, function(e){ toast(e.message || 'Upload failed'); return urls; }); }); }, Promise.resolve([]))
+      .then(function(urls){ if (urls.length) bpSave({ photos:(BP().photos || []).concat(urls.map(function(u){ return { url:u, caption:'' }; })) }, urls.length + ' added'); });
+  }; });
+  $$('[data-phd]', app).forEach(function(b){ b.onclick = function(){ sureClick(b, 'Remove?', function(){
+    var ph = (BP().photos || []).slice(), gone = ph.splice(+b.dataset.phd, 1)[0];
+    bpSave({ photos:ph }, 'Removed').then(function(ok){ if (ok && gone) bizUnlink(gone.url); }); }); }; });
+  $$('[data-phl]', app).forEach(function(b){ b.onclick = function(){
+    var ph = (BP().photos || []).slice(), i = +b.dataset.phl, x = ph[i]; ph[i] = ph[i - 1]; ph[i - 1] = x; bpSave({ photos:ph }, 'Moved'); }; });
+  $$('[data-phc]', app).forEach(function(b){ b.onclick = function(){
+    var ph = (BP().photos || []).map(function(p){ return Object.assign({}, p); }), i = +b.dataset.phc;
+    var s = openSheet('<h3>Caption</h3><div class="field"><input type="text" id="pc-t" maxlength="120" value="' + esc(ph[i].caption || '') + '" placeholder="e.g. The patio in summer"/></div><button class="btn wide" id="pc-s">Save</button>');
+    $('#pc-s', s).onclick = function(){ ph[i].caption = $('#pc-t', s).value.trim(); bpSave({ photos:ph }).then(function(ok){ if (ok) closeSheet(); }); };
+  }; });
+}
+// Menu or price list: sections of items (name, price, note), or a link, or a photo of the menu.
+function menuForm(){
+  var m = JSON.parse(JSON.stringify(BP().menu || {})), drinks = /^(brewery|cidery|distillery|winery|pub|bar)$/.test(bizType() || '');
+  m.sections = m.sections && m.sections.length ? m.sections : [{ title:'', items:[{ name:'', price:'', note:'' }] }];
+  var s = openSheet('<h3>Menu or price list</h3><div class="hint">Shows on your page’s Offers tab. Up to 8 sections of 40 items. Prices are as you type them.</div>'
+    + '<div class="err" style="margin-bottom:10px">' + (drinks ? '🍺 ' : '') + 'Drinks with alcohol can’t be listed for now.</div><div id="mn-b"></div>'
+    + '<button class="btn ghost small" id="mn-sec" style="margin:4px 0 12px">+ Add a section</button>'
+    + '<div class="field"><label for="mn-l">Or link to your menu (optional)</label><input type="url" id="mn-l" maxlength="300" placeholder="https://" value="' + esc(m.link || '') + '"/></div>'
+    + '<div class="field"><label>Or a photo of it (optional)</label><div id="mn-ph"></div></div>'
+    + '<button class="btn wide" id="mn-save">Save</button>');
+  function sync(){ $$('[data-sec]', s).forEach(function(d){ var i = +d.dataset.sec; m.sections[i].title = $('[data-st]', d).value;
+    $$('[data-it]', d).forEach(function(r){ var j = +r.dataset.it; m.sections[i].items[j] = { name:$('[data-in]', r).value, price:$('[data-ip]', r).value, note:$('[data-io]', r).value }; }); }); }
+  function draw(){
+    $('#mn-b', s).innerHTML = m.sections.map(function(sec, i){
+      return '<div class="box" data-sec="' + i + '"><div class="field"><input type="text" data-st maxlength="60" placeholder="Section, e.g. Rentals or Breakfast" value="' + esc(sec.title || '') + '"/></div>'
+        + (sec.items || []).map(function(it, j){ return '<div class="mrow" data-it="' + j + '"><input type="text" data-in maxlength="80" placeholder="Item" value="' + esc(it.name || '') + '"/>'
+            + '<input type="text" data-ip maxlength="20" placeholder="$" value="' + esc(it.price || '') + '"/><button class="btn small ghost" data-rmi="' + i + ':' + j + '" aria-label="Remove">✕</button>'
+            + '<input type="text" data-io maxlength="120" placeholder="Note (optional)" value="' + esc(it.note || '') + '"/></div>'; }).join('')
+        + '<div class="acts">' + ((sec.items || []).length < 40 ? '<button class="btn small ghost" data-addi="' + i + '">+ Item</button>' : '') + '<button class="btn small ghost danger" data-rms="' + i + '">Remove section</button></div></div>';
+    }).join('');
+    $('#mn-sec', s).style.display = m.sections.length < 8 ? '' : 'none';
+    $('#mn-ph', s).innerHTML = (m.photo ? '<img src="' + esc(safeImg(m.photo)) + '" alt="Menu" style="max-width:120px;border-radius:8px;display:block;margin-bottom:6px"/><button class="btn small ghost" id="mn-phx">Remove photo</button>'
+      : '<label class="btn small ghost">📷 Add a photo<input type="file" accept="image/*" id="mn-phf" hidden/></label>');
+    $$('[data-addi]', s).forEach(function(b){ b.onclick = function(){ sync(); m.sections[+b.dataset.addi].items.push({ name:'', price:'', note:'' }); draw(); }; });
+    $$('[data-rmi]', s).forEach(function(b){ b.onclick = function(){ sync(); var p = b.dataset.rmi.split(':'); m.sections[+p[0]].items.splice(+p[1], 1); draw(); }; });
+    $$('[data-rms]', s).forEach(function(b){ b.onclick = function(){ sync(); m.sections.splice(+b.dataset.rms, 1); draw(); }; });
+    var x = $('#mn-phx', s); if (x) x.onclick = function(){ sync(); m.photo = null; draw(); };
+    var f = $('#mn-phf', s); if (f) f.onchange = function(){ if (!f.files[0]) return; sync(); toast('Uploading…'); bizUpload(f.files[0]).then(function(u){ m.photo = u; draw(); toast('Added. Save to keep it.'); }, function(e){ toast(e.message || 'Upload failed'); }); };
+  }
+  draw();
+  $('#mn-sec', s).onclick = function(){ sync(); m.sections.push({ title:'', items:[{ name:'', price:'', note:'' }] }); draw(); };
+  $('#mn-save', s).onclick = function(){
+    sync();
+    var old = BP().menu || {}, link = $('#mn-l', s).value.trim(); if (link && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+    var secs = m.sections.map(function(sec){ return { title:(sec.title || '').trim(), items:(sec.items || []).map(function(it){ return { name:(it.name || '').trim(), price:(it.price || '').trim(), note:(it.note || '').trim() }; }).filter(function(it){ return it.name; }) }; })
+      .filter(function(sec){ return sec.items.length; });
+    var out = secs.length || link || m.photo ? { sections:secs, link:link || null, photo:m.photo || null } : null;
+    this.disabled = true;
+    bpSave({ menu:out }).then(function(ok){ if (!ok) { $('#mn-save', s).disabled = false; return; } if (old.photo && old.photo !== (out && out.photo)) bizUnlink(old.photo); closeSheet(); });
+  };
 }
 /* ---------------- sponsored areas: "🤝 Looked after by" (SQL 128) ---------------- */
 // Only official spots run by a trail society or park. Earned, not bought (for now): in the last 12 months,
