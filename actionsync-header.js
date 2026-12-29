@@ -80,6 +80,11 @@ window.ASHeader = (function () {
     + '.ash-units{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--ash-soft)}'
     + '.ash-units button{flex:1;padding:7px 6px;border-radius:9px;border:1px solid var(--ash-border);background:none;color:var(--ash-text);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}'
     + '.ash-units button.on{background:rgba(34,211,238,.14);border-color:var(--ash-accent);color:var(--ash-accent)}'
+    + '.ash-uchip{flex:none;display:none;align-items:center;height:28px;padding:0 9px;border-radius:14px;border:1px solid var(--ash-border);background:var(--ash-card);color:var(--ash-text);font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}'
+    + '.ash-uchip.on{display:flex}'
+    + '.ash-uchip i{font-style:normal;color:var(--ash-soft);font-weight:600}'
+    + '.ash-uchip .ash-ul{display:none}'
+    + '@media (min-width:460px){.ash-uchip .ash-ul{display:inline}}'
     + '.ash-foot{font-size:11px;color:var(--ash-soft);text-align:center;margin-top:8px}'
     + '@media (min-width:700px){.ash-mark{display:none}.ash-word{display:block}}'
     + '@media (max-width:360px){.ash-title{display:none}}';
@@ -113,9 +118,10 @@ window.ASHeader = (function () {
       + '<span class="ash-mark" aria-hidden="true"></span><span class="ash-word" aria-hidden="true"></span>'
       + '<span class="ash-title">' + esc(opts.title || cur.label) + '</span><span class="ash-caret" aria-hidden="true">▾</span></button>'
       + '<div class="ash-slot"></div>'
+      + '<button class="ash-uchip" type="button"></button>'
       + '<a class="ash-me" href="' + esc(url('profile', '?from=' + cur.k)) + '" aria-label="Your ActionSync profile">' + USER_SVG + '</a>'
       + '<div class="ash-menu" role="menu"></div>';
-    var slot = hdr.querySelector('.ash-slot'), menu = hdr.querySelector('.ash-menu'), logo = hdr.querySelector('.ash-logo'), me = hdr.querySelector('.ash-me');
+    var slot = hdr.querySelector('.ash-slot'), menu = hdr.querySelector('.ash-menu'), logo = hdr.querySelector('.ash-logo'), me = hdr.querySelector('.ash-me'), uchip = hdr.querySelector('.ash-uchip');
     (opts.slot || []).forEach(function (n) { if (n) slot.appendChild(n); });
 
     var hidden = {}, checked = {};
@@ -137,7 +143,25 @@ window.ASHeader = (function () {
         + '<div class="ash-foot">ActionSync · one sign-in for every app</div>';
     }
     // The units switch (miles/feet or km/m, for every app): the header loads the shared units file if the page didn't.
-    function unitsReady() { ASUnits.onChange(drawMenu); drawMenu(); }
+    // Plus a small chip in the bar itself ("km · °C" / "mi · °F", just "km" / "mi" on a phone) so people find it:
+    // one tap switches. It steps aside when the page's own buttons need the room (the calendar on a phone);
+    // the switch in the apps menu is always there.
+    function drawChip() {
+      var imp = ASUnits.get() === 'imperial';
+      uchip.innerHTML = (imp ? 'mi' : 'km') + '<span class="ash-ul"><i>&nbsp;·&nbsp;</i>' + (imp ? '°F' : '°C') + '</span>';
+      uchip.title = 'Units: ' + (imp ? 'miles, feet, °F' : 'km, metres, °C') + '. Tap to switch to ' + (imp ? 'km and °C' : 'miles and °F') + '.';
+      uchip.setAttribute('aria-label', uchip.title);
+      fitChip();
+    }
+    function fitChip() {
+      uchip.classList.add('on');
+      var room = slot.clientWidth, need = 0;
+      for (var n = slot.firstElementChild; n; n = n.nextElementSibling) need += n.offsetWidth;
+      if (need > room + 1) uchip.classList.remove('on');
+    }
+    window.addEventListener('resize', function () { if (uchip.innerHTML) fitChip(); });
+    uchip.addEventListener('click', function (e) { e.stopPropagation(); if (window.ASUnits) ASUnits.toggle(); });
+    function unitsReady() { ASUnits.onChange(function () { drawMenu(); drawChip(); }); drawMenu(); drawChip(); }
     if (window.ASUnits) setTimeout(unitsReady, 0);
     else { var us = document.createElement('script'); us.src = '/actionsync-units.js'; us.onload = unitsReady; document.head.appendChild(us); }
     APPS.forEach(function (a) { if (a.check) hidden[a.k] = 1; });
