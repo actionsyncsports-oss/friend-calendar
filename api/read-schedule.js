@@ -22,13 +22,14 @@ function overLimit(uid) {
   return u.n > DAILY_LIMIT;
 }
 
-function buildPrompt(name, today) {
+// The person's own name is never sent (privacy): the model reads EVERY row, labelled with the name as it's
+// written on the schedule, and the phone picks out the person's own rows afterwards.
+function buildPrompt(today) {
   return [
     'This is a photo of a work schedule, possibly handwritten. Today is ' + today + '.',
-    name ? 'Find the shifts for the person named "' + name + '" (the row or column with that name; match nicknames and partial names sensibly). If the schedule clearly belongs to one person only, use all of it.'
-         : 'If the schedule clearly belongs to one person, use all of it; otherwise return nothing and explain in "unsure".',
+    'Read the shifts for EVERY person on it. Give each shift a "who": the name or label exactly as written for that row or column. If the schedule belongs to one person and shows no name, use "".',
     'Return ONLY a JSON object, no other text, in exactly this shape:',
-    '{"shifts":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM"}],"unsure":""}',
+    '{"shifts":[{"who":"","date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM"}],"unsure":""}',
     'Rules:',
     '- 24-hour times. One entry per continuous stretch of work: a split shift (e.g. 11-3 and 5-10 on one day) is TWO entries with the same date.',
     '- Turn weekday names and day numbers into real dates. Use the dates printed on the schedule if there are any; if it only shows weekdays, use the coming occurrence on or after today. Dates must not be in the past unless the schedule clearly shows past dates.',
@@ -48,9 +49,9 @@ function clean(shifts) {
     if (!a || !b) return;
     const st = +a[1] + a[2] / 60, en = +b[1] + b[2] / 60;
     if (st < 0 || st > 24 || en <= 0 || en > 24 || en <= st) return;
-    out.push({ date: s.date, start: String(s.start), end: String(s.end) });
+    out.push({ who: String(s.who || '').replace(/[^\p{L}\p{N} .'’-]/gu, '').trim().slice(0, 40), date: s.date, start: String(s.start), end: String(s.end) });
   });
-  return out.slice(0, 120);
+  return out.slice(0, 400);
 }
 
 module.exports = async function handler(req, res) {
@@ -76,7 +77,7 @@ module.exports = async function handler(req, res) {
   const image = String(body.image || '');
   const mediaType = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(body.mediaType) ? body.mediaType : 'image/jpeg';
   if (!image || image.length > MAX_B64 || !/^[A-Za-z0-9+/=]+$/.test(image.slice(0, 200))) return res.status(400).json({ error: 'image' });
-  const name = String(body.name || '').replace(/[^\p{L}\p{N} .'’-]/gu, '').slice(0, 40);
+  // body.name (sent by older versions of the page) is ignored on purpose.
   const today = /^\d{4}-\d{2}-\d{2}$/.test(String(body.today)) ? body.today : new Date().toISOString().slice(0, 10);
 
   let reply;
@@ -85,10 +86,10 @@ module.exports = async function handler(req, res) {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: MODEL, max_tokens: 2500,
+        model: MODEL, max_tokens: 6000,
         messages: [{ role: 'user', content: [
           { type: 'image', source: { type: 'base64', media_type: mediaType, data: image } },
-          { type: 'text', text: buildPrompt(name, today) }
+          { type: 'text', text: buildPrompt(today) }
         ] }]
       })
     });
