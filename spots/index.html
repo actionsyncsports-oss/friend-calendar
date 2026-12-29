@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S07';
+var STAMP = 'S08';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -969,10 +969,26 @@ function openView(id){
       return;
     }
     d.items.forEach(function(i){ i.mine = !!d.spot.mine; i.spotOther = !d.spot.mine; });
-    VW = d; renderView(true);
+    VW = d; renderView(true); loadSponsor(d);
     // Business analytics (SQL 123): count views of official business spots, not your own. Helper lives in the shared auth file.
     if (d.spot.official && !d.spot.mine) { try { window.ASBizLog && ASBizLog('map_click', 'spot', d.spot.id || id, 'spots'); } catch (e) {} }
   }, function(err){ toast(errText(err)); go('list'); });
+}
+// Sponsor (SQL 128): official spots only, one quiet line on the spot's own page. Never touches order, ranking or pins.
+function sponsorLine(x){
+  if (!x || !x.name || !x.business_id) return '';
+  var href = window.ASHeader && ASHeader.url ? ASHeader.url('calendar', '?b=' + encodeURIComponent(x.business_id)) : CAL_BASE + '?b=' + encodeURIComponent(x.business_id);
+  return '<div class="meta" style="margin:2px 0 4px"><a href="' + esc(href) + '" style="color:inherit">🤝 Looked after by ' + esc(x.name) + '</a> · sponsor</div>';
+}
+function loadSponsor(d){
+  var c = sb(); if (!c || !d.spot.official) return;
+  var id = d.spot.id;
+  Promise.resolve(c.rpc('as_spot_sponsor', { p_spot: id })).then(function(r){
+    var x = r && !r.error ? r.data : null; if (Array.isArray(x)) x = x[0];
+    if (!x || VW !== d) return;
+    d.sponsor = x; renderView(false);
+    try { window.ASBizLog && ASBizLog('sponsor_view', 'area', id, 'spots'); } catch (e) {}
+  }, function(){});
 }
 function renderView(fit){
   var sp = VW.spot, items = VW.items, p = PRIV[sp.privacy];
@@ -988,7 +1004,7 @@ function renderView(fit){
   var c = spotCentre();
   var lands = []; items.forEach(function(i){ var l = i.kind === 'area' && landName((i.props || {}).land); if (l && lands.indexOf(l) < 0) lands.push(l); });
   var bot = document.getElementById('mbot');
-  bot.innerHTML = '<div class="infobar"><h2>' + esc(sp.name) + '</h2><div class="meta">' + (sp.official ? '<span class="badge off">🏷️ Set up by the folks who run it</span> ' : '')
+  bot.innerHTML = '<div class="infobar"><h2>' + esc(sp.name) + '</h2>' + sponsorLine(VW.sponsor) + '<div class="meta">' + (sp.official ? '<span class="badge off">🏷️ Set up by the folks who run it</span> ' : '')
     + '<span class="badge' + (sp.privacy === 'private' ? ' priv' : '') + '">' + p[0] + ' ' + p[1] + '</span>' + (sp.mine ? '' : (sp.who ? ' by ' + esc(sp.who) : ''))
     + ((sp.sports || []).length ? ' · ' + sp.sports.map(sportName).map(esc).join(' · ') : '') + '</div>'
     + (lands.length ? '<div class="meta" style="margin-top:4px">🏞 ' + esc(lands.join(' · ')) + ' land. Their rules, closures and permits apply.</div>' : '')
