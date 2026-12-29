@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05n · outdoors</div>
+<div class="stamp">V05o · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2714,6 +2714,7 @@ function spotHiOn(sp){
 }
 function openSpotCard(id){
   var sp = SPOTS[id]; if (!sp) return;
+  if (sp.official) bizLog('spot', id);
   SPOT_SEL = id; drawSpotPins(true); spotHiOn(sp);
   try { var bb = _spotHi.getBounds(); if (bb.isValid()) map.fitBounds(bb, { padding:[40, 40], maxZoom:16 }); } catch (e) {}
   var cnt = {}; Object.keys(sp.items).forEach(function(k){ var kd = sp.items[k].kind; cnt[kd] = (cnt[kd] || 0) + 1; });
@@ -3126,8 +3127,12 @@ function sheetOpen(html, lat, lng){
   return sh;
 }
 function dirBtn(lat, lng){ return '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + lat + ',' + lng + '">Directions</a>'; }
+// Business analytics (SQL 123): a tap on a business, its event or bounty, or an official spot counts once per person a day
+// (the server dedupes; counts only). Shared helper in actionsync-auth.js; does nothing if it's missing.
+function bizLog(type, id){ if (window.ASBizLog) ASBizLog('map_click', type, id, 'map'); }
 function openBiz(id){
   var b = bizById(id); if (!b) return;
+  bizLog('biz', id);
   var evs = BIZ.events.filter(function(e){ return e.business_id === id; }), bys = BIZ.bounties.filter(function(y){ return y.business_id === id; }), why = bizWhy(b);
   var sh = sheetOpen('<div class="cat" style="color:#eab308">' + (BIZ_ICON[b.type] || '🏪') + ' ' + esc(BIZ_TYPE[b.type] || 'Local business') + ' · ✓ verified</div><h3>' + esc(b.name) + '</h3>'
     + '<div style="font-size:13px;color:var(--soft);margin-top:2px">' + esc([b.address, b.town].filter(Boolean).join(', ')) + '</div>'
@@ -3143,6 +3148,7 @@ function openBiz(id){
 }
 function openBizEvent(id){
   var e = BIZ.events.filter(function(x){ return x.id === id; })[0]; if (!e) return;
+  bizLog('event', id);
   var full = e.cap && e.signed >= e.cap;
   var sh = sheetOpen('<div class="cat" style="color:#f472b6">🎟 ' + (e.special ? 'App-only special' : 'Event') + ' · ' + esc(e.business_name) + '</div><h3>' + esc(e.title) + '</h3>'
     + '<div style="font-size:14px;margin-top:6px">' + esc(evWhen(e)) + '</div>'
@@ -3166,6 +3172,7 @@ function myClaimHtml(y){
 function claimLine(y){ return y.my_status === 'claimed' ? 'Sent · waiting for their OK' : y.my_status === 'rejected' ? 'Claim not accepted' : y.my_status === 'redeemed' ? 'Reward given' : 'OK’d · code ' + esc(y.my_code); }
 function openBounty(id, msg){
   var y = BIZ.bounties.filter(function(x){ return x.id === id; })[0]; if (!y) return;
+  if (msg == null) bizLog('bounty', id);
   if (y.my_code && !y._fresh && ME && sbc()) {
     y._fresh = true;
     sbc().rpc('fc_my_bounty_claims').then(function(r){

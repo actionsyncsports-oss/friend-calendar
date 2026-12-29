@@ -423,6 +423,18 @@ window.AS = window.AS || {};
   // Back-compat for existing pages that call checkSharing()
   window.checkSharing = function () { return AS.auth.check(); };
 
+  // Business analytics (SQL 123): counts how often a business, its event, bounty or official spot is seen or tapped.
+  // Fire-and-forget, counts only (no user id stored; the server keeps one person to once a day). Fails silently.
+  window.ASBizLog = function (kind, type, id, source, hour, dow) {
+    try { var c = AS.auth.client(); if (!c || !id) return;
+      c.rpc('as_biz_log', { p_kind:kind, p_type:type, p_id:String(id), p_source:source || 'app',
+        p_hour:hour == null ? null : hour, p_dow:dow == null ? null : dow }).then(function () {}, function () {}); } catch (e) {}
+  };
+  window.ASBizLog.many = function (kind, type, ids, source) {
+    try { var c = AS.auth.client(); if (!c || !ids || !ids.length) return;
+      c.rpc('as_biz_log_many', { p_kind:kind, p_type:type, p_ids:ids.slice(0, 50).map(String), p_source:source || 'app' }).then(function () {}, function () {}); } catch (e) {}
+  };
+
   // Start immediately — pages await AS.auth.ready() rather than racing it.
   init();
 })();
