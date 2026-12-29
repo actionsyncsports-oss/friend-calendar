@@ -167,6 +167,11 @@ var FROM = { cal:['‹ Calendar', URLS.cal], calendar:['‹ Calendar', URLS.cal]
   conditions:['‹ Conditions', URLS.conditions], spots:['‹ Spots', URLS.spots], messenger:['‹ Messages', URLS.messenger] };
 var TABS = [['me', 'Me'], ['photos', 'Photos'], ['activity', 'Activity'], ['trace', 'Trace'], ['likes', 'Likes'], ['avoid', 'Allergies'],
   ['pets', 'Pets & kids'], ['certs', 'Certs'], ['gear', 'Gear'], ['friends', 'Friends'], ['settings', 'Settings']];
+// Business accounts (profiles.kind = 'business'): the profile is the place's page. Their own tabs; no Allergies,
+// Pets & kids, Certs, Gear or Photos (the place's photos are on Our place).
+var BIZ_TABS = [['me', 'Our place'], ['likes', 'What we offer'], ['activity', 'Activity'], ['trace', 'Trace'], ['friends', 'Friends'], ['settings', 'Settings']];
+function isBiz(){ return !!(PROF && PROF.kind === 'business'); }
+function tabList(){ return isBiz() ? BIZ_TABS : TABS; }
 var PVIS = { activity:['activity_vis', 'Activity'], certs:['certs_vis', 'Certs'], gear:['gear_vis', 'Gear'], pets:['pets_vis', 'Pets'], friends:['crew_vis', 'Friends'], photos:['photos_vis', 'Photos'], trace:['stats_vis', 'Stats and Trace'] };
 var VIS_OPTS = [['private', 'Only me'], ['crew', 'Friends'], ['public', 'Everyone']];
 var GEAR_CATS = ['Ski', 'Bike', 'Hike', 'Climb', 'Camp', 'Water', 'Safety', 'Dog', 'Other'];
@@ -280,11 +285,12 @@ function visRow(sec){
 function draw(){
   var tabs = document.getElementById('tabs');
   tabs.style.display = '';
-  tabs.innerHTML = TABS.map(function(t){ return '<button class="' + (t[0] === TAB ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+  if (!tabList().some(function(t){ return t[0] === TAB; })) TAB = 'me';
+  tabs.innerHTML = tabList().map(function(t){ return '<button class="' + (t[0] === TAB ? 'on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('');
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
-  var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
+  var h = ({ me:isBiz() ? bizMeHtml : meHtml, likes:isBiz() ? bizOffersHtml : likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P26</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P27</div>';
   bind();
 }
 function go(tab){
@@ -315,6 +321,74 @@ function appsHtml(){
 function rowHtml(ic, title, sub, href, attr){
   return (href ? '<a class="row" href="' + esc(href) + '">' : '<button class="row" ' + attr + '>') + '<span class="ic">' + ic + '</span><span class="tx">' + esc(title) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span><span class="go">›</span>' + (href ? '</a>' : '</button>');
 }
+// ---- Business profile (Business SQL 138) -------------------------------------------------------------------
+// Shown, not edited, here: one editor, the Business dashboard's Your place tab (offers, hours, map pin, about,
+// photos, menu). Offers and hours and the pin are on the business's own friend_calendar_profiles row (FCP);
+// about, contact, photos and menu come from as_biz_profile_get().
+var BIZP;   // undefined = loading, false = not set up yet (SQL 138 missing), object = as_biz_profile_get()
+function loadBizProfile(){
+  if (!isBiz()) return Promise.resolve();
+  return sb().rpc('as_biz_profile_get').then(function(r){ BIZP = r.error ? false : (r.data || {}); }, function(){ BIZP = false; });
+}
+function bizEdit(what){ return '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(URLS.business + (URLS.business.indexOf('?') < 0 ? '?' : '&') + 'tab=place' + (what ? '&edit=' + what : '')) + '">Edit in Business dashboard</a></div>'; }
+function bizHour(h){ h = +h; var hh = Math.floor(h) % 24, m = Math.round((h - Math.floor(h)) * 60); return (hh % 12 || 12) + (m ? ':' + (m < 10 ? '0' : '') + m : '') + (hh < 12 ? 'am' : 'pm'); }
+function bizLate(h){ return h === 24 ? 'midnight' : h > 24 ? bizHour(h - 24) + ' (next day)' : bizHour(h); }
+function bizHoursLines(oh){
+  if (!oh) return [];
+  var D3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], out = [], i = 0;
+  function rg(d){ var x = oh[d] && oh[d][0]; return x && x.length === 2 ? x : null; }
+  function key(d){ var x = rg(d); return x ? x.join('-') : 'x'; }
+  while (i < 7) { var j = i; while (j + 1 < 7 && key(j + 1) === key(i)) j++; var x = rg(i); out.push((i === j ? D3[i] : D3[i] + '–' + D3[j]) + ' ' + (x ? bizLate(x[0]) + '–' + bizLate(x[1]) : 'closed')); i = j + 1; }
+  return out;
+}
+function bizOfferKeys(){ var t = (FCP && FCP.taste) || {}; return Object.keys(t).filter(function(k){ return typeof t[k] === 'number' && t[k] > 0; }); }
+function bizCatLabel(k){ var c = CATALOG.filter(function(x){ return x[0] === k; })[0]; return c ? c[1] : String(k).replace(/^[a-z]+:/, '').replace(/[-_]/g, ' '); }
+function bizOffersHtml(){
+  var off = bizOfferKeys();
+  return '<div class="sec">What we offer</div><div class="note" style="margin-top:0">What people can get at your place, picked from the same list everyone rates. You come up as a suggestion for people who follow you, or when a whole crew likes what you offer and you’re open.</div>'
+    + (off.length ? '<div class="chips">' + off.map(function(k){ return '<span class="chip on">' + esc(bizCatLabel(k)) + '</span>'; }).join('') + '</div>' : '<div class="note">Nothing picked yet.</div>')
+    + bizEdit('offers');
+}
+function bizMeHtml(){
+  var p = PROF, nm = nameOf(p), ph = safeImg(p.photo_url), b = BIZP || {}, oh = bizHoursLines(FCP && FCP.open_hours), off = bizOfferKeys();
+  var h = '<div class="card"><div class="who">'
+      + '<button class="av" id="ph-pick" aria-label="Change your logo" style="' + (ph ? 'background-image:url(&quot;' + esc(ph) + '&quot;)' : '') + '">' + (ph ? '' : esc((nm || '?').charAt(0).toUpperCase())) + '<span class="cam">📷</span></button>'
+      + '<input type="file" id="ph-file" accept="image/*" style="display:none"/>'
+      + '<div style="min-width:0"><div class="nm">' + esc(nm || 'Your place') + '</div><div class="sub">' + esc(p.location || '') + '</div></div></div>'
+      + '<div class="err" id="ph-err"></div>'
+      + '<div class="field" style="margin-top:6px"><label>Business name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(NAME_DRAFT !== null ? NAME_DRAFT : nm) + '" placeholder="Your business name"/></div>'
+      + '<button class="btn" id="pf-save"' + (NAME_DRAFT !== null && NAME_DRAFT.trim() && NAME_DRAFT.trim() !== nm ? '' : ' disabled') + '>Save name</button></div>';
+  h += '<div class="sec">What we offer</div>' + (off.length ? '<div class="chips">' + off.slice(0, 12).map(function(k){ return '<span class="chip on">' + esc(bizCatLabel(k)) + '</span>'; }).join('') + (off.length > 12 ? '<button class="chip" data-go="likes">+' + (off.length - 12) + ' more</button>' : '') + '</div>' : '<div class="note">Nothing picked yet.</div>')
+    + bizEdit('offers');
+  h += '<div class="sec">Hours and location</div><div class="card" style="padding:12px 14px">'
+    + '<div>' + (oh.length ? oh.map(esc).join('<br>') : '<span class="note">No opening hours yet.</span>') + '</div>'
+    + '<div class="note" style="margin-top:8px">' + (FCP && FCP.biz_address ? '📍 ' + esc(FCP.biz_address) : FCP && FCP.biz_lat != null ? '📍 Pinned on the map' : 'Not on the map yet.') + '</div>'
+    + bizEdit('hours') + '</div>';
+  if (BIZP === undefined) h += loading();
+  else if (BIZP === false) h += '<div class="note">About, photos and menu need the Business database update (section 138).</div>';
+  else {
+    var phs = b.photos || [], mn = b.menu || null, secs = mn && Array.isArray(mn.sections) ? mn.sections : [];
+    h += '<div class="sec">Photos</div>' + (phs.length ? '<div class="grid">' + phs.map(function(x){ var u = safeImg(x.url); return '<a href="' + esc(u) + '" target="_blank" rel="noopener" aria-label="' + esc(x.caption || 'Photo') + '" style="display:block;aspect-ratio:1;border-radius:10px;background:var(--accent-bg) center/cover no-repeat;background-image:url(&quot;' + esc(u) + '&quot;)"></a>'; }).join('') + '</div>' : '<div class="note">No photos yet.</div>')
+      + bizEdit('photos');
+    h += '<div class="sec">Menu or price list</div>'
+      + (secs.length ? secs.map(function(sc){ return '<div class="card" style="padding:12px 14px"><b>' + esc(sc.title || '') + '</b>' + (sc.items || []).map(function(it){ return '<div class="trow"><span class="tn">' + esc(it.name || '') + (it.note ? '<div class="s" style="font-size:12px;color:var(--soft)">' + esc(it.note) + '</div>' : '') + '</span><b>' + esc(it.price || '') + '</b></div>'; }).join('') + '</div>'; }).join('') : '')
+      + (mn && mn.link ? '<div class="note"><a href="' + esc(mn.link) + '" target="_blank" rel="noopener">See the full menu</a></div>' : '')
+      + (mn && mn.photo ? '<div class="note"><a href="' + esc(safeImg(mn.photo)) + '" target="_blank" rel="noopener">Menu photo</a></div>' : '')
+      + (!secs.length && !(mn && (mn.link || mn.photo)) ? '<div class="note">None yet.</div>' : '')
+      + bizEdit('menu');
+    h += '<div class="sec">About and contact</div><div class="card" style="padding:12px 14px"><div>' + (b.about ? esc(b.about) : '<span class="note">Not written yet.</span>') + '</div>'
+      + (b.phone || b.website ? '<div class="note" style="margin-top:8px">' + (b.phone ? '📞 ' + esc(b.phone) : '') + (b.phone && b.website ? ' · ' : '') + (b.website ? '<a href="' + esc(b.website) + '" target="_blank" rel="noopener">' + esc(b.website.replace(/^https?:\/\//, '')) + '</a>' : '') + '</div>' : '')
+      + bizEdit('about') + '</div>';
+  }
+  return h + appsHtml()
+    + '<div class="sec">More</div><div class="list">'
+      + rowHtml('🏪', 'Business dashboard', 'Events, specials, bounties and your totals', URLS.business)
+      + rowHtml('✅', 'Activity', 'Trips and check-ins', null, 'data-go="activity"')
+      + rowHtml('👥', 'Friends', 'Your crew', null, 'data-go="friends"')
+      + rowHtml('⚙️', 'Settings', 'Town, time zone, privacy, account', null, 'data-go="settings"')
+    + '</div>';
+}
+
 function meHtml(){
   var p = PROF, nm = nameOf(p), ph = safeImg(p.photo_url), st = stats(), v = function(x){ return st ? x : '–'; };
   return backByCardHtml() + '<div class="card"><div class="who">'
@@ -371,7 +445,7 @@ function likesHtml(){
       + LEVELS.map(function(l){ return '<button class="lvbtn' + (cur === l[0] ? ' on ' + (l[0] < 0 ? 'n' : 'p') + Math.abs(l[0]) : '') + '" title="' + l[2] + '" data-rate="' + c[0] + '" data-lvl="' + l[0] + '">' + l[1] + '</button>'; }).join('')
       + '</span></div>';
   }).join('');
-  return '<div class="sec">Your likes</div><div class="note" style="margin-top:0">Rate what you like. Tap a rating again to clear it. Friend Calendar builds plan ideas around what you and your friends both like.</div>'
+  return '<div class="sec">Your likes</div><div class="note" style="margin-top:0">Rate what you like. Tap a rating again to clear it. ActionSync builds plan ideas around what you and your friends both like.</div>'
     + '<div class="field" style="margin-top:10px"><input type="text" id="lk-q" placeholder="Search all ' + CATALOG.length + ' items" value="' + esc(LQ) + '"/></div>'
     + (q ? '' : '<div class="chips">' + CATS.map(function(c){ return '<button class="chip' + (c[0] === LCAT ? ' on' : '') + '" data-lcat="' + c[0] + '">' + esc(c[1]) + (counts[c[0]] ? ' (' + counts[c[0]] + ')' : '') + '</button>'; }).join('')
       + '<button class="chip' + (LCAT === 'loved' ? ' on' : '') + '" data-lcat="loved">❤️ Loves' + (counts.loved ? ' (' + counts.loved + ')' : '') + '</button>'
@@ -580,7 +654,7 @@ function settingsHtml(){
       + '<div class="card" style="margin-top:10px;padding:12px 14px"><b>Your stuff stays yours</b><div class="note" style="margin-top:4px">We never farm, sell or rent out your profile, and no advertiser ever sees it. No algorithm picks over it either. Friends see your free time, never your work or sleep. Businesses only ever see counts, never names.</div></div>'
       + '<div class="trow"><span class="tn">People who aren’t your friends<div style="font-size:12px;color:var(--soft)">Your name, photo and town, plus anything set to Everyone</div></span><select data-vis="profile_vis" style="width:auto">'
       + [['private', 'Can’t see my profile'], ['public', 'Can see it']].map(function(o){ return '<option value="' + o[0] + '"' + (pv === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'
-      + Object.keys(PVIS).map(function(k){ var col = PVIS[k][0], cur = PROF[col] || 'private';
+      + Object.keys(PVIS).filter(function(k){ return !isBiz() || /^(activity|friends|trace)$/.test(k); }).map(function(k){ var col = PVIS[k][0], cur = PROF[col] || 'private';
           return '<div class="trow"><span class="tn">' + esc(PVIS[k][1]) + '</span><select data-vis="' + col + '" style="width:auto">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'; }).join('')
       + bbHistHtml();
     if (BBH === null) loadBackByHist();
@@ -1232,7 +1306,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P26</div>';
+  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P27</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1390,7 +1464,7 @@ function drawFriend(){
     + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div>'
     // Report someone else's profile (never your own, never the "what friends see" preview): the shared ASReport sheet.
     + (f.id && ME && f.id !== ME.id && !FR_PREVIEW && window.ASReport ? '<div class="note" style="text-align:center"><a href="#" id="fr-report" style="color:var(--soft)">⚑ Report this profile</a></div>' : '')
-    + '<div class="stamp">Profile P26</div>';
+    + '<div class="stamp">Profile P27</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
@@ -1480,7 +1554,7 @@ function load(){
       (Array.isArray(FCP.custom_items) ? FCP.custom_items : []).forEach(function(ci){ if (Array.isArray(ci) && ci[0] && !CATALOG.some(function(x){ return x[0] === ci[0]; })) CATALOG.push(ci); });
       draw();
       c.rpc('as_is_admin').then(function(x){ if (x.data === true) { IS_ADMIN = true; if (TAB === 'me') redraw(); } }, function(){});
-      [loadActivity(), loadPhotos(), loadCrew().then(loadGroups), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; }), loadBackByMine()].forEach(function(p){ p.then(redraw, redraw); });
+      [loadBizProfile(), loadActivity(), loadPhotos(), loadCrew().then(loadGroups), loadPetExtras(), loadUpdates(ME.id).then(function(l){ UPDS = l; }), loadBackByMine()].forEach(function(p){ p.then(redraw, redraw); });
     });
   });
 }
