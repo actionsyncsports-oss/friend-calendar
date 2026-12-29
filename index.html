@@ -3251,6 +3251,7 @@ function openPlanBackBy(p){
           + '<div style="font-size:12px;color:var(--soft);margin-top:4px">Friends on the plan are picked already. Someone at home who isn’t coming is a good pick too. They get a phone alert if they’ve turned on notifications, and it always shows in their Alerts.</div>'
         : '<div style="font-size:13px;color:var(--soft)">Back by alerts go to friends. Add a friend first.</div>') + '</div>'
       + '<div class="field"><label>Note for them (optional)</label><textarea id="pbb-note" rows="3" maxlength="500" placeholder="Route, where the car is, who’s with me, gear…">' + esc(draft.note) + '</textarea></div>'
+      + '<div style="font-size:12px;color:var(--soft);margin-top:8px;line-height:1.45">Back by just gives your friends a heads-up. It’s not a rescue service; in an emergency, call 911.</div>'
       + '<div id="pbb-err" style="color:var(--busy);font-size:13px;margin-top:6px"></div>'
       + '<div class="acts"><button class="btn" id="pbb-go">Start Back by</button><button class="btn ghost" id="pbb-x">Cancel</button></div>';
   }
