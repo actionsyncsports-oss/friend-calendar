@@ -328,6 +328,8 @@
   .fol .fc .acts button.on{background:#4f7a5b;border-color:#4f7a5b;color:#fff}
   .fol .unf{background:none;border:none;color:#b9c6c1;font:13px var(--sans);text-decoration:underline;cursor:pointer;padding:6px 0}
   .bizhead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.bizhead .lg{width:44px;height:44px;border-radius:12px;background:#a25a24;color:#fff;display:grid;place-items:center;font:400 18px var(--serif);overflow:hidden;flex:none}.bizhead .lg img{width:100%;height:100%;object-fit:cover}
+  .bpmenu{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));column-gap:1.25em;align-items:start}
+  .bpmenu .bpsec{break-inside:avoid;min-width:0}
   .bizlink{color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px;cursor:pointer}
   .bizhead .nm{font-weight:700;font-size:16px}.bizhead .sub{font-size:12px;color:var(--soft)}
   .stat4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 12px}.stat4 div{border:1px solid var(--rule);border-radius:12px;padding:8px 10px}.stat4 b{display:block;font:400 26px/1.1 var(--serif)}.stat4 span{font-size:12px;color:var(--soft)}
@@ -5109,12 +5111,15 @@ function bizTabsHtml(j, tab){
   if (tab === 'offers') {
     var m = j.menu && typeof j.menu === 'object' ? j.menu : {};
     if (Array.isArray(j.offers) && j.offers.length) h += '<div class="chips-row" style="margin:8px 0">' + j.offers.map(function(k){ return '<span class="tag" style="font-size:13px;background:var(--accent-bg);border-radius:999px;padding:4px 10px">' + esc(bizOfferLabel(k)) + '</span>'; }).join('') + '</div>';
+    // Menu sections in 2 columns when there's room; the em minimum drops it to 1 on a narrow phone or a big text size.
+    h += '<div class="bpmenu">';
     (Array.isArray(m.sections) ? m.sections : []).forEach(function(sec){
       if (!sec || !Array.isArray(sec.items) || !sec.items.length) return;
-      h += (sec.title ? '<div style="font:700 14px var(--sans);margin:12px 0 4px">' + esc(sec.title) + '</div>' : '')
+      h += '<div class="bpsec">' + (sec.title ? '<div style="font:700 1em var(--sans);margin:12px 0 4px">' + esc(sec.title) + '</div>' : '')
         + sec.items.map(function(it){ return '<div style="padding:5px 0;border-bottom:1px dashed var(--rule)"><div style="display:flex;gap:8px;font-size:14px"><span style="flex:1">' + esc(it.name || '') + '</span>' + (it.price ? '<span style="font-weight:600">' + esc(String(it.price)) + '</span>' : '') + '</div>'
-          + (it.note ? '<div style="font-size:12px;color:var(--soft)">' + esc(it.note) + '</div>' : '') + '</div>'; }).join('');
+          + (it.note ? '<div style="font-size:12px;color:var(--soft)">' + esc(it.note) + '</div>' : '') + '</div>'; }).join('') + '</div>';
     });
+    h += '</div>';
     var ml = safeUrl(m.link), mp = safeUrl(m.photo);
     if (ml) h += '<a class="btn ghost small" style="margin-top:10px;display:inline-block" href="' + esc(ml) + '" target="_blank" rel="noopener noreferrer">See the full menu</a>';
     else if (mp) h += '<img src="' + esc(mp) + '" alt="Menu" style="width:100%;border-radius:10px;margin-top:10px;cursor:zoom-in" data-bpmenu="1" onclick="window.open(this.src,\'_blank\',\'noopener\')"/>';
