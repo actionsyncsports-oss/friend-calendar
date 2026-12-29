@@ -261,7 +261,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P20</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P21</div>';
   bind();
 }
 function go(tab){
@@ -546,7 +546,9 @@ function settingsHtml(){
       + '<div class="trow"><span class="tn">People who aren’t your friends<div style="font-size:12px;color:var(--soft)">Your name, photo and town, plus anything set to Everyone</div></span><select data-vis="profile_vis" style="width:auto">'
       + [['private', 'Can’t see my profile'], ['public', 'Can see it']].map(function(o){ return '<option value="' + o[0] + '"' + (pv === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'
       + Object.keys(PVIS).map(function(k){ var col = PVIS[k][0], cur = PROF[col] || 'private';
-          return '<div class="trow"><span class="tn">' + esc(PVIS[k][1]) + '</span><select data-vis="' + col + '" style="width:auto">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'; }).join('');
+          return '<div class="trow"><span class="tn">' + esc(PVIS[k][1]) + '</span><select data-vis="' + col + '" style="width:auto">' + VIS_OPTS.map(function(o){ return '<option value="' + o[0] + '"' + (cur === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>'; }).join('')
+      + bbHistHtml();
+    if (BBH === null) loadBackByHist();
   } else {
     h += '<div class="list">'
       + rowHtml('🔔', 'Phone notifications', 'Pick what pings your phone (set up in Friend Calendar)', calOpen('notifications'))
@@ -566,7 +568,7 @@ function bind(){
     var t = e.target.closest('button,a,[data-walk]'); if (!t) return;
     var d = t.dataset;
     if (d.go) { e.preventDefault(); go(d.go); return; }
-    if ((d.bbBack || d.bbAdd || d.bbCancel) && bbClick(t)) return;
+    if ((d.bbBack || d.bbAdd || d.bbCancel || d.bbhDel || d.bbhAll || d.bbhReload) && bbClick(t)) return;
     if (d.fmore && !FR) { FR_OPEN[d.fmore] = !FR_OPEN[d.fmore]; draw(); return; }
     if (d.updDel) { if (!confirm('Delete this update? This can’t be undone.')) return;
       sb().from('as_updates').delete().eq('id', d.updDel).select('id').then(function(r){
@@ -1103,8 +1105,54 @@ function bbUpdate(id, patch, msg){
     if (BBV) loadBackByView(id); else draw();
   }, function(){ toast('Couldn’t save — check your connection'); });
 }
+// Back by history (Settings → Who can see what): every Back by you've made, newest first, so you can delete any of
+// them whenever you like. Only uses what's already allowed: you can read and delete your own as_backby rows.
+// The daily clean-up (SQL 134) also clears them on its own: 30 days after they end, 90 if never closed.
+var BBH = null;   // null = not loaded, [] = none, 'err' = couldn't load
+function loadBackByHist(){
+  BBH = 'loading';
+  return sb().from('as_backby').select('id,where_text,sport,back_by,back_at,status,created_at').eq('user_id', ME.id).order('created_at', { ascending:false }).limit(200)
+    .then(function(r){ BBH = r.error ? 'err' : (r.data || []); redraw(); }, function(){ BBH = 'err'; redraw(); });
+}
+function bbOpen(b){ return b.status === 'out' || b.status === 'alerted'; }
+function bbHistHtml(){
+  var h = '<div class="sec" style="margin-top:18px">Back by history</div>';
+  if (BBH === null || BBH === 'loading') return h + '<div class="note">Loading…</div>';
+  if (BBH === 'err') return h + '<div class="note">Couldn’t load your Back bys.</div><button class="btn small ghost" data-bbh-reload="1">Try again</button>';
+  if (!BBH.length) return h + '<div class="note">No Back bys yet. When you set one, it shows here and you can delete it any time.</div>';
+  var closed = BBH.filter(function(b){ return !bbOpen(b); }).length;
+  return h + '<div class="note" style="margin-top:0">Every Back by you’ve set: where you went and when. Delete any of them whenever you want. We also clear them on our own, 30 days after they end (90 if you never closed one).</div>'
+    + BBH.map(function(b){
+        var st = b.status === 'back' ? '✅ Back' + (b.back_at ? ' ' + bbWhen(b.back_at) : '') : b.status === 'cancelled' ? '✖️ Cancelled' : b.status === 'alerted' ? '⚠️ Never closed (friends were alerted)' : Date.parse(b.back_by) < Date.now() ? '⏰ Never closed' : '🟢 Out now';
+        return '<div class="item" style="align-items:center"><div class="f"><b>' + esc(b.where_text || 'Somewhere') + '</b><div class="s" style="font-size:13px;color:var(--soft)">'
+          + esc(new Date(b.created_at).toLocaleDateString([], { day:'numeric', month:'short', year:'numeric' })) + ' · back by ' + esc(bbWhen(b.back_by)) + ' · ' + esc(st) + '</div></div>'
+          + '<button class="btn small ghost" data-bbh-del="' + esc(b.id) + '">Delete</button></div>';
+      }).join('')
+    + (closed ? '<div class="acts"><button class="btn small ghost" data-bbh-all="1">Delete all closed (' + closed + ')</button></div>' : '');
+}
+function bbhDelete(ids, msg){
+  return sb().from('as_backby').delete().in('id', ids).eq('user_id', ME.id).select('id').then(function(r){
+    if (r.error) { toast('Couldn’t delete: ' + r.error.message); return; }
+    var gone = (r.data || []).map(function(x){ return x.id; });
+    if (!gone.length) { toast('Couldn’t delete — try again'); return; }
+    BBH = (BBH || []).filter(function(b){ return gone.indexOf(b.id) < 0; });
+    if (BBME && gone.indexOf(BBME.id) >= 0) BBME = null;
+    draw(); toast(msg(gone.length));
+  }, function(){ toast('Couldn’t delete — check your connection'); });
+}
 function bbClick(t){
   var d = t.dataset;
+  if (d.bbhReload) { loadBackByHist(); draw(); return true; }
+  if (d.bbhDel) {
+    var b = (BBH || []).filter(function(x){ return x.id === d.bbhDel; })[0];
+    if (b && bbOpen(b) && !confirm('This Back by is still open, and your friends may be keeping an eye on it. Delete it anyway? They won’t get an alert or an “I’m back”.')) return true;
+    bbhDelete([d.bbhDel], function(){ return 'Back by deleted'; }); return true;
+  }
+  if (d.bbhAll) {
+    var ids = (BBH || []).filter(function(x){ return !bbOpen(x); }).map(function(x){ return x.id; });
+    if (!ids.length || !confirm('Delete all ' + ids.length + ' closed Back bys? Open ones stay.')) return true;
+    bbhDelete(ids, function(n){ return n + ' deleted'; }); return true;
+  }
   if (d.bbBack) { bbUpdate(d.bbBack, { status:'back', back_at:new Date().toISOString() }, function(){ return 'Welcome back! Your friends know you’re OK.'; }); return true; }
   if (d.bbCancel) { if (!confirm('Cancel this Back by? Your friends won’t be alerted.')) return true; bbUpdate(d.bbCancel, { status:'cancelled' }, function(){ return 'Back by cancelled'; }); return true; }
   if (d.bbAdd) { var parts = d.bbAdd.split('|'), cur = BBME && BBME.id === parts[0] ? BBME : BBV;
@@ -1145,7 +1193,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P20</div>';
+  h += '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P21</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1297,7 +1345,7 @@ function drawFriend(){
   if (f.mutual) h += '<div class="sec">Friends</div><div class="note" style="margin-top:0">' + (f.friend_count || 0) + (f.friend_count === 1 ? ' friend' : ' friends') + (f.mutual.length ? ' · ' + f.mutual.length + ' in common' : '') + '</div>'
     + f.mutual.map(function(q){ return '<a class="item" style="align-items:center;text-decoration:none" href="?u=' + encodeURIComponent(q.id) + '">' + avatar(q) + '<div class="f"><b>' + esc(q.name || 'Friend') + '</b></div><span class="s">Profile ›</span></a>'; }).join('');
   h += '<div class="note">' + (FR_PREVIEW ? 'Sections set to Only me don’t appear at all. Gear sizes and your calendar never show here.' : 'You see what ' + first + ' chooses to share. Everyone sets this in their own profile, under Settings → Who can see what.') + '</div>'
-    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P20</div>';
+    + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P21</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
