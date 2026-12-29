@@ -200,7 +200,21 @@ function sessDay(s){ return /^\d{4}-\d\d-\d\d/.test(s.date || '') ? s.date.slice
 function kmTxt(k){ return window.ASUnits ? ASUnits.dist(+k * 1000) : (Math.round(+k * 10) / 10) + ' km'; }
 function kmNum(k){ k = +k || 0; return window.ASUnits && ASUnits.imperial() ? Math.round(k / 1.609344) : Math.round(k); }
 function kmUnit(){ return window.ASUnits ? ASUnits.distUnit() : 'km'; }
-if (window.ASUnits) ASUnits.onChange(function(){ if (FR && FR.found) drawFriend(); else if (typeof redraw === 'function' && ME) redraw(); });
+// Units switch in Settings → My area: the same shared setting as the header menu (ASUnits; actionsync-auth.js saves it to
+// profiles.units once SQL 122 is in, otherwise it still sticks on this device). Changes on tap, no Save needed.
+function unitsHtml(){
+  if (!window.ASUnits) return '';
+  return '<div class="field"><label>Units</label><div class="chips" id="units-sw" style="margin:0">'
+    + [['metric', 'km · °C'], ['imperial', 'mi · °F']].map(function(u){ return '<button type="button" class="chip' + (ASUnits.get() === u[0] ? ' on' : '') + '" data-units="' + u[0] + '" aria-pressed="' + (ASUnits.get() === u[0]) + '">' + u[1] + '</button>'; }).join('')
+    + '</div></div><div class="note" style="margin:-6px 0 10px">For distances and temperatures in every ActionSync app, on every device you sign in on.</div>';
+}
+if (window.ASUnits) ASUnits.onChange(function(u){
+  if (FR && FR.found) { drawFriend(); return; }
+  var sw = document.getElementById('units-sw');
+  // On Settings just flip the buttons, so a half-typed town isn't wiped by a redraw.
+  if (sw) { sw.querySelectorAll('[data-units]').forEach(function(b){ var on = b.dataset.units === u; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
+  if (typeof redraw === 'function' && ME) redraw();
+});
 function mins(m){ return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min'; }
 function sportLabel(x){ return ({ mtb:'Biking', xc_skiing:'Cross-country skiing', backcountry_skiing:'Backcountry skiing', ski_touring:'Ski touring', skiing:'Skiing', snowboarding:'Snowboarding', trail_running:'Running', dog_walking:'Dog walk', soaking:'Hot spring soak', fat_biking:'Fat biking', sup:'Paddleboarding', whitewater_kayaking:'Whitewater kayaking' })[x]
   || String(x || 'Trip').replace(/_/g, ' ').replace(/^./, function(c){ return c.toUpperCase(); }); }
@@ -520,6 +534,7 @@ function settingsHtml(){
       + '<div class="field"><label>Your time zone</label><input type="text" id="ar-tz" maxlength="60" autocomplete="off" value="' + esc(tz) + '"/><div class="ta" id="ar-tz-box"></div></div>'
       + '<div class="note" style="margin:-6px 0 10px">Set from your town. Friends in other zones see your free time at the right time for them.</div>'
       + '<div class="field"><label>Your colour in Friend Calendar</label><div class="sw">' + PERSON_COLORS.map(function(c){ return '<button type="button" data-color="' + c + '" class="' + (FCP.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>'; }).join('') + '</div></div>'
+      + unitsHtml()
       + '<div class="err" id="ar-err"></div><button class="btn" id="ar-save">Save</button>';
   } else if (SET_SUB === 'privacy') {
     var pv = PROF.profile_vis === 'public' ? 'public' : 'private';
@@ -561,6 +576,7 @@ function bind(){
     if (d.rate) { rate(d.rate, +d.lvl); return; }
     if (d.av) { setAvoid(d.av, d.label, d.sev); return; }
     if (d.sub) { SET_SUB = d.sub; draw(); return; }
+    if (d.units && window.ASUnits) { ASUnits.set(d.units); return; }
     if (d.walk) { location.href = URLS.map + '?walk=' + encodeURIComponent(d.walk); return; }
     if (d.color) { saveFcp({ color:d.color }); draw(); toast('Colour saved'); return; }
     if (d.certDel != null) { var cl = (PROF.certs || []).slice(); cl.splice(+d.certDel, 1); saveProf({ certs:cl }); return; }
