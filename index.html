@@ -2062,6 +2062,14 @@ document.getElementById('sheet-bg').addEventListener('click', function(e){ if (e
 
 function openDay(date){ openDate = date; searchArea = null; renderDaySheet(); openSheet(); }
 
+// 6.5 -> "6:30pm"
+function halfHourLabel(h){ var w = Math.floor(h), m = Math.round((h - w) * 60); var l = hourLabel(w); return m ? l.replace(/(am|pm)$/, ':' + (m < 10 ? '0' : '') + m + '$1') : l; }
+// Half-hour steps from 3 hours before the event up to its start; an hour before is picked.
+function meetTimeOptions(start){
+  var o = '';
+  for (var h = Math.max(0, start - 3); h < start; h += 0.5) o += '<option value="' + h + '"' + (h === start - 1 ? ' selected' : '') + '>' + halfHourLabel(h) + '</option>';
+  return o;
+}
 function timeOptions(selected, from, to){
   var o = '';
   for (var h = from; h <= to; h++) o += '<option value="' + h + '"' + (h === selected ? ' selected' : '') + '>' + hourLabel(h) + '</option>';
@@ -2635,7 +2643,12 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   card.innerHTML = '<h4>Set something up</h4>'
     + '<div style="font-size:12px;color:var(--soft);margin-bottom:10px">' + longDate(date) + '</div>'
     + (fromEv ? '<div class="plan-card" style="margin-bottom:10px"><div class="t">📅 ' + esc(fromEv.title) + '</div><div class="m">' + esc([fromEv.biz, fromEv.when].filter(Boolean).join(' · ')) + '</div>'
-        + '<div class="m">Pick who to invite. Everything else is filled in from the event.</div></div>' : '')
+        + '<div class="m">Pick who to invite. Everything else is filled in from the event.</div></div>'
+        // Optional: meet somewhere first (a time before it starts, and a place). Folded away until opened.
+        + (start != null ? '<details id="plan-meet" style="margin:-2px 0 10px"><summary style="cursor:pointer;font-weight:700;font-size:14px">+ Meet up first (optional)</summary>'
+          + '<div class="row2" style="margin-top:8px"><div class="field"><label>Meet at</label><select id="plan-meet-time">' + meetTimeOptions(start) + '</select></div>'
+          + '<div class="field"><label>Where to meet</label><input type="text" id="plan-meet-spot" maxlength="80" placeholder="Someone’s place, the trailhead…"/></div></div>'
+          + '<div style="font-size:12px;color:var(--soft)">Goes at the top of the plan’s notes so everyone sees it.</div></details>' : '') : '')
     + '<div class="field"><label>What kind of plan</label><select id="plan-item"></select><div id="plan-fit" class="pairrow" style="font-size:12px;color:var(--soft)"></div></div>'
     + '<div class="field"><label>What’s the plan?</label><input type="text" id="plan-title" placeholder="e.g. Saturday hike"/></div>'
     + '<div class="row2"><div class="field"><label>From</label><select id="plan-start">' + timeOptions(start, HMIN, HMAX - 1) + '</select></div>'
@@ -2754,6 +2767,13 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     var vm = document.querySelector('#plan-vis .vp-mode');
     if (draft.vis && draft.vis !== 'pick' && Array.prototype.some.call(vm.options, function(o){ return o.value === draft.vis; })) { vm.value = draft.vis; vm.dispatchEvent(new Event('change')); }
   }
+  // "Meet first: 6:30pm at Tiny's" -- only when the Meet up first part is open and has a place.
+  function meetFirstNote(){
+    var d = document.getElementById('plan-meet'); if (!d || !d.open) return '';
+    var sp = document.getElementById('plan-meet-spot').value.trim(), t = Number(document.getElementById('plan-meet-time').value);
+    if (!sp) return '';
+    return 'Meet first: ' + halfHourLabel(t) + ' at ' + sp;
+  }
   document.getElementById('plan-save').addEventListener('click', function(){
     var title = document.getElementById('plan-title').value.trim();
     var s = Number(document.getElementById('plan-start').value), e = Number(document.getElementById('plan-end').value);
@@ -2768,7 +2788,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     var rsvps = {}; rsvps[viewerId] = 'going';
     invited.forEach(function(id){ rsvps[id] = 'invited'; });
     var plan = { id:newId('plan'), sourceEvent:_planSource, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
-                 spot: document.getElementById('plan-spot').value.trim(), notes: document.getElementById('plan-notes').value.trim(), creatorId:viewerId, rsvps:rsvps, visibleTo:visibleTo,
+                 spot: document.getElementById('plan-spot').value.trim(), notes: [meetFirstNote(), document.getElementById('plan-notes').value.trim()].filter(Boolean).join(' — '), creatorId:viewerId, rsvps:rsvps, visibleTo:visibleTo,
                  createdAt:nowIso(), rsvpUpdatedAt:{},
                  placeId:mapPlace ? mapPlace.id : null, placeName:mapPlace ? mapPlace.name : '', lat:mapPlace ? mapPlace.lat : null, lng:mapPlace ? mapPlace.lng : null };
     try { localStorage.removeItem('fc_plan_draft'); } catch (e2) {}
@@ -4920,7 +4940,7 @@ function openPubEvent(id){
         + '<div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
         + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
         + (url ? '<div style="font-size:14px;margin-top:6px"><a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">More info</a></div>' : '')
-        + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on ActionSync</div><div id="pe-extra"></div>'
+        + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + goingLine(j.going, j.going_anon) + '</div><div id="pe-extra"></div>'
         + (mine ? '<div class="acts" style="margin-top:12px"><button class="btn" id="pe-qr">QR poster</button><button class="btn ghost" id="pe-home">Business tools</button></div>'
                 : '<div class="acts" style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">'
                   + '<button class="btn' + (going ? ' ok' : '') + '" id="pe-go">' + (going ? 'Going ✓' : 'I’m going') + '</button>'
@@ -5025,6 +5045,32 @@ function renderBizTeaser(id){
       + '<div style="font-size:14px;margin-top:10px">Make a free account below to follow ' + esc(j.name) + ' and get their events' + (j.specials_hidden ? ' and specials' : '') + ' in your calendar.</div></div>';
   });
 }
+// "12 going on ActionSync · 5 more interested": anonymous taps (SQL 129) are kept apart from real going.
+function goingLine(going, anon){ return (going || 0) + ' going on ActionSync' + (anon ? ' · ' + anon + ' more interested' : ''); }
+// A random token made on this phone; only its SHA-256 is ever sent (so the same phone counts once).
+function anonDeviceHash(){
+  var t = ''; try { t = localStorage.getItem('fc_device_token') || ''; } catch (e) {}
+  if (!/^[0-9a-f]{64}$/.test(t)) {
+    var a = new Uint8Array(32); crypto.getRandomValues(a); t = Array.prototype.map.call(a, function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem('fc_device_token', t); } catch (e) {}
+  }
+  if (!(window.crypto && crypto.subtle)) return Promise.resolve(null);
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode('fc-anon-going|' + t)).then(function(buf){
+    return Array.prototype.map.call(new Uint8Array(buf), function(x){ return ('0' + x.toString(16)).slice(-2); }).join('');
+  });
+}
+function anonGoingMine(id){ try { return localStorage.getItem('fc_anon_go_' + id) === '1'; } catch (e) { return false; } }
+function anonGoing(id, on){
+  var sb = AS.auth.client(); if (!sb) return Promise.resolve(null);
+  return anonDeviceHash().then(function(h){
+    if (!h) return null;
+    return sb.rpc('fc_anon_going', { p_event:id, p_device:h, p_on:on }).then(function(r){
+      if (r.error || !r.data) return null;
+      try { if (r.data.mine) localStorage.setItem('fc_anon_go_' + id, '1'); else localStorage.removeItem('fc_anon_go_' + id); } catch (e) {}
+      return r.data;
+    }, function(){ return null; });
+  });
+}
 function handleEventFromUrl(){
   var id = eventParam(); if (!id) return;
   try { var q = new URLSearchParams(location.search); q.delete('e'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '')); } catch (e) {}
@@ -5047,10 +5093,29 @@ function renderEventTeaser(id){
     el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
       + '<div style="font-weight:700;font-size:18px">' + esc(ev.title) + '</div><div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
       + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
-      + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + j.going + ' going on ActionSync</div>'
-      + '<div style="font-size:14px;margin-top:10px">Make a free account below to say you’re going, follow ' + esc(b.name) + ' and invite friends. Or:</div>'
-      + '<button class="btn ghost" id="ae-ics" style="width:100%;margin-top:8px">Just add it to my phone’s calendar</button></div>';
+      + '<div style="font-size:13px;color:var(--soft);margin-top:6px" id="ae-going">' + goingLine(j.going, j.going_anon) + '</div>'
+      + '<div id="ae-go-box" style="margin-top:10px"></div>'
+      + '<button class="btn ghost" id="ae-ics" style="width:100%;margin-top:8px">Add it to my phone’s calendar</button>'
+      + '<div style="font-size:14px;margin-top:10px">Want to follow ' + esc(b.name) + ' and invite friends? Make a free account below.</div></div>';
     document.getElementById('ae-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
+    // "I'm going" with no account (SQL 129): one anonymous count, once per phone. Nothing about you is stored.
+    var box = document.getElementById('ae-go-box');
+    function drawGo(){
+      var on = anonGoingMine(id);
+      box.innerHTML = '<button class="btn' + (on ? ' ok' : '') + '" id="ae-go" style="width:100%">' + (on ? 'Going ✓' : 'I’m going') + '</button>'
+        + (on ? '<div style="font-size:13px;color:var(--soft);margin-top:6px">You’re counted — no account, no name. Make a free account below to keep it in your calendar and bring friends.</div>'
+              : '<div style="font-size:12px;color:var(--soft);margin-top:4px">No account needed. They only see a number, never who.</div>');
+      document.getElementById('ae-go').addEventListener('click', function(){
+        var btn = this; btn.disabled = true;
+        anonGoing(id, !on).then(function(res){
+          btn.disabled = false;
+          if (!res) { showToast('Couldn’t count that — try again in a sec'); return; }
+          document.getElementById('ae-going').textContent = goingLine(res.going, res.going_anon);
+          drawGo();
+        });
+      });
+    }
+    if (!ev.special) drawGo();
   });
 }
 
