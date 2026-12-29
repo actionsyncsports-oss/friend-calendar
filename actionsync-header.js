@@ -148,6 +148,9 @@ window.ASHeader = (function () {
     // Units (miles/feet or km/m) are set in Profile settings. The header still loads the shared units file for
     // pages that read it.
     if (!window.ASUnits) { var us = document.createElement('script'); us.src = '/actionsync-units.js'; document.head.appendChild(us); }
+    // Appearance (Auto / Light / Dark) is set in Profile settings too. Pages should load /actionsync-theme.js in
+    // <head> so nothing flashes; if one didn't, the header loads it here so the shared choice still applies.
+    if (!window.ASTheme) { var ts = document.createElement('script'); ts.src = '/actionsync-theme.js'; document.head.appendChild(ts); }
     drawMenu();
     function open(on) { menu.classList.toggle('on', on); me.setAttribute('aria-expanded', on ? 'true' : 'false'); logo.setAttribute('aria-expanded', on ? 'true' : 'false'); }
     // Your photo opens the menu; the app's name on the left does too, for anyone used to tapping it.
