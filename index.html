@@ -5027,8 +5027,11 @@ function openPubEvent(id){
                   + '<button class="btn ghost" id="pe-inv">Invite friends</button>'
                   + '<button class="btn ghost" id="pe-fol">' + (fol ? 'Following ✓' : 'Follow ' + esc(b.name)) + '</button></div>'
                   + '<div class="acts" style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="pe-ics">Add to my calendar</button><button class="btn ghost small" id="pe-qr">Share / QR code</button></div>')
-        + '<button class="btn ghost" id="pe-x" style="width:100%;margin-top:12px">Close</button>';
+        + '<button class="btn ghost" id="pe-x" style="width:100%;margin-top:12px">Close</button>'
+        + (mine || !window.ASReport ? '' : '<div style="text-align:right;margin-top:8px"><button class="btn ghost small" id="pe-rep" style="border:none;color:var(--soft);font-size:12px;padding:2px 4px">⚑ Report</button></div>');
       document.getElementById('pe-x').addEventListener('click', closeSheet);
+      var rp = document.getElementById('pe-rep');
+      if (rp) rp.addEventListener('click', function(){ ASReport.open(ev.special ? 'special' : 'event', id, { label:'What’s wrong with “' + ev.title + '”?' }); });
       var bh = card.querySelector('.bizhead'); if (bh) { bh.style.cursor = 'pointer'; bh.addEventListener('click', function(){ openBizPage(b.id); }); }
       document.getElementById('pe-qr').addEventListener('click', function(){ openPoster(ev, b, function(){ openPubEvent(id); }); });
       fillExtra();
@@ -5080,8 +5083,11 @@ function openBizPage(id){
         + (j.hours ? '<div class="sec">Opening hours</div><div style="font-size:14px">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>' : '')
         + '<div class="sec">Coming up</div><div class="fol" style="margin-top:4px">' + (j.events.length ? j.events.map(bizEvRow).join('') : '<div class="fe">Nothing posted yet.</div>') + '</div>'
         + '<div class="acts" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="bp-share">' + (mine ? 'Follow QR code and link' : 'Share / QR code') + '</button></div>'
-        + '<button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>';
+        + '<button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>'
+        + (mine || !window.ASReport ? '' : '<div style="text-align:right;margin-top:8px"><button class="btn ghost small" id="bp-rep" style="border:none;color:var(--soft);font-size:12px;padding:2px 4px">⚑ Report</button></div>');
       document.getElementById('bp-x').addEventListener('click', closeSheet);
+      var rp = document.getElementById('bp-rep');
+      if (rp) rp.addEventListener('click', function(){ ASReport.open('profile', j.id, { label:'What’s wrong with ' + j.name + '?' }); });
       document.getElementById('bp-share').addEventListener('click', function(){ openPoster({ follow:true }, { id:j.id, name:j.name, photo:j.photo, town:j.town }, function(){ openBizPage(id); }); });
       card.querySelectorAll('[data-bpe]').forEach(function(c){ c.addEventListener('click', function(){ openPubEvent(c.dataset.bpe); }); });
       var pb = document.getElementById('bp-plan');
@@ -6656,7 +6662,7 @@ function syncAlertSeen(){
 function unreadAlerts(personId){
   return liveAlerts(personId).filter(function(n){ return !alertIsRead(n); }).length
     + nudgesFor(personId).filter(function(n){ return !seenAlerts()['nudge|' + n.key]; }).length
-    + (personId === viewerId ? remAlertCount() : 0);
+    + (personId === viewerId ? remAlertCount() + REPORT_UPD.filter(repIsNew).length : 0);
 }
 var ICON_CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>', ICON_BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>';
 function renderBadges(){
@@ -7233,7 +7239,26 @@ setInterval(function(){ if (viewerId && REMINDERS.length) renderBadges(); }, 600
 // Opens instantly with whatever's already loaded, then refreshes
 // plans/events in the background and re-renders if the list is still
 // what's on screen -- same pattern as renderMessages()/refreshThreads().
+// "Thanks, we looked at your report" (SQL 135): your own reports that were handled, never who decided.
+// Loaded without marking seen (for the badge); opening Alerts marks them seen.
+var REPORT_UPD = [], _repSeenAt = null;   // when Alerts last marked them seen (a reload can race that call)
+function repIsNew(u){ return u.is_new && !(_repSeenAt && new Date(u.handled_at).getTime() <= _repSeenAt); }
+function loadReportUpdates(sb, markSeen){
+  if (!sb || !viewerId) return Promise.resolve();
+  return sb.rpc('as_my_report_updates', { p_mark_seen:!!markSeen }).then(function(r){ if (!r.error && Array.isArray(r.data) && !markSeen) REPORT_UPD = r.data; }, function(){});
+}
+var REPORT_WHAT_CAL = { photo:'a photo', note:'a post', gear:'a gear listing', maker:'a maker listing', spot:'a spot', profile:'a profile', message:'a message', event:'an event', special:'a special', bounty:'a bounty' };
+function reportUpdHtml(){
+  return REPORT_UPD.slice(0, 10).map(function(u){
+    var what = u.label ? '“' + esc(u.label) + '”' : esc(REPORT_WHAT_CAL[u.kind] || 'something');
+    return '<div class="nrow' + (repIsNew(u) ? ' unread' : '') + '">⚑ Thanks, we looked at your report about ' + what + ' — '
+      + (u.outcome === 'removed' ? 'it’s been taken down.' : 'it stays up for now.')
+      + ' <span style="color:var(--soft);font-size:12px">' + esc(new Date(u.handled_at).toLocaleDateString([], { month:'short', day:'numeric' })) + '</span></div>';
+  }).join('');
+}
 function renderNotifs(){
+  var sb0 = window.AS && AS.auth && AS.auth.client();
+  if (sb0 && REPORT_UPD.some(repIsNew)) { var at = Date.now(); loadReportUpdates(sb0, true).then(function(){ _repSeenAt = at; renderBadges(); }); }
   refreshAlertsData().then(function(){ if (document.getElementById('n-close')) renderNotifsList(); });
   renderNotifsList();
 }
@@ -7241,7 +7266,7 @@ function refreshAlertsData(){
   if (!(window.AS && AS.auth)) return Promise.resolve();
   var sb = AS.auth.client();
   if (!sb) return Promise.resolve();
-  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb), loadPlanBackby(sb) ]).then(function(){
+  return Promise.all([ loadPlans(sb, viewerId), loadEvents(sb, viewerId), loadReminders(sb), loadPetWalks(sb), loadPlanBackby(sb), loadReportUpdates(sb) ]).then(function(){
     renderBadges();
     // Someone new on a plan (a Gear pickup with a non-friend, say): fetch their name once, then redraw.
     resolveNames().then(function(ch){ if (ch) { renderPlans(); renderBadges(); } });
@@ -7257,7 +7282,8 @@ function renderNotifsList(){
   });
   html += mine.length ? mine.map(function(n){
     return '<div class="nrow' + (alertIsRead(n) ? '' : ' unread') + '" data-nkey="' + esc(n.key) + '" data-nkind="' + n.kind + '"' + (n.ref && n.ref.thread ? ' data-nthread="' + n.ref.thread + '"' : '') + (n.ref && n.ref.biz ? ' data-nbiz="1"' : '') + (n.ref && n.ref.rewards ? ' data-nrw="1"' : '') + (n.ref && n.ref.date ? ' data-ndate="' + n.ref.date + '"' : '') + '>' + esc(n.text) + (n.ts ? '<div class="nt">' + fmtTs(n.ts) + '</div>' : '') + '</div>';
-  }).join('') : (nudges.length || /class="nudge rem"/.test(remHtml) ? '' : '<div style="color:var(--soft)">Nothing new.</div>');
+  }).join('') : (nudges.length || REPORT_UPD.length || /class="nudge rem"/.test(remHtml) ? '' : '<div style="color:var(--soft)">Nothing new.</div>');
+  html += reportUpdHtml();
   html += '<div class="sec">Tell me about</div>' + NOTIF_TYPES.map(function(t){
     return '<label class="check"><input type="checkbox" class="np" value="' + t[0] + '"' + (prefs[t[0]] ? ' checked' : '') + '/> ' + t[1] + '</label>';
   }).join('')
@@ -9821,6 +9847,7 @@ function loadPeopleAndGroups(){
     .catch(function(e){ console.warn('[friend-calendar] events load failed:', e && e.message); })
     .then(function(){ return loadAlertState(sb, user.id); })
     .then(function(){ return loadReminders(sb); })
+    .then(function(){ return loadReportUpdates(sb); })
     .catch(function(e){ console.warn('[friend-calendar] alert state load failed:', e && e.message); })
     // Threads/messages, after groups so a group that doesn't have its
     // own chat yet (nobody's opened Messages since it was made) gets
