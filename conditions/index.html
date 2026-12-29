@@ -229,6 +229,18 @@ function getIndex(){
   if (INDEX) return Promise.resolve(INDEX);
   return fetch(DATA + 'index.json').then(function(r){ return r.json(); }).then(function(j){ INDEX = j; INDEX._have = {}; (j.tiles || []).forEach(function(k){ INDEX._have[k] = 1; }); return j; });
 }
+// Map's index of long rivers (50 km+): their middle tile can be far away, so they'd be missed by a normal tile load.
+var LONGRIV = null;
+function longRivers(){
+  if (!LONGRIV) LONGRIV = getIndex().then(function(ix){
+    if (!ix.rivers) return [];
+    return fetch(DATA + ix.rivers).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
+      var u = new Uint8Array(b);
+      return u[0] === 0x1f && u[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).json() : JSON.parse(new TextDecoder().decode(b));
+    }).then(function(j){ return (j && j.rivers) || []; });
+  }).catch(function(){ return []; });
+  return LONGRIV;
+}
 function getJ(path){
   return fetch(DATA + path + (INDEX && INDEX.gz ? '.gz' : '')).then(function(r){ if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function(b){
     var u = new Uint8Array(b);
@@ -663,9 +675,10 @@ function drawNear(){
   var R = HOME.r * 1000;
   el.innerHTML = '<div class="empty"><span class="spin"></span>' + (HOME.r > 80 ? ' Looking ' + radTxt() + ' around…' : '') + '</div>';
   var gs = HOME.kind === 'river' ? gaugesIn(c.lat, c.lng, Math.min(R, 150000)).catch(function(){ return []; }) : Promise.resolve([]);
-  Promise.all([placesNear(c.lat, c.lng, HOME.kind === 'river' ? R + 50000 : R), gs]).then(function(two){
+  Promise.all([placesNear(c.lat, c.lng, HOME.kind === 'river' ? R + 50000 : R), gs, HOME.kind === 'river' ? longRivers() : []]).then(function(two){
     var ps = two[0];
     if (HOME.r * 1000 !== R) return;
+    if (HOME.kind === 'river') { var have = {}; ps.forEach(function(p){ have[p.id] = 1; }); ps = ps.concat(two[2].filter(function(rv){ return !have[rv.id]; }).map(function(rv){ return { id:rv.id, name:rv.name, cat:'river', k:rv.k, len:rv.len, lat:rv.pts[0], lng:rv.pts[1], pts:rv.pts }; })); }
     if (HOME.kind === 'river') ps = ps.filter(function(p){ return p._d <= R || p.cat === 'river'; }).map(function(p){
       if (p.cat !== 'river') return p;
       var n = nearPt(p, c.lat, c.lng); return n.d > R ? null : { id:p.id, name:p.name, cat:'river', k:p.k, len:p.len, t:p.t, lat:n.lat, lng:n.lng, _d:n.d };
