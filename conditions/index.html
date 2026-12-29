@@ -262,14 +262,21 @@ function kindOf(p){
   if (p.cat === 'trail' || p.cat === 'bike' || p.cat === 'trailhead' || p.cat === 'dog') return /^(asphalt|paved|concrete|paving_stones|sett|metal|wood)/.test((p.t || {}).surface || '') ? 'any' : 'dirt';   // paved paths don't get muddy
   if (p.cat === 'surf' || p.cat === 'beach' || p.cat === 'launch' || p.cat === 'paddle') return 'water';
   if (p.cat === 'whitewater') return 'river';
+  if (p.cat === 'gauge') return 'river';
   return 'any';
 }
+// OSM's whitewater pins are mostly rafting companies; only put-ins, take-outs, rapids and whitewater parks are the river
+// itself, so only those (and real-time gauges) are listed under Rivers. A company's own page still opens on the river tab.
+function isRiverFeature(p){ var t = p.t || {}; return !!t.whitewater || /park/.test(t.leisure || ''); }
+function gaugeRef(id){ var m = /^g_(eccc|usgs)_([A-Za-z0-9-]+)$/.exec(id || ''); return m ? m[1] + ':' + m[2] : null; }
 function isBikeTrail(p){ return p && (p.cat === 'bike' || (p.cat === 'trail' && /b/.test(p.f || ''))); }
-var CAT_IC = { skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
+var CAT_IC = { gauge:'🏞', skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
 function icOf(p){ return p && p.cat === 'run' && (p.sk === 'bc' || p.sk === 'tour') ? '🏔️' : p && p.cat === 'trail' && isBikeTrail(p) && !/h/.test(p.f || '') ? '🚵' : (p && CAT_IC[p.cat]) || '📍'; }
 function catLabel(p){
   if (!p || !p.cat) return 'Dropped pin';
   if (p.cat === 'run') return { bc:'Backcountry line', tour:'Touring route', xc:'Cross-country ski trail', shoe:'Snowshoe trail' }[p.sk] || 'Ski run';
+  if (p.cat === 'gauge') return 'River gauge';
+  if (p.cat === 'whitewater') return { put_in:'Put-in', egress:'Take-out', put_in_egress:'Put-in / take-out', rapid:'Rapid', hazard:'River hazard' }[(p.t || {}).whitewater] || 'Whitewater';
   if (p.cat === 'trail') return isBikeTrail(p) ? (/h/.test(p.f || '') ? 'Hike & bike trail' : 'Bike trail') : 'Trail';
   return { skate:'Skatepark', bike:'Bike park / trail', dog:'Dog park', climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
 }
@@ -576,7 +583,7 @@ function route(){
 // ---------------- home ----------------
 var HOME = { kind:'all', r:lsGet('cond_radius', 30), limit:60 }, NEAR = [];
 function radTxt(){ return IMP() ? Math.round(HOME.r * 0.621371 / 5) * 5 + ' mi' : HOME.r + ' km'; }
-var KIND_WORD = { all:'spots', rock:'crags', skate:'skateparks', dirt:'trails', snow:'ski areas', bc:'backcountry lines', water:'surf & paddle spots', river:'river spots' };
+var KIND_WORD = { all:'spots', rock:'crags', skate:'skateparks', dirt:'trails', snow:'ski areas', bc:'backcountry lines', water:'surf & paddle spots', river:'river gauges & put-ins' };
 function centre(){
   var c = lsGet('cond_centre', null); if (c && isFinite(c.lat)) return c;
   var v = lsGet('aso_view', null); if (v && isFinite(v.lat)) return { lat:v.lat, lng:v.lng, name:'where your map was' };
@@ -646,14 +653,17 @@ function drawNear(){
   var c = centre(), el = $('#near'); if (!c || !el) return;
   var R = HOME.r * 1000;
   el.innerHTML = '<div class="empty"><span class="spin"></span>' + (HOME.r > 80 ? ' Looking ' + radTxt() + ' around…' : '') + '</div>';
-  placesNear(c.lat, c.lng, R).then(function(ps){
+  var gs = HOME.kind === 'river' ? gaugesIn(c.lat, c.lng, Math.min(R, 150000)).catch(function(){ return []; }) : Promise.resolve([]);
+  Promise.all([placesNear(c.lat, c.lng, R), gs]).then(function(two){
+    var ps = two[0];
     if (HOME.r * 1000 !== R) return;
     NEAR = ps;
+    if (HOME.kind === 'river') ps = ps.concat(two[1].filter(function(g){ return g.d <= R; }).map(function(g){ return { id:'g_' + g.src + '_' + g.id, name:titleCase(g.name), lat:g.lat, lng:g.lng, cat:'gauge', _d:g.d }; }));
     var list = ps.filter(function(p){
       var k = kindOf(p);
       if (HOME.kind === 'all' ? (k === 'any' || (k === 'dirt' && !isBikeTrail(p))) : k !== HOME.kind) return false;   // All: hiking trails only under Trails
-      if ((p.cat === 'run' && kindOf(p) !== 'bc') || p.cat === 'lift') return false;   // the ski area itself stands for its runs and lifts
-      return !!p.name || p.cat === 'climb';
+      if ((p.cat === 'run' && kindOf(p) !== 'bc') || p.cat === 'lift' || (p.cat === 'whitewater' && !isRiverFeature(p))) return false;   // the ski area itself stands for its runs and lifts
+      return !!p.name || p.cat === 'climb' || p.cat === 'whitewater';
     }).sort(function(a, b){ return a._d - b._d; });
     // one row per named ski area (OSM often has the same resort as several shapes)
     var seen = {}; list = list.filter(function(p){ if (p.cat === 'climb') return true; var k = p.cat + '|' + (p.name || '').toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; });
@@ -672,7 +682,8 @@ function openSpot(s){
   VIEW = 'spot';
   var app = $('#app');
   app.innerHTML = '<div class="empty"><span class="spin"></span></div>';
-  var findP = s.id && s.id !== 'pin' ? placesNear(s.lat, s.lng, 1500).then(function(){ return PLACES[s.id] || null; }, function(){ return null; }) : Promise.resolve(null);
+  if (gaugeRef(s.id)) s.cat = 'gauge';
+  var findP = s.id && s.id !== 'pin' && !gaugeRef(s.id) ? placesNear(s.lat, s.lng, 1500).then(function(){ return PLACES[s.id] || null; }, function(){ return null; }) : Promise.resolve(null);
   findP.then(function(p){
     var spot = { id:s.id, lat:p ? p.lat : s.lat, lng:p ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), sk:p ? p.sk : null, f:p ? p.f : null, t:p ? p.t : null, p:p };
     if (!spot.name) spot.name = p ? catLabel(p) : 'Dropped pin';
@@ -937,30 +948,44 @@ function beachSheet(){
 
 // ---- river tab: Water Survey of Canada (ECCC) and USGS real-time gauges ----
 var USGS = 'https://api.waterdata.usgs.gov/ogcapi/v0/collections/';
-function gaugesNear(lat, lng){
-  return cached('gn2_' + lat.toFixed(2) + '_' + lng.toFixed(2), 86400000, function(){
-    var dLa = 0.3, dLo = 0.3 / Math.max(0.3, Math.cos(rad(lat)));
+// Real-time gauges within r metres, nearest first.
+function gaugesIn(lat, lng, r){
+  return cached('gi_' + lat.toFixed(2) + '_' + lng.toFixed(2) + '_' + Math.round(r / 1000), 86400000, function(){
+    var dLa = r / 111320, dLo = r / (111320 * Math.max(0.3, Math.cos(rad(lat))));
     var bb = [lng - dLo, lat - dLa, lng + dLo, lat + dLa].map(function(x){ return x.toFixed(4); });
-    var ec = fetch('https://api.weather.gc.ca/collections/hydrometric-stations/items?f=json&limit=200&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+    var ec = fetch('https://api.weather.gc.ca/collections/hydrometric-stations/items?f=json&limit=2000&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
       return (j.features || []).filter(function(f){ var p = f.properties || {}; return p.REAL_TIME === 1 && p.STATUS_EN === 'Active' && f.geometry; }).map(function(f){
         var p = f.properties, c = f.geometry.coordinates; return { src:'eccc', id:p.STATION_NUMBER, name:p.STATION_NAME, lat:c[1], lng:c[0] };
       });
     }).catch(function(){ return []; });
     // USGS Water Data OGC API (waterservices.usgs.gov shuts down Feb 2027): gauges in the box that reported flow or
     // stage in the last 2 days, then their names in one more call.
-    var us = fetch(USGS + 'latest-continuous/items?f=json&limit=500&parameter_code=00060,00065&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
+    var us = fetch(USGS + 'latest-continuous/items?f=json&limit=5000&parameter_code=00060,00065&bbox=' + bb.join(',')).then(function(r){ if (!r.ok) throw 0; return r.json(); }).then(function(j){
       var o = {}, cut = Date.now() - 2 * 86400000;
       (j.features || []).forEach(function(f){ var p = f.properties || {}, c = f.geometry && f.geometry.coordinates; if (!c || !p.monitoring_location_id || Date.parse(p.time) < cut) return;
         o[p.monitoring_location_id] = { src:'usgs', id:p.monitoring_location_id.replace(/^USGS-/, ''), name:'', lat:c[1], lng:c[0] }; });
       var ids = Object.keys(o); if (!ids.length) return [];
-      return fetch(USGS + 'monitoring-locations/items?f=json&skipGeometry=true&properties=monitoring_location_name&limit=' + ids.length + '&id=' + ids.map(encodeURIComponent).join(',')).then(function(r){ return r.ok ? r.json() : {}; }, function(){ return {}; }).then(function(m){
-        (m.features || []).forEach(function(f){ if (o[f.id]) o[f.id].name = (f.properties || {}).monitoring_location_name || ''; });
+      var chunks = []; for (var i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+      return Promise.all(chunks.map(function(c){ return fetch(USGS + 'monitoring-locations/items?f=json&skipGeometry=true&properties=monitoring_location_name&limit=' + c.length + '&id=' + c.map(encodeURIComponent).join(',')).then(function(r){ return r.ok ? r.json() : {}; }, function(){ return {}; }); })).then(function(ms){
+        ms.forEach(function(m){ (m.features || []).forEach(function(f){ if (o[f.id]) o[f.id].name = (f.properties || {}).monitoring_location_name || ''; }); });
         return ids.map(function(k){ o[k].name = o[k].name || 'USGS gauge ' + o[k].id; return o[k]; });
       });
     }).catch(function(){ return []; });
-    return Promise.all([ec, us]).then(function(r){
-      return r[0].concat(r[1]).map(function(g){ g.d = dist(lat, lng, g.lat, g.lng); return g; }).sort(function(a, b){ return a.d - b.d; }).slice(0, 6);
+    return Promise.all([ec, us]).then(function(two){
+      return two[0].concat(two[1]).map(function(g){ g.d = dist(lat, lng, g.lat, g.lng); return g; }).filter(function(g){ return g.d <= r * 1.42; }).sort(function(a, b){ return a.d - b.d; }).slice(0, 400);
     });
+  });
+}
+// The gauges for a spot: river gauges before lake ones, and one on the river the spot is named after first.
+function isLakeGauge(n){ return /\b(lake|lac|reservoir|pond|slough|bay|harbou?r|inlet|arm)\b/i.test(n || '') && !/\b(river|creek|rivi[eè]re|brook|outlet)\b/i.test(n || ''); }
+function gaugesNear(lat, lng, spotName){
+  var m = /([A-Za-zÀ-ÿ'’-]{3,})\s+(River|Creek)\b/i.exec(spotName || ''), riv = m ? m[1].toLowerCase() : null;
+  return gaugesIn(lat, lng, 33000).then(function(all){
+    return all.slice(0, 20).map(function(g){
+      var n = (g.name || '').toLowerCase(), k = isLakeGauge(g.name) ? 4 : 1;
+      if (riv && n.indexOf(riv) >= 0 && !isLakeGauge(g.name)) k *= 0.25;
+      return { g:g, s:(g.d + 500) * k };
+    }).sort(function(a, b){ return a.s - b.s; }).slice(0, 6).map(function(x){ return x.g; });
   });
 }
 function titleCase(s){ return String(s || '').toLowerCase().replace(/\b([a-z])/g, function(m){ return m.toUpperCase(); }).replace(/, ([A-Z][a-z])$/, function(m, st){ return ', ' + st.toUpperCase(); }).replace(/\b(Nr|Ab|Bl|Blw|Abv)\b/g, function(m){ return { Nr:'near', Ab:'above', Bl:'below', Blw:'below', Abv:'above' }[m]; }); }
@@ -1002,10 +1027,10 @@ function gaugeNormal(g){
 function loadRiver(){
   var S = SPOT, s = S.s;
   S.river = { loading:true };
-  gaugesNear(s.lat, s.lng).then(function(list){
+  gaugesNear(s.lat, s.lng, s.name).then(function(list){
     if (SPOT !== S) return;
     S.river = { list:list };
-    var g = list.filter(function(x){ return x.src + ':' + x.id === S.cfg.gauge; })[0] || list[0];
+    var want = S.cfg.gauge || gaugeRef(s.id), g = list.filter(function(x){ return x.src + ':' + x.id === want; })[0] || list[0];
     if (!g) { drawSpot(); return; }
     S.river.g = g; drawSpot();
     Promise.all([gaugeSeries(g).catch(function(){ return null; }), gaugeNormal(g)]).then(function(r){ if (SPOT !== S || S.river.g !== g) return; S.river.ser = r[0] || []; S.river.norm = r[1]; S.river.done = true; drawSpot(); });
@@ -1103,7 +1128,7 @@ function snowHtml(){
   }).join('') + '</div>';
   h += '<div class="hint" style="display:flex;gap:8px;align-items:center"><span style="flex:1">' + (fromLift ? 'Top and base from the lifts and runs on the map. ' : 'Heights are a guess. ') + 'Last 3 days up top: ' + snTxt(t72) + ' · next 3 days: ' + snTxt(n72) + '.</span><button class="btn ghost small" id="setbands">Heights</button></div>';
   // days
-  h += '<div class="sec">Next 7 days · new snow (' + snU() + ')</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing<br>level</th><th></th></tr>';
+  h += '<div class="sec">Next 7 days · new snow (' + snU() + ')</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th></th></tr>';
   var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
   Object.keys(days).sort().slice(0, 7).forEach(function(ds){
     var ix = days[ds], flMax = 0; ix.forEach(function(i){ flMax = Math.max(flMax, H.freezing_level_height[i] || 0); });
@@ -1212,7 +1237,7 @@ function bcHtml(){
   });
   h += '</table><div class="legend" style="margin-top:6px"><span>💨 blown snow piling up (💨💨 a lot)</span><span>☀️ strong sun today — moist, crusts when it cools</span><span>💧 above freezing — wet snow</span><span>❄️ cold new snow</span></div>';
   // 7 days
-  h += '<div class="sec">Next 7 days</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing<br>level</th><th>Ridge<br>wind</th></tr>';
+  h += '<div class="sec">Next 7 days</div><table class="snow"><tr><th>Day</th>' + runs.map(function(r){ return '<th>' + r.b.name + '<br><span style="font-weight:500;text-transform:none">' + elTxt(r.b.ele) + '</span></th>'; }).join('') + '<th>Freezing lvl<br><span style="font-weight:500;text-transform:none">day’s high</span></th><th>Ridge<br>wind</th></tr>';
   var days = {}; H.time.forEach(function(t, i){ var ds = t.slice(0, 10); if (ds >= today) (days[ds] = days[ds] || []).push(i); });
   Object.keys(days).sort().slice(0, 7).forEach(function(ds){
     var ix = days[ds], flMax = 0, wmax = 0, wdx = 0, wdy = 0;
