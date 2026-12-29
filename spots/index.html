@@ -173,7 +173,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S11';
+var STAMP = 'S12';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -339,14 +339,23 @@ function itemPrivText(it, spot){
 }
 
 // ---------- the map (one, shared by the editor and the spot page) ----------
+// Every map tile address in Spots, in one place (2D and 3D both read it). Same sources as the main map; when Map
+// moves to an Esri key / OpenFreeMap, change it here, or Map can set window.ASTiles in a shared file and we pick it up.
+var TILES = Object.assign({
+  sat:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', satAttr:'Imagery © Esri',
+  street:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', streetAttr:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+  roads:'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', roadsAttr:'Roads & places © Esri',
+  names:'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+  dem:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'
+}, window.ASTiles || {});
 var map = null, BASES = null, _base = null, LAYER = null, DRAWL = null;
 function ensureMap(){
   if (map) { setTimeout(function(){ map.invalidateSize(); }, 50); return map; }
   map = L.map('map', { zoomControl:false }).setView([49.7, -123.15], 11);
   L.control.zoom({ position:'topright' }).addTo(map);
   BASES = {
-    satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' }),
-    street: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' })
+    satellite: L.tileLayer(TILES.sat, { maxZoom:19, attribution:TILES.satAttr }),
+    street: L.tileLayer(TILES.street, { maxZoom:19, attribution:TILES.streetAttr })
   };
   map.attributionControl.setPrefix('');
   setBase(localStorage.getItem('spots_base') || 'satellite');
@@ -402,11 +411,11 @@ function m3SetBase(k){
 function m3Style(){
   return { version:8,
     sources:{
-      sat:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Imagery © Esri' },
-      street:{ type:'raster', tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
-      roads:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Roads & places © Esri' },
-      names:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19 },
-      dem:{ type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:15, attribution:M3_ATTR },
+      sat:{ type:'raster', tiles:[TILES.sat], tileSize:256, maxzoom:19, attribution:TILES.satAttr },
+      street:{ type:'raster', tiles:[TILES.street], tileSize:256, maxzoom:19, attribution:TILES.streetAttr },
+      roads:{ type:'raster', tiles:[TILES.roads], tileSize:256, maxzoom:19, attribution:TILES.roadsAttr },
+      names:{ type:'raster', tiles:[TILES.names], tileSize:256, maxzoom:19 },
+      dem:{ type:'raster-dem', tiles:[TILES.dem], encoding:'terrarium', tileSize:256, maxzoom:15, attribution:M3_ATTR },
       shapes:{ type:'geojson', data:{ type:'FeatureCollection', features:[] } }
     },
     layers:[
@@ -588,7 +597,7 @@ function tileImg(z, x, y){
     var im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = function(){ try { var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d'); g.drawImage(im, 0, 0); res(g.getImageData(0, 0, 256, 256).data); } catch (e) { res(null); } };
     im.onerror = function(){ res(null); };
-    im.src = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/' + k + '.png';
+    im.src = TILES.dem.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   });
   return _tiles[k];
 }
