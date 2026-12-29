@@ -330,7 +330,9 @@ function loadBizProfile(){
   if (!isBiz()) return Promise.resolve();
   return sb().rpc('as_biz_profile_get').then(function(r){ BIZP = r.error ? false : (r.data || {}); }, function(){ BIZP = false; });
 }
-function bizEdit(what){ return '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(URLS.business + (URLS.business.indexOf('?') < 0 ? '?' : '&') + 'tab=place' + (what ? '&edit=' + what : '')) + '">Edit in Business dashboard</a></div>'; }
+// Business's ?tab=place&edit=<about|photos|menu|hours|offers|map> opens Your place with that editor up.
+function bizEditUrl(what){ var q = '?tab=place&edit=' + what; return window.ASHeader ? ASHeader.url('business', q) : URLS.business + q; }
+function bizEdit(what, label){ return '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl(what)) + '">' + (label || 'Edit in Business dashboard') + '</a></div>'; }
 function bizHour(h){ h = +h; var hh = Math.floor(h) % 24, m = Math.round((h - Math.floor(h)) * 60); return (hh % 12 || 12) + (m ? ':' + (m < 10 ? '0' : '') + m : '') + (hh < 12 ? 'am' : 'pm'); }
 function bizLate(h){ return h === 24 ? 'midnight' : h > 24 ? bizHour(h - 24) + ' (next day)' : bizHour(h); }
 function bizHoursLines(oh){
@@ -363,7 +365,7 @@ function bizMeHtml(){
   h += '<div class="sec">Hours and location</div><div class="card" style="padding:12px 14px">'
     + '<div>' + (oh.length ? oh.map(esc).join('<br>') : '<span class="note">No opening hours yet.</span>') + '</div>'
     + '<div class="note" style="margin-top:8px">' + (FCP && FCP.biz_address ? '📍 ' + esc(FCP.biz_address) : FCP && FCP.biz_lat != null ? '📍 Pinned on the map' : 'Not on the map yet.') + '</div>'
-    + bizEdit('hours') + '</div>';
+    + '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl('hours')) + '">Edit hours</a><a class="btn small ghost" href="' + esc(bizEditUrl('map')) + '">Edit map pin</a></div></div>';
   if (BIZP === undefined) h += loading();
   else if (BIZP === false) h += '<div class="note">About, photos and menu need the Business database update (section 138).</div>';
   else {
