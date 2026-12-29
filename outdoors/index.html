@@ -254,7 +254,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05u · outdoors</div>
+<div class="stamp">V05v · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2486,13 +2486,9 @@ var CAL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://calendar.
 // The one ActionSync profile page (every app's "My profile" goes there).
 var PROFILE_URL = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://profile.actionsync.com/' : CAL + '/profile/';
 // The Conditions app ("is it good out there?"): its own address on actionsync.com, /conditions/ elsewhere.
-// Its button only shows once /conditions/ is really deployed, so the map never links to a missing page.
-var COND_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://conditions.actionsync.com/conditions/' : CAL + '/conditions/', COND_OK = false;
-fetch('/conditions/index.html', { method:'HEAD', cache:'no-store' }).then(function(r){
-  COND_OK = r.ok;
-  // A spot sheet already open (e.g. from a ?place= link) gets its button now.
-  if (COND_OK && SEL_SHEET && PLACES[SEL_SHEET] && document.getElementById('pl-logs') && !document.getElementById('pl-good')) openPlace(SEL_SHEET, true);
-}, function(){});
+// Conditions is live for good now, so every spot shows its button straight away (it used to wait for a check that
+// /conditions/ was deployed; when that check failed or came back late on a phone, the button never showed).
+var COND_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://conditions.actionsync.com/conditions/' : CAL + '/conditions/', COND_OK = true;
 // Messenger: "💬 Chat about this spot" opens a chat for this place.
 var MSG_BASE = /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://chat.actionsync.com/messenger/' : CAL + '/messenger/';
 function chatUrl(p){ return MSG_BASE + '?spot=' + encodeURIComponent(p.id) + '&name=' + encodeURIComponent(String(p.name || CATS[p.cat].label).slice(0, 80)) + '&at=' + (+p.lat).toFixed(5) + ',' + (+p.lng).toFixed(5) + '&from=map'; }
@@ -2711,6 +2707,7 @@ function openSpotCard(id){
     + (sp.official ? '<div id="sp-sponsor" data-spot="' + esc(sp.id) + '"></div>' : '')
     + (parts.length ? '<div style="font-size:13px;margin-top:8px">' + parts.join(' · ') + '</div>' : '')
     + (sp.fuzzy ? '<div class="note">The owner keeps this one rough: it’s somewhere in the dashed circle, not at an exact point.</div>' : '')
+    + (sp.lat != null && sp.lng != null ? '<a class="btn" style="width:100%;margin-top:10px;display:block;text-align:center;box-sizing:border-box" href="' + esc(condUrl({ id:'sp:' + sp.id, lat:sp.lat, lng:sp.lng, name:sp.name })) + '">🌤 Is it good? <span style="font-weight:500">· weather, dry or not, snow, swell, river</span></a>' : '')
     + '<div class="acts"><a class="btn pri" href="' + SPOTS_URL + '?s=' + encodeURIComponent(sp.id) + '">Open the spot</a><button class="btn" id="sp-x">Close</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('sp-x').onclick = function(){ closeSheet(); };
