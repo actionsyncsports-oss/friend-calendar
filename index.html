@@ -5066,6 +5066,92 @@ function countBizOpenOnce(id){
 }
 function bizEvRow(e){ return '<div class="fc" data-bpe="' + esc(e.id) + '"><div class="t">' + (e.special ? '<span class="spb">App special</span>' : '') + esc(e.title) + '</div><div class="m">' + esc(longDate(e.date)) + ', ' + (e.all_day || e.start_hour == null ? 'all day' : shortRange(e.start_hour, e.end_hour)) + ' · ' + e.going + ' going' + (e.mine_going ? ' · you’re going ✓' : '') + '</div></div>'; }
 // A business's own page: from its follow QR code or link, or by tapping its name.
+// A business's page tabs (SQL 138): Offers (its own offer picks + menu), Hours & location, Photos, Events. Empty
+// tabs are hidden. Never likes, ratings, reviews or who follows.
+function bizTabs(j){
+  var m = j.menu && typeof j.menu === 'object' ? j.menu : null;
+  var hasMenu = m && ((Array.isArray(m.sections) && m.sections.some(function(x){ return x && Array.isArray(x.items) && x.items.length; })) || safeUrl(m.link) || safeUrl(m.photo));
+  return [
+    ['offers', 'Offers', (Array.isArray(j.offers) && j.offers.length) || hasMenu],
+    ['where', 'Hours & location', j.hours || j.address || (j.lat != null && j.lng != null) || j.phone || safeUrl(j.website)],
+    ['photos', 'Photos', Array.isArray(j.photos) && j.photos.length],
+    ['events', 'Events', Array.isArray(j.events) && j.events.length]
+  ].filter(function(t){ return t[2]; });
+}
+// Open now? In the business's own town's clock (hours are its wall clock; a close past 24 runs after midnight).
+function bizOpenNow(oh, town){
+  if (!oh) return null;
+  try {
+    var z = placeZone(town, null), parts = new Intl.DateTimeFormat('en-US', { timeZone:z || undefined, weekday:'short', hour:'numeric', minute:'numeric', hour12:false }).formatToParts(new Date());
+    var get = function(t){ return (parts.filter(function(p){ return p.type === t; })[0] || {}).value; };
+    var wd = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].indexOf(get('weekday')), h = (+get('hour') % 24) + (+get('minute')) / 60;
+    if (wd < 0) return null;
+    var today = openRange(oh, wd), yest = openRange(oh, (wd + 6) % 7);
+    if (today && h >= today[0] && h < today[1]) return { open:true, until:today[1] };
+    if (yest && yest[1] > 24 && h < yest[1] - 24) return { open:true, until:yest[1] - 24 };
+    return { open:false, next:today && h < today[0] ? today[0] : null };
+  } catch (e) { return null; }
+}
+function bizOfferLabel(k){ try { var it = catItem(k); return (it && it[1]) || String(k).replace(/[_-]/g, ' '); } catch (e) { return String(k).replace(/[_-]/g, ' '); } }
+function bizTabsHtml(j, tab){
+  var tabs = bizTabs(j); if (!tabs.length) return '';
+  var h = tabs.length > 1 ? '<div class="chips-row" style="margin:10px 0 4px;border-bottom:1px solid var(--rule)">' + tabs.map(function(t){ return '<button type="button" class="chip' + (t[0] === tab ? ' on' : '') + '" data-bptab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>' : '<div class="sec">' + tabs[0][1] + '</div>';
+  if (tab === 'offers') {
+    var m = j.menu && typeof j.menu === 'object' ? j.menu : {};
+    if (Array.isArray(j.offers) && j.offers.length) h += '<div class="chips-row" style="margin:8px 0">' + j.offers.map(function(k){ return '<span class="tag" style="font-size:13px;background:var(--accent-bg);border-radius:999px;padding:4px 10px">' + esc(bizOfferLabel(k)) + '</span>'; }).join('') + '</div>';
+    (Array.isArray(m.sections) ? m.sections : []).forEach(function(sec){
+      if (!sec || !Array.isArray(sec.items) || !sec.items.length) return;
+      h += (sec.title ? '<div style="font:700 14px var(--sans);margin:12px 0 4px">' + esc(sec.title) + '</div>' : '')
+        + sec.items.map(function(it){ return '<div style="padding:5px 0;border-bottom:1px dashed var(--rule)"><div style="display:flex;gap:8px;font-size:14px"><span style="flex:1">' + esc(it.name || '') + '</span>' + (it.price ? '<span style="font-weight:600">' + esc(String(it.price)) + '</span>' : '') + '</div>'
+          + (it.note ? '<div style="font-size:12px;color:var(--soft)">' + esc(it.note) + '</div>' : '') + '</div>'; }).join('');
+    });
+    var ml = safeUrl(m.link), mp = safeUrl(m.photo);
+    if (ml) h += '<a class="btn ghost small" style="margin-top:10px;display:inline-block" href="' + esc(ml) + '" target="_blank" rel="noopener noreferrer">See the full menu</a>';
+    else if (mp) h += '<img src="' + esc(mp) + '" alt="Menu" style="width:100%;border-radius:10px;margin-top:10px;cursor:zoom-in" data-bpmenu="1" onclick="window.open(this.src,\'_blank\',\'noopener\')"/>';
+  } else if (tab === 'where') {
+    var on = bizOpenNow(j.hours, j.town);
+    if (on) h += '<div style="font-size:14px;font-weight:700;margin:8px 0 4px;color:' + (on.open ? 'var(--good)' : 'var(--busy)') + '">' + (on.open ? 'Open now · until ' + esc(lateLabel(on.until)) : 'Closed now' + (on.next != null ? ' · opens ' + esc(lateLabel(on.next)) : '')) + '</div>';
+    if (j.hours) h += '<div style="font-size:14px;line-height:1.6">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>';
+    var ll = j.lat != null && j.lng != null && isFinite(+j.lat) && isFinite(+j.lng) ? (+j.lat).toFixed(5) + ',' + (+j.lng).toFixed(5) : '';
+    if (j.address) h += '<div style="font-size:14px;margin-top:10px">📍 ' + esc(j.address) + '</div>';
+    var links = [];
+    if (ll) links.push('<a class="btn ghost small" href="' + esc(window.ASHeader && ASHeader.url ? ASHeader.url('map', '?at=' + ll + ',17') : '/outdoors/?at=' + ll + ',17') + '">🗺 On the map</a>',
+      '<a class="btn ghost small" href="https://www.openstreetmap.org/directions?to=' + encodeURIComponent(ll) + '" target="_blank" rel="noopener noreferrer">Directions</a>');
+    if (j.phone) links.push('<a class="btn ghost small" href="tel:' + esc(String(j.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(j.phone) + '</a>');
+    var ws = safeUrl(j.website); if (ws && /^https:/i.test(ws)) links.push('<a class="btn ghost small" href="' + esc(ws) + '" target="_blank" rel="noopener noreferrer">Website</a>');
+    if (links.length) h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">' + links.join('') + '</div>';
+  } else if (tab === 'photos') {
+    h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px">' + j.photos.slice(0, 12).map(function(ph, i){
+      var u = safeUrl(ph && ph.url); return u ? '<button type="button" data-bpph="' + i + '" style="border:none;padding:0;background:none;cursor:zoom-in;aspect-ratio:1;overflow:hidden;border-radius:8px"><img src="' + esc(u) + '" alt="' + esc((ph.caption || '').slice(0, 80)) + '" loading="lazy" style="width:100%;height:100%;object-fit:cover"/></button>' : '';
+    }).join('') + '</div>';
+  } else if (tab === 'events') {
+    h += '<div class="fol" style="margin-top:4px">' + j.events.map(bizEvRow).join('') + '</div>';
+  }
+  return h;
+}
+// Full-screen photos with captions; tap the sides (or arrow keys) to move, ✕ / Esc to close.
+function openBizPhotos(list, i){
+  list = (list || []).filter(function(p){ return p && safeUrl(p.url); }).slice(0, 12); if (!list.length) return;
+  var bg = document.createElement('div');
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff';
+  function key(e){ if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); }
+  function close(){ bg.remove(); document.removeEventListener('keydown', key); }
+  function go(d){ i = (i + d + list.length) % list.length; draw(); }
+  function draw(){
+    var p = list[i];
+    bg.innerHTML = '<button type="button" aria-label="Close" data-x="1" style="position:absolute;top:12px;right:14px;background:none;border:none;color:#fff;font-size:28px;cursor:pointer">✕</button>'
+      + '<img src="' + esc(safeUrl(p.url)) + '" alt="' + esc(p.caption || '') + '" style="max-width:96vw;max-height:78vh;object-fit:contain"/>'
+      + (p.caption ? '<div style="margin-top:10px;font-size:14px;max-width:90vw;text-align:center">' + esc(p.caption) + '</div>' : '')
+      + (list.length > 1 ? '<div style="margin-top:6px;font-size:12px;opacity:.7">' + (i + 1) + ' / ' + list.length + '</div>' : '');
+  }
+  bg.addEventListener('click', function(e){
+    if (e.target.dataset && e.target.dataset.x) return close();
+    if (list.length < 2) return close();
+    go(e.clientX > window.innerWidth / 2 ? 1 : -1);
+  });
+  document.addEventListener('keydown', key);
+  draw(); document.body.appendChild(bg);
+}
 function openBizPage(id){
   var card = document.getElementById('sheet-card'), sb = AS.auth.client();
   card.innerHTML = '<h4>Loading…</h4>'; openSheet();
@@ -5074,15 +5160,16 @@ function openBizPage(id){
   sb.rpc('fc_public_business', { p_id:id }).then(function(r){
     var j = r.data;
     if (r.error || !j) { card.innerHTML = '<h4>Not available</h4><div style="font-size:14px">This business isn’t on ActionSync right now.</div><button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>'; document.getElementById('bp-x').addEventListener('click', closeSheet); return; }
-    var mine = j.id === viewerId;
+    var mine = j.id === viewerId, tab = bizTabs(j)[0] ? bizTabs(j)[0][0] : '';
     function draw(){
       var fol = isFollowing(j.id) || j.following;
-      card.innerHTML = '<div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
+      var typeLbl = (BIZ_TYPES.filter(function(t){ return t[0] === j.type; })[0] || [0, ''])[1];
+      card.innerHTML = '<div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([typeLbl, j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
+        + (j.about ? '<div style="font-size:14px;margin:6px 0 4px;white-space:pre-line">' + esc(String(j.about).slice(0, 600)) + '</div>' : '')
         + (mine ? '' : '<button class="btn ghost" id="bp-plan" style="width:100%;margin:4px 0 0">📅 Make a plan here</button>')
         + (mine ? '' : '<button class="btn' + (fol ? ' ok' : '') + '" id="bp-fol" style="width:100%;margin:4px 0 8px">' + (fol ? 'Following ✓' : 'Follow ' + esc(j.name)) + '</button>'
                + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (fol ? 'Their events show in My spots (the switch at the top of the main screen).' : 'Follow to see their events in My spots. They never see who follows.') + '</div>')
-        + (j.hours ? '<div class="sec">Opening hours</div><div style="font-size:14px">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>' : '')
-        + '<div class="sec">Coming up</div><div class="fol" style="margin-top:4px">' + (j.events.length ? j.events.map(bizEvRow).join('') : '<div class="fe">Nothing posted yet.</div>') + '</div>'
+        + bizTabsHtml(j, tab)
         + '<div class="acts" style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost small" id="bp-share">' + (mine ? 'Follow QR code and link' : 'Share / QR code') + '</button></div>'
         + '<button class="btn ghost" id="bp-x" style="width:100%;margin-top:12px">Close</button>'
         + (mine || !window.ASReport ? '' : '<div style="text-align:right;margin-top:8px"><button class="btn ghost small" id="bp-rep" style="border:none;color:var(--soft);font-size:12px;padding:2px 4px">⚑ Report</button></div>');
@@ -5091,6 +5178,8 @@ function openBizPage(id){
       if (rp) rp.addEventListener('click', function(){ ASReport.open('profile', j.id, { label:'What’s wrong with ' + j.name + '?' }); });
       document.getElementById('bp-share').addEventListener('click', function(){ openPoster({ follow:true }, { id:j.id, name:j.name, photo:j.photo, town:j.town }, function(){ openBizPage(id); }); });
       card.querySelectorAll('[data-bpe]').forEach(function(c){ c.addEventListener('click', function(){ openPubEvent(c.dataset.bpe); }); });
+      card.querySelectorAll('[data-bptab]').forEach(function(b){ b.addEventListener('click', function(){ tab = b.dataset.bptab; draw(); }); });
+      card.querySelectorAll('[data-bpph]').forEach(function(b){ b.addEventListener('click', function(){ openBizPhotos(j.photos, +b.dataset.bpph); }); });
       var pb = document.getElementById('bp-plan');
       if (pb) pb.addEventListener('click', function(){ planAtBiz(j); });
       var fb = document.getElementById('bp-fol');
