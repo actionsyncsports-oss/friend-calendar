@@ -500,8 +500,9 @@ function msgHtml(m, t){
   if (m.sys) return '<div class="msg sys">' + esc(m.text) + '</div>';
   var mine = m.from === ME;
   return '<div class="msg' + (mine ? ' mine' : '') + '"><div class="who">' + (mine ? '' : esc(nameOf(m.from)) + ', ') + fmtTs(m.ts) + (m._syncing ? ' · sending' : '') + '</div>'
-    + '<div class="bub' + (m.lock ? ' lock' : '') + '"' + (mine && !m._syncing && !m.legacy ? ' data-mid="' + esc(m.id) + '"' : '') + '>' + (m.lock ? esc(m.text) : richText(m.text)) + '</div>'
-    + (mine && t._sel === m.id ? '<div class="who"><button class="btn small danger" data-del="' + esc(m.id) + '">Delete for everyone</button></div>' : '') + '</div>';
+    + '<div class="bub' + (m.lock ? ' lock' : '') + '"' + (!m._syncing && !m.legacy && (mine || !m.lock) ? ' data-mid="' + esc(m.id) + '"' : '') + '>' + (m.lock ? esc(m.text) : richText(m.text)) + '</div>'
+    + (mine && t._sel === m.id ? '<div class="who"><button class="btn small danger" data-del="' + esc(m.id) + '">Delete for everyone</button></div>' : '')
+    + (!mine && t._sel === m.id ? '<div class="who"><button class="btn small ghost" data-rep="' + esc(m.id) + '">⚑ Report</button></div>' : '') + '</div>';
 }
 function drawThread(t, opts){
   var inp = $('t-in'), draft = (opts && opts.draft != null) ? opts.draft : inp ? inp.value : '';
@@ -544,6 +545,15 @@ function drawThread(t, opts){
   };
   var ev = $('t-ev'); if (ev) ev.onclick = function(){ openEvent(t.eventId); };
   v.querySelectorAll('[data-mid]').forEach(function(b){ b.onclick = function(){ t._sel = t._sel === b.dataset.mid ? null : b.dataset.mid; drawThread(t); }; });
+  // Report someone else's message: the shared report sheet, with this one message's words and its unlock key
+  // (the sheet says so first). Never any other message's key.
+  v.querySelectorAll('[data-rep]').forEach(function(b){ b.onclick = function(){
+    var m = t.messages.filter(function(x){ return x.id === b.dataset.rep; })[0]; if (!m || m.from === ME || m.lock) return;
+    if (!window.ASReport) return toast('Reporting isn’t available right now.');
+    var opts = { quote:m.text, onDone:function(){ t._sel = null; drawThread(t); } };
+    if (m.enc) { var k = ASChat.messageKey(m._row); if (!k) return toast('Couldn’t unlock that message to report it.'); opts.msgKey = k; }
+    ASReport.open('message', m.id, opts);
+  }; });
   v.querySelectorAll('[data-del]').forEach(function(b){ b.onclick = function(){
     var m = t.messages.filter(function(x){ return x.id === b.dataset.del; })[0]; if (!m) return;
     var i = t.messages.indexOf(m); t.messages.splice(i, 1); t._sel = null; drawThread(t);

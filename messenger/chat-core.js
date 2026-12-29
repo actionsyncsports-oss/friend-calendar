@@ -166,6 +166,19 @@ window.ASChat = (function(){
     } catch (er) { return FAILED; }
   }
 
+  // The unlock key of ONE message, for reporting it (the person chose to share it). Same checks as decrypt();
+  // base64 ORIGINAL. Never used for any other message.
+  function messageKey(row){
+    if (E.state !== 'ready' || !row || !row.cipher) return null;
+    var slots = [{ id:E.deviceId, priv:E.kp.privateKey }].concat(E.extra.map(function(x){ return { id:x.deviceId, priv:x.priv }; }));
+    var env = null, priv = null;
+    for (var i = 0; i < slots.length && !env; i++) { var e = row.keys && row.keys[E.uid + ':' + slots[i].id]; if (e) { env = e; priv = slots[i].priv; } }
+    if (!env) return null;
+    var known = E.allKeys[row.from_user_id];
+    if (!known || known.indexOf(row.sender_key) === -1) return null;
+    try { return b64(sodium.crypto_box_open_easy(unb64(env.k), unb64(env.n), unb64(row.sender_key), priv)); } catch (er) { return null; }
+  }
+
   // ---- Link this device: move keys between apps on your own phones, locked with a one-time code ----
   var CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0/O, 1/I/L
   function newCode(){
@@ -260,7 +273,7 @@ window.ASChat = (function(){
   return {
     NO_COPY:NO_COPY, FAILED:FAILED,
     init:init, settled:settled, loadKeys:loadKeys, waitingOn:waitingOn, canLock:canLock,
-    encrypt:encrypt, decrypt:decrypt, sendKeys:sendKeys, receiveKeys:receiveKeys, addRecs:addRecs, exportRecs:exportRecs,
+    encrypt:encrypt, decrypt:decrypt, messageKey:messageKey, sendKeys:sendKeys, receiveKeys:receiveKeys, addRecs:addRecs, exportRecs:exportRecs,
     touchDevice:touchDevice, unreadCount:unreadCount, missingTable:missingTable,
     get state(){ return E.state; }, get tableOk(){ return E.tableOk; }, get fresh(){ return E.fresh; }, get bridged(){ return E.bridged; },
     get linked(){ return E.extra.length; }, get uid(){ return E.uid; },
