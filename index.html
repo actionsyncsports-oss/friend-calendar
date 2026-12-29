@@ -9265,7 +9265,7 @@ function openDeleteAccount(){
         return Promise.all(subs).then(function(x){ return files.concat.apply(files, x); });
       }, function(){ return []; });
     }
-    Promise.all(['avatars', 'photos', 'map-media', 'gear-photos'].map(function(name){
+    Promise.all(['avatars', 'photos', 'map-media', 'gear-photos', 'biz-photos'].map(function(name){
       var bk = sb.storage.from(name);
       return listAll(bk, uid, 0).then(function(files){
         var chunks = []; for (var i = 0; i < files.length; i += 100) chunks.push(files.slice(i, i + 100));
