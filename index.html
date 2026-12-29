@@ -15,7 +15,8 @@
 // Dark mode: the saved choice (auto / light / dark) is applied here, before the page paints.
 (function(){
   try {
-    var t = localStorage.getItem('fc_theme'), r = document.documentElement;
+    // The shared ActionSync choice (cookie as_theme on .actionsync.com, set in Profile settings) wins over this page's own.
+    var ck = /(?:^|;\s*)as_theme=(auto|light|dark)/.exec(document.cookie || ''), t = ck ? ck[1] : localStorage.getItem('fc_theme'), r = document.documentElement;
     if (t === 'dark' || t === 'light') r.setAttribute('data-theme', t);
     var dark = t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
     document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#111618' : '#f3f5f3');
@@ -5878,7 +5879,7 @@ function renderFriendsList(){
 }
 document.getElementById('friends-btn').addEventListener('click', openFriends);
 /* ---------------- APPEARANCE (light / dark / auto) ---------------- */
-function themePref(){ try { var t = localStorage.getItem('fc_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
+function themePref(){ try { var ck = /(?:^|;\s*)as_theme=(auto|light|dark)/.exec(document.cookie || ''), t = ck ? ck[1] : localStorage.getItem('fc_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
 function isDarkNow(){
   var t = document.documentElement.getAttribute('data-theme');
   return t === 'dark' || (t !== 'light' && !!window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -5891,6 +5892,8 @@ function applyTheme(pref){
   var root = document.documentElement;
   if (pref === 'light' || pref === 'dark') root.setAttribute('data-theme', pref); else root.removeAttribute('data-theme');
   try { if (pref === 'auto') localStorage.removeItem('fc_theme'); else localStorage.setItem('fc_theme', pref); } catch (e) {}
+  // Keep the shared choice in step, so every ActionSync app matches (Profile settings writes the same cookie).
+  try { if (/(^|\.)actionsync\.com$/i.test(location.hostname)) document.cookie = 'as_theme=' + pref + '; Domain=.actionsync.com; Path=/; Max-Age=31536000; SameSite=Lax; Secure'; } catch (e) {}
   syncThemeColor();
 }
 if (window.matchMedia) {
