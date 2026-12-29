@@ -89,6 +89,8 @@
   .b-nofit{background:var(--bad-bg);color:var(--bad)}
   .b-del{background:var(--accent-bg);color:var(--accent)}
   .b-st{background:var(--larch-bg);color:var(--ink)}
+  .b-shop{background:var(--larch-bg);color:var(--ink)}
+  .shelfhd{font:700 15px var(--sans);margin:10px 0 2px}
   .empty{color:var(--soft);text-align:center;padding:30px 10px}
   .bar{display:flex;gap:8px;align-items:center;margin:10px 0 4px}
   .bar input{flex:1}
@@ -159,7 +161,7 @@ if (location.hostname === 'map.actionsync.com') location.replace('https://calend
 <script>
 var G = window.GEAR, ME = null, VIEW = 'browse', FEED = [], FEED_AT = 0, MINE_TAB = 'selling';
 var PREFS = { sizes:{}, town:'', lat:null, lng:null };
-var F = { grp:null, sport:null, item:null, q:'', fits:false, max:'', cond:false, deliv:false, sort:'new', km:100 };
+var F = { grp:null, sport:null, item:null, q:'', fits:false, max:'', cond:false, deliv:false, sort:'new', km:100, shops:false };   // shops: the "From local shops" shelf (SQL 126) instead of people's gear
 var S = null;   // the sell form
 // On *.actionsync.com every app has its own address and '/' on gear.actionsync.com opens Gear, so calendar and map links
 // use their own addresses there; elsewhere (vercel.app, localhost) they stay paths.
@@ -294,11 +296,13 @@ function renderBrowse(){
     + '<div id="pick">' + pickerHtml(F, 'f') + '</div>'
     + '<div class="hscroll" style="margin-top:2px">'
     + '<button class="chip' + (F.fits ? ' on' : '') + '" id="f-fits">' + (hasSizes() ? '👟 Fits me' : '👟 Set my sizes') + '</button>'
+    + '<button class="chip' + (F.shops ? ' on' : '') + '" id="f-shops">🏪 Shops</button>'
     + '<button class="chip' + (F.deliv ? ' on' : '') + '" id="f-deliv">🚚 Delivers</button>'
     + '<button class="chip' + (F.cond ? ' on' : '') + '" id="f-cond">Good or better</button>'
     + '<button class="chip' + (F.max ? ' on' : '') + '" id="f-max">' + (F.max ? 'Under ' + money(F.max) : 'Max price') + '</button>'
     + '<select id="f-sort" style="width:auto;padding:5px 8px;border-radius:999px"><option value="new">Newest</option><option value="low">Price: low</option><option value="high">Price: high</option><option value="near">Nearest</option></select>'
-    + '</div><div id="feed"><div class="empty">Loading…</div></div>';
+    + '</div>' + (F.shops ? '<div class="shelfhd">🏪 From local shops</div><div class="hint" style="margin:0 0 6px">Used, demo and rental gear from verified local shops. Newest first, nobody pays to be on top.</div>' : '')
+    + '<div id="feed"><div class="empty">Loading…</div></div>';
   document.getElementById('f-sort').value = F.sort;
   var q = document.getElementById('q'); q.addEventListener('input', function(){ F.q = q.value; drawFeed(); });
   document.getElementById('pick').addEventListener('click', function(e){
@@ -309,6 +313,7 @@ function renderBrowse(){
     document.getElementById('pick').innerHTML = pickerHtml(F, 'f'); loadFeed();
   });
   document.getElementById('f-fits').addEventListener('click', function(){ if (!hasSizes()) return openSizes(); F.fits = !F.fits; this.classList.toggle('on', F.fits); drawFeed(); });
+  document.getElementById('f-shops').addEventListener('click', function(){ F.shops = !F.shops; renderBrowse(); });
   document.getElementById('f-deliv').addEventListener('click', function(){ F.deliv = !F.deliv; this.classList.toggle('on', F.deliv); drawFeed(); });
   document.getElementById('f-cond').addEventListener('click', function(){ F.cond = !F.cond; this.classList.toggle('on', F.cond); drawFeed(); });
   document.getElementById('f-max').addEventListener('click', function(){ var v = window.prompt('Maximum price ($). Leave empty for any.', F.max || ''); if (v === null) return; F.max = Number(v) > 0 ? Number(v) : ''; renderBrowse(); });
@@ -320,9 +325,11 @@ function loadFeed(){
   var c = sb(), el = document.getElementById('feed');
   if (!c) { if (el) el.innerHTML = '<div class="empty">Couldn’t reach ActionSync. Check your connection.</div>'; return; }
   var at = ++FEED_AT;
-  c.rpc('gear_feed', { p_lat:PREFS.lat, p_lng:PREFS.lng, p_km:PREFS.lat != null && F.km ? F.km : null, p_grp:F.grp, p_sport:F.sport, p_item:F.item, p_max:null, p_limit:300 }).then(function(r){
+  var args = { p_lat:PREFS.lat, p_lng:PREFS.lng, p_km:PREFS.lat != null && F.km ? F.km : null, p_grp:F.grp, p_sport:F.sport, p_item:F.item, p_max:null, p_limit:300 };
+  if (F.shops) args.p_shops = true;   // left out otherwise, so the feed works before SQL 126 too
+  c.rpc('gear_feed', args).then(function(r){
     if (at !== FEED_AT) return;
-    if (r.error) { el.innerHTML = '<div class="empty">' + (/gear_feed|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : 'Couldn’t load gear: ' + esc(r.error.message)) + '</div>'; return; }
+    if (r.error) { el.innerHTML = '<div class="empty">' + (F.shops && /p_shops|gear_feed|schema cache/.test(r.error.message) ? 'The local shops shelf needs its one-time database setup (section 126).' : /gear_feed|schema cache/.test(r.error.message) ? 'The gear marketplace needs its one-time database setup (section 101).' : 'Couldn’t load gear: ' + esc(r.error.message)) + '</div>'; return; }
     FEED = r.data || []; drawFeed();
   });
 }
@@ -342,7 +349,7 @@ function drawFeed(){
     if (F.sort === 'near') return (a.km == null ? 1e9 : a.km) - (b.km == null ? 1e9 : b.km);
     return a.created_at < b.created_at ? 1 : -1;
   });
-  if (!list.length) { el.innerHTML = '<div class="empty">' + (FEED.length ? 'Nothing matches those filters.' : 'No gear listed here yet.') + '<br/><br/><button class="btn" id="e-sell">Sell something</button></div>'; document.getElementById('e-sell').addEventListener('click', function(){ go('sell'); }); return; }
+  if (!list.length) { el.innerHTML = '<div class="empty">' + (FEED.length ? 'Nothing matches those filters.' : F.shops ? 'No local shops have gear up near here yet.' : 'No gear listed here yet.') + '<br/><br/><button class="btn" id="e-sell">Sell something</button></div>'; document.getElementById('e-sell').addEventListener('click', function(){ go('sell'); }); return; }
   el.innerHTML = '<div class="grid">' + list.map(cardHtml).join('') + '</div>';
   el.querySelectorAll('[data-l]').forEach(function(c){ c.addEventListener('click', function(){ openListing(c.dataset.l); }); });
 }
@@ -352,6 +359,7 @@ function cardHtml(l){
     + '<div class="bd"><div class="price">' + money(l.price) + '</div><div class="ttl">' + esc(l.title) + '</div>'
     + '<div class="meta">' + esc(l.size_label || '') + (l.size_label ? ' · ' : '') + esc(condName(l.condition)) + '</div>'
     + '<div class="meta">' + esc((l.town || '').split(',')[0]) + (l.km != null ? ' · ' + distTxt(l.km) : '') + '</div>'
+    + (l.shop ? '<span class="badge b-shop">🏪 Shop · ' + esc(l.seller_name || '') + '</span>' : '')
     + (fit === true ? '<span class="badge b-fit">Fits you</span>' : fit === false ? '<span class="badge b-nofit">Not your size</span>' : '')
     + (l.delivery !== 'no' ? '<span class="badge b-del">' + (l.delivery === 'yes' ? 'Delivers' : 'Delivery?') + '</span>' : '') + '</div></div>';
 }
@@ -445,6 +453,7 @@ function openListing(id){
       + ((l.photos || []).length ? '<div class="gal">' + l.photos.map(function(p){ return '<img src="' + esc(photoUrl(p.p)) + '" alt="" loading="lazy"/>'; }).join('') + '</div>' : '')
       + '<div class="price" style="font-size:24px">' + money(l.price) + '</div><h3>' + esc(l.title) + '</h3>'
       + (l.status !== 'active' ? '<span class="badge b-st">' + esc({ pending:'Deal in progress', sold:'Sold', expired:'Expired', removed:'Removed' }[l.status] || l.status) + '</span>' : '')
+      + '<span id="l-shop"></span>'
       + (fit === true ? '<span class="badge b-fit">Fits your sizes</span>' : fit === false ? '<span class="badge b-nofit">Not your size</span>' : '')
       + '<div class="kv">'
       + '<b>Sport</b><span>' + esc(sp ? sp.name : l.sport) + ' · ' + esc(it.name || '') + '</span>'
@@ -466,6 +475,12 @@ function openListing(id){
       + '<div style="display:flex;gap:14px;margin-top:14px;font-size:13px"><a href="#" id="l-share">Share</a>' + (!mine && ME ? '<a href="#" id="l-report" style="color:var(--soft)">Report</a>' : '') + '</div>';
     var s = openSheet(h);
     s.querySelector('#x').onclick = closeSheet;
+    // Shop listings (SQL 126): a Shop badge, and a view on the shop's Business dashboard (not their own views).
+    sb().rpc('gear_is_shop', { p_user:l.seller_id }).then(function(r){
+      if (r.error || !r.data) return;
+      var b = s.querySelector('#l-shop'); if (b) b.innerHTML = '<span class="badge b-shop">🏪 Local shop</span>';
+      if (!mine) window.ASBizLog && ASBizLog('listing_view', 'listing', l.id, 'gear');
+    });
     s.querySelector('#l-share').onclick = function(e){ e.preventDefault(); var url = location.origin + '/gear/?l=' + l.id;
       if (navigator.share) navigator.share({ title:l.title, text:l.title + ' — ' + money(l.price), url:url }).catch(function(){}); else if (navigator.clipboard) navigator.clipboard.writeText(url).then(function(){ toast('Link copied'); }); };
     var rp = s.querySelector('#l-report'); if (rp) rp.onclick = function(e){ e.preventDefault(); var why = window.prompt('What’s wrong with this listing? (scam, stolen, wrong category, not outdoor gear…)'); if (!why || !why.trim()) return;
@@ -1388,7 +1403,7 @@ function loadHomeTown(){
 function start(){
   var qs = new URLSearchParams(location.search);
   if (qs.get('mine')) { MINE_TAB = qs.get('mine') === 'offers' ? 'buying' : 'selling'; go('mine'); }
-  else if (qs.get('sell')) go('sell');
+  else if (qs.get('sell') || qs.get('new')) go('sell');   // /gear/?new=1 is the address Business's dashboard links to
   else if (qs.get('makers') != null) go('makers');
   else go('browse');
   if (qs.get('l')) openListing(qs.get('l'));
