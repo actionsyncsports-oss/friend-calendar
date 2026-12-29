@@ -3864,7 +3864,7 @@ function bizAddRows(){
     ['special', 'Post a quiet-time special', ok ? 'An app-only deal to fill a slow time'               : 'Once an admin approves the business', function(){ if (ok) { openBizHome(); renderSpecialForm(); } else wait(); }],
     ['hours', 'Opening hours',           'When you’re open. Shown on your page, and you’re only suggested while open',                function(){ renderOpenHours(); }],
     ['qr',    'Follow QR code and link', ok ? 'A poster and link so people can follow you'           : 'Once an admin approves the business', function(){ if (ok) openFollowPoster(); else wait(); }],
-    ['stats', 'Business tools',          'Followers, scans, your events and specials, as totals',                                     function(){ if (ok) openBizHome(); else openBizAccount(); }]
+    ['stats', 'Business tools',          'Followers, scans, your events and specials, as totals',                                     function(){ if (ok) openBizDash(); else openBizAccount(); }]
   ];
 }
 
@@ -4548,7 +4548,11 @@ function askProfileSetup(then){
 /* ---------------- BUSINESS ACCOUNTS ----------------
  * A business applies (as_apply_business); an admin approves it in the admin app (/admin), which turns the
  * profile into a verified business. Posting events comes next; for now this collects and tracks applications. */
-var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Shop'],['guide','Guide or outfitter'],['club','Club or league'],
+// Business tools live in the business dashboard now (business.actionsync.com); the header knows the address.
+function openBizDash(){ location.href = window.ASHeader && ASHeader.url ? ASHeader.url('business') : /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://business.actionsync.com/' : '/business/'; }
+var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Other shop'],['guide','Guide or outfitter'],['club','Club or league'],
+  ['bakery','Bakery'],['brewery','Brewery, cidery or distillery'],['gearshop','Gear or bike shop'],['hall','Legion, Eagles, Lions or other club hall'],
+  ['resort','Ski resort or bike park'],['trailsoc','Trail society or land trust'],['park','Park or conservation area'],
   ['dogwalk','Dog walking & pet sitting'],['petcare','Dog training, grooming & pet care'],['rental','Rentals (bikes, boats, skis…)'],['lessons','Lessons & coaching'],
   ['repair','Repair & tuning (bike, ski)'],['lodging','Campground or lodging'],['other','Something else']];
 var MYBIZ = null;   // { kind, verified, app:{ business_name, status, reviewer_note, submitted_at } } or null
@@ -4623,13 +4627,13 @@ function renderBizCard(){
   else if (st === 'verified') html = '<b>✓ ' + nm + '</b>Post events for your followers and get a QR poster for each one.<button class="btn small" id="biz-home" style="margin-top:8px">Business tools</button>';
   el.innerHTML = html ? '<div class="bz">' + html + '</div>' : '';
   var again = document.getElementById('biz-again'); if (again) again.addEventListener('click', function(){ openBizAccount(); });
-  var home = document.getElementById('biz-home'); if (home) home.addEventListener('click', openBizHome);
+  var home = document.getElementById('biz-home'); if (home) home.addEventListener('click', openBizDash);
 }
 // From the menu: apply (any time, for people who skipped it at sign-up), or see where the application stands.
 function openBizAccount(){
   var card = document.getElementById('sheet-card'), st = bizState(), a = (MYBIZ && MYBIZ.app) || {};
+  if (st === 'verified') return openBizDash();
   openSheet();
-  if (st === 'verified') return openBizHome();
   if (st === 'pending') {
     card.innerHTML = '<h4>Business account</h4><div style="font-size:14px;line-height:1.5">'
       + (st === 'verified' ? '<b>✓ ' + esc(a.business_name || (personById(viewerId) || {}).name) + '</b> is a verified business. Posting events for your followers is coming next.'
@@ -4891,7 +4895,7 @@ function renderFollowers(el){
   }).join('') : '<div class="fe">No upcoming events. Post one from Business tools.</div>';
   el.innerHTML = html + '<div class="acts" style="margin-top:6px;display:flex;gap:14px"><button class="unf" id="fol-qr">Follow QR code and link</button><button class="unf" id="fol-tools">Business tools</button></div></div>';
   el.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(){ openPubEvent(c.dataset.fopen); }); });
-  document.getElementById('fol-tools').addEventListener('click', openBizHome);
+  document.getElementById('fol-tools').addEventListener('click', openBizDash);
   document.getElementById('fol-qr').addEventListener('click', function(){ openFollowPoster(closeSheet); });
 }
 
@@ -4928,7 +4932,7 @@ function openPubEvent(id){
       var bh = card.querySelector('.bizhead'); if (bh) { bh.style.cursor = 'pointer'; bh.addEventListener('click', function(){ openBizPage(b.id); }); }
       document.getElementById('pe-qr').addEventListener('click', function(){ openPoster(ev, b, function(){ openPubEvent(id); }); });
       fillExtra();
-      if (mine) { document.getElementById('pe-home').addEventListener('click', openBizHome); return; }
+      if (mine) { document.getElementById('pe-home').addEventListener('click', openBizDash); return; }
       document.getElementById('pe-go').addEventListener('click', function(){ var on = togglePubGoing(id, ev); j.going += on ? 1 : -1; draw(); renderFollowing(); renderFollowCalendarIfOn(); });
       document.getElementById('pe-inv').addEventListener('click', function(){ invitePubEvent(ev, b.name); });
       document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — tap “My spots” at the top to see its events' : 'Unfollowed'); } }); });
@@ -5580,8 +5584,8 @@ function bizSectionHtml(t, me){
 }
 function bindBizSection(card){
   var on = function(id, fn){ var b = card.querySelector('#' + id); if (b) b.addEventListener('click', fn); };
-  on('pf-bizmap', function(){ renderBizPlace(); }); on('pf-bizhours', renderOpenHours); on('pf-bizpost', function(){ renderBizEventForm(); }); on('pf-bizbounty', function(){ renderBountyForm(); });
-  on('pf-biztools', openBizHome); on('pf-bizqr', function(){ openFollowPoster(); });
+  // All of these live in the business dashboard now.
+  ['pf-bizmap','pf-bizhours','pf-bizpost','pf-bizbounty','pf-biztools','pf-bizqr'].forEach(function(id){ on(id, openBizDash); });
 }
 
 // A poster image (PNG) with the event and its QR code, to print or post.
@@ -9417,7 +9421,7 @@ function renderProfile(){
   if (profileTop === 'settings') card.insertAdjacentHTML('beforeend', bizRowHtml());
   bindPhotoRow(card, renderProfile);
   bindNameRow(card, me);
-  var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
+  var bz = card.querySelector('#pf-biz'); if (bz) bz.addEventListener('click', openBizAccount);
   var da = card.querySelector('#pf-delacct'); if (da) da.addEventListener('click', openDeleteAccount);
   var bt = card.querySelector('#pf-btype'); if (bt) bt.addEventListener('change', function(){
     var v = bt.value, sb = AS.auth.client(), lbl = (BIZ_TYPES.filter(function(t){ return t[0] === v; })[0] || [0, v])[1];
@@ -9728,7 +9732,7 @@ document.getElementById('gear-btn').addEventListener('click', function(){ locati
   ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto',
     onSignIn:function(){ var g = document.getElementById('auth-gate'), i = g && g.querySelector('input'); if (g) g.style.display = 'block'; if (i) i.focus(); } });
 })();
-document.getElementById('biz-btn').addEventListener('click', function(){ if (bizState() === 'verified') openBizHome(); else openBizAccount(); });
+document.getElementById('biz-btn').addEventListener('click', openBizAccount);
 
 /* ---------------- PLAYDATE MATCHING ---------------- */
 // Crew who've also listed kids, with the next days you're both free --
