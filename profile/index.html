@@ -278,7 +278,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P24</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P25</div>';
   bind();
 }
 function go(tab){
@@ -433,12 +433,24 @@ function activityHtml(){
 }
 
 // ---- Trace ----
+// Recent Trace: the one-off points (trace_points: +10 check-in, QR scans, reports…) and the distance Trace that
+// lives on each activity (sessions.trace_total: a check-in's trail km, a dog walk), newest first, 20 rows.
+function recentTraceHtml(){
+  var rows = POINTS.map(function(x){ return { t:Date.parse(x.created_at) || 0, day:dstr(new Date(x.created_at)), label:esc(TRACE_KINDS[x.kind] || x.kind), pts:x.points }; })
+    .concat((SESS || []).filter(function(x){ return +x.trace_total > 0; }).map(function(x){
+      return { t:Date.parse(x.created_at) || Date.parse(sessDay(x)) || 0, day:sessDay(x), pts:Math.round(+x.trace_total),
+        label:'Distance · ' + esc(sportLabel(x.sport)) + (x.distance_km ? ' ' + esc(kmTxt(x.distance_km)) : '') + (x.area_name ? '<div class="s" style="font-size:12px;color:var(--soft)">' + esc(x.area_name) + '</div>' : '') };
+    }))
+    .sort(function(a, b){ return b.t - a.t; }).slice(0, 20);
+  if (!rows.length) return '';
+  return '<div class="sec">Recent</div>' + rows.map(function(r){ return '<div class="trow"><span class="tn">' + r.label + '<div class="s" style="font-size:12px;color:var(--soft)">' + esc(prettyDay(r.day)) + '</div></span><b>+' + r.pts.toLocaleString() + '</b></div>'; }).join('');
+}
 function traceHtml(){
   var st = stats();
   function rows(list){ return list.map(function(r){ return '<div class="trow"><span class="tn">' + r[0] + '</span><b>+' + r[1] + '</b></div>'; }).join(''); }
   return '<div class="sec">Trace</div>' + visRow('trace') + (!st ? loading() : '<div class="item"><div class="f"><b style="font-size:24px">' + st.trace.toLocaleString() + '</b> trace<div class="s">+' + st.week.toLocaleString() + ' this week · ' + st.streak + ' day streak</div></div></div>'
     + '<div class="sec">Last 14 days</div><div class="streak">' + [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(function(i){ var dd = addDays(TODAY, -i); return '<i class="' + (st.days[dd] ? 'out' : '') + '" title="' + esc(dd) + '"></i>'; }).join('') + '</div>'
-    + (POINTS.length ? '<div class="sec">Recent</div>' + POINTS.slice(0, 20).map(function(x){ return '<div class="trow"><span class="tn">' + esc(TRACE_KINDS[x.kind] || x.kind) + '<div class="s" style="font-size:12px;color:var(--soft)">' + esc(prettyDay(dstr(new Date(x.created_at)))) + '</div></span><b>+' + x.points + '</b></div>'; }).join('') : '')
+    + recentTraceHtml()
     + '<div class="sec">How to earn Trace</div>' + rows([['Post a conditions report on the map', 20], ['Someone finds your report helpful', 10], ['Set up a meetup with friends', 15], ['“I did this today” on a trail', 10], ['Scan a business’s QR code', 10], ['Scan an event’s QR code', 10], ['Say you’re going to a local business’s event', 5]])
     + '<div class="sec">Distance (per km)</div>' + rows([['Snowshoeing, swimming', 15], ['Hiking, ski touring', 10], ['Walking, dog walks', 7.5], ['Paddling', 5], ['Running, cross-country skiing', 3.75], ['Skateboard, scooter', 2.5], ['Mountain bike, BMX, inline skates', 2], ['Road cycling', 1.5]])
     + '<div class="note">Faster sports earn less per km, so a km on foot counts more than a km on wheels. Check-ins and dog walks count the trail’s length (up to 30 km, and 300 distance Trace a day from check-ins). Pets earn +10 plus the km on each walk or check-in they come along to.</div>');
@@ -1214,7 +1226,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P24</div>';
+  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P25</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1372,7 +1384,7 @@ function drawFriend(){
     + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div>'
     // Report someone else's profile (never your own, never the "what friends see" preview): the shared ASReport sheet.
     + (f.id && ME && f.id !== ME.id && !FR_PREVIEW && window.ASReport ? '<div class="note" style="text-align:center"><a href="#" id="fr-report" style="color:var(--soft)">⚑ Report this profile</a></div>' : '')
-    + '<div class="stamp">Profile P24</div>';
+    + '<div class="stamp">Profile P25</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
