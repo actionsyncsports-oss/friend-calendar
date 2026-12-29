@@ -54,6 +54,9 @@
   .chip.big{padding:10px 14px;font-size:15px}
   .hscroll{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
   .hscroll::-webkit-scrollbar{display:none}
+  /* phones: fade the right edge so it's clear the row scrolls (end padding lets the last chip clear the fade); wider screens: wrap, nothing hidden */
+  .hscroll{padding-right:28px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+  @media (min-width:700px){ .hscroll{flex-wrap:wrap;overflow-x:visible;padding-right:0;-webkit-mask-image:none;mask-image:none} }
   .sec{font:700 12px var(--sans);letter-spacing:.07em;text-transform:uppercase;color:var(--soft);margin:18px 0 6px}
   .field{margin-bottom:12px}
   .field label{display:block;font-size:13px;color:var(--soft);margin-bottom:3px}
