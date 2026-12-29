@@ -15,7 +15,7 @@ const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/pro
 const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com', spots:'spots.actionsync.com', messenger:'chat.actionsync.com', business:'business.actionsync.com' };
 // An app whose folder may not be deployed yet: until /conditions/ exists, its address opens the map instead of a 404.
 // (/messenger/link.html isn't matched: the same-phone key bridge keeps serving on calendar.actionsync.com, and on chat. too.)
-const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/', '/business/':'https://calendar.actionsync.com/?open=business' };
+const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/' };
 // Default for a new app: any other xxx.actionsync.com opens /xxx/ when that folder is deployed, so a new app needs no
 // change here (only the DNS record and the domain added in Vercel). Anything else stays on the calendar.
 // These never look for a folder: the calendar's own addresses, and folders that aren't apps.
