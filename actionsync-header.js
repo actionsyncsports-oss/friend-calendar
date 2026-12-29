@@ -33,7 +33,7 @@ window.ASHeader = (function () {
     { k:'conditions', label:'Conditions', icon:'🌤', host:'conditions', path:'/conditions/' },
     { k:'spots',      label:'Spots',      icon:'📍', host:'spots',      path:'/spots/' },
     { k:'gear',       label:'Gear',       icon:'🎒', host:'gear',       path:'/gear/' },
-    { k:'messenger',  label:'Messages',   icon:'💬', host:'chat',       path:'/messenger/' },
+    { k:'messenger',  label:'Chat',       icon:'💬', host:'chat',       path:'/messenger/' },
     { k:'profile',    label:'Profile',    icon:'🧑', host:'profile',    path:'/profile/' },
     { k:'business',   label:'Business',   icon:'🏪', host:'business',   path:'/business/', check:true, bizOnly:true }   // business accounts only; a path on the calendar host for now
   ];

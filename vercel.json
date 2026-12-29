@@ -1,0 +1,10 @@
+{
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "messenger.actionsync.com" }],
+      "destination": "https://chat.actionsync.com/:path*",
+      "permanent": false
+    }
+  ]
+}

@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05k · outdoors</div>
+<div class="stamp">V05l · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1071,6 +1071,7 @@ function openPlace(id, fromMap){
     + '<h3>' + esc(p.name || c.label) + '</h3>'
     + (t.rs_closed ? '<div class="closed"><b>⛔ Closure notice</b><div style="margin-top:4px">' + esc(t.rs_closed) + '</div><div style="margin-top:4px;font-size:11.5px;opacity:.8">From Recreation Sites and Trails BC — it may have reopened; check their page.</div></div>' : '')
     + updBannerHtml(p)
+    + (COND_OK && !/^(wc|water|parking)$/.test(p.cat) ? '<a class="btn" id="pl-good" style="width:100%;margin-top:10px;display:block;text-align:center;box-sizing:border-box" href="' + esc(condUrl(p)) + '">🌤 Is it good? <span style="font-weight:500">· weather, dry or not, snow, swell, river</span></a>' : '')
     + (orcs ? '<div id="pl-adv"></div>' : '')
     + (t.description || t.fs_desc ? '<div style="font-size:13px;margin-top:6px;line-height:1.45;white-space:pre-line">' + esc(t.description || t.fs_desc) + '</div>' : '')
     + dogHtml + rsHtml
@@ -1085,7 +1086,6 @@ function openPlace(id, fromMap){
     + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
     + '<div class="fsec">📢 Updates <span style="text-transform:none;letter-spacing:0;font-weight:500">· dogs, closures, fire, access</span></div><div id="pl-upd">' + placeUpdHtml(p) + '</div>'
     + '<button class="btn" id="pl-addupd" style="width:100%;margin-top:8px">Update info</button>'
-    + (COND_OK && !/^(wc|water|parking)$/.test(p.cat) ? '<a class="btn" id="pl-good" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + esc(condUrl(p)) + '">🌤 Is it good? <span style="font-weight:500">· weather, dry or not, snow, swell, river</span></a>' : '')
     + ('<a class="btn" id="pl-chat" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + esc(chatUrl(p)) + '">💬 Chat about this spot</a>')
     + '<div class="fsec">🌦 Latest conditions <span style="text-transform:none;letter-spacing:0;font-weight:500">· newest first</span></div><div id="pl-logs">' + placeLogsHtml(p) + '</div>'
     + '<button class="btn pri" id="pl-addlog" style="width:100%;margin-top:8px">Report conditions</button>'
