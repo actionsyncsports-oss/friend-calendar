@@ -1,4 +1,11 @@
 {
+  "headers": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "friend-calendar-five.vercel.app" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    }
+  ],
   "redirects": [
     {
       "source": "/:path*",

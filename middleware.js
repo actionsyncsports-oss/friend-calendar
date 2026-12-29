@@ -24,6 +24,24 @@ function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// SEO: every app page says which address is the real one (a Link rel="canonical" header): its own actionsync.com
+// address, no query string, except the few that are pages of their own (the calendar's ?e= event, ?b= business and
+// ?reg= sign-up pages; Spots' ?s= spot). The vercel.app fallback points at the same actionsync.com address (and is
+// kept out of search by X-Robots-Tag: noindex in vercel.json).
+const KEEP_Q = { '/': ['e', 'b', 'reg'], '/spots/': ['s'] };
+function canonical(url, host) {
+  let path = url.pathname.endsWith('/') ? url.pathname : url.pathname + '/';
+  const page = path.replace(/\//g, '');
+  // An app page's own address (or this one, for an app the default rule routes); the bare address is the calendar's.
+  const own = !page ? 'calendar.actionsync.com' : PAGE_HOST[page] || (host.endsWith('.actionsync.com') ? host : 'calendar.actionsync.com');
+  const q = new URLSearchParams();
+  (KEEP_Q[path] || []).forEach(k => { const v = url.searchParams.get(k); if (v) q.set(k, v); });
+  const qs = q.toString();
+  return '<https://' + own + path + (qs ? '?' + qs : '') + '>; rel="canonical"';
+}
+// Let the page through as it is, plus headers (what @vercel/functions' next() does).
+function pass(headers) { return new Response(null, { headers: Object.assign({ 'x-middleware-next': '1' }, headers) }); }
+
 export default async function middleware(request) {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
@@ -31,7 +49,7 @@ export default async function middleware(request) {
     // e.g. /outdoors/?at=… on calendar.actionsync.com → map.actionsync.com/outdoors/?at=…
     const page = url.pathname.replace(/\//g, ''), own = PAGE_HOST[page];
     if (own && host.endsWith('actionsync.com') && host !== own) return Response.redirect('https://' + own + '/' + page + '/' + url.search, 302);
-    return;
+    return pass({ link: canonical(url, host) });
   }
   if (HOME[host]) {
     const to = HOME[host];
@@ -53,7 +71,7 @@ export default async function middleware(request) {
   // Same for the Outdoors map (ActionSync's outdoor-rec map), which lives in /outdoors/ of this repo.
   if (url.hostname.indexOf('outdoors') !== -1) return Response.redirect(new URL('/outdoors/', url), 302);
   const from = (url.searchParams.get('from') || '').trim().slice(0, 40);
-  if (!from) return;
+  if (!from) return pass({ link: canonical(url, host) });
 
   const res = await fetch(new URL('/index.html', request.url));
   let html = await res.text();
@@ -68,5 +86,5 @@ export default async function middleware(request) {
     .replace(/<meta property="og:description" content=".*?"\/>/, '<meta property="og:description" content="' + desc + '"/>')
     .replace(/<meta name="description" content=".*?"\/>/, '<meta name="description" content="' + desc + '"/>');
 
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', link: canonical(url, host) } });
 }
