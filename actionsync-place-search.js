@@ -91,7 +91,9 @@ window.ASPlaceSearch = (function () {
   var ADDRESSY = /\d|\b(st|street|rd|road|ave|avenue|dr|drive|way|blvd|boulevard|hwy|highway|ln|lane|cres|crescent|ct|court|pl|place|pkwy|parkway|cir|circle|terr?|terrace|sq|square)\b\.?$|\b(street|road|avenue|drive|boulevard|highway|lane|crescent|court|parkway)\b/i;
   // Trails are highway=path/footway/track/cycleway/bridleway in OSM too: those stay.
   var ROADS = /^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|service|living_street|road|busway)(_link)?$/;
-  function isRoad(pr) { return (pr.osm_key === 'highway' && ROADS.test(pr.osm_value || '')) || pr.type === 'house' || (pr.osm_key === 'building' && pr.housenumber) || (pr.housenumber && pr.street); }
+  // (Photon calls every single-point place type 'house' (huts, ranger stations, airports), so that alone doesn't make
+  // something an address: a house number does.)
+  function isRoad(pr) { return (pr.osm_key === 'highway' && ROADS.test(pr.osm_value || '')) || (pr.osm_key === 'building' && pr.housenumber) || !!pr.housenumber; }
   function distKm(a, b, c, d) { var r = Math.PI / 180, x = (c - a) * r, y = (d - b) * r * Math.cos((a + c) / 2 * r); return 6371 * Math.sqrt(x * x + y * y); }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
@@ -113,6 +115,10 @@ window.ASPlaceSearch = (function () {
     return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=' + Math.min(15, (o.limit || 6) * 2) + '&lang=en' + (o.mode === 'town' ? '&osm_tag=place' : '')
       + (c && isFinite(c.lat) && isFinite(c.lng) ? '&lat=' + (+c.lat).toFixed(3) + '&lon=' + (+c.lng).toFixed(3) + '&location_bias_scale=0.3' : '');
   }
+  // The search above leans hard toward where you are: half-typed "Vanc" from Nelson brings back only Nelson's
+  // Vancouver Streets (hidden as roads), so the city itself never showed. A second, unbiased ask for towns and
+  // cities only makes sure the big places always come back too.
+  function townsUrl(q) { return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=6&lang=en&osm_tag=place'; }
 
   function attach(input, opts) {
     opts = opts || {};
@@ -167,8 +173,13 @@ window.ASPlaceSearch = (function () {
         if (q.length < 3) { draw(false); return; }
         if (ctl && ctl.abort) ctl.abort();
         ctl = window.AbortController ? new AbortController() : null;
-        fetch(photonUrl(q, opts), ctl ? { signal:ctl.signal } : {}).then(function (r) { return r.ok ? r.json() : { features:[] }; }).then(function (j) {
+        var fo = ctl ? { signal:ctl.signal } : {}, near0 = opts.near && opts.near();
+        function get(u) { return fetch(u, fo).then(function (r) { return r.ok ? r.json() : { features:[] }; }); }
+        var asks = [get(photonUrl(q, opts))];
+        if (near0 && isFinite(near0.lat)) asks.push(get(townsUrl(q)).catch(function (e) { if (e && e.name === 'AbortError') throw e; return { features:[] }; }));
+        Promise.all(asks).then(function (js) {
           if (my !== seq) return;
+          var j = { features:(js[0].features || []).concat(js[1] ? js[1].features || [] : []) };
           var seen = {}, addr = ADDRESSY.test(q);
           var osm = (j.features || []).filter(function (f) {
             var pr = f.properties || {};
@@ -204,6 +215,7 @@ window.ASPlaceSearch = (function () {
             var c1 = opts.near && opts.near();
             osm.forEach(function (x, i) {
               x._r = (fold(x.nm) === fold(q) ? 0 : startsMatch(x.nm, q) ? 5 : 10) + (x.road ? 4 : 0)
+                + (x.kind === 'city' ? -3 : x.kind === 'town' ? -2 : 0)
                 + (c1 && isFinite(c1.lat) ? Math.min(distKm(c1.lat, c1.lng, x.lat, x.lng) / 100, 8) : i * 0.01);
             });
             osm.sort(function (a, b) { return a._r - b._r; });
