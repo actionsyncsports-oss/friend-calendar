@@ -97,6 +97,17 @@
   .mtop>*{pointer-events:auto}
   .pill{background:var(--card);color:var(--ink);border:1.5px solid var(--rule);border-radius:999px;padding:8px 13px;font:700 14px var(--sans);cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.15);white-space:nowrap}
   .pill.dark{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .seg{display:flex;background:var(--card);border:1.5px solid var(--rule);border-radius:999px;box-shadow:0 1px 6px rgba(0,0,0,.15);overflow:hidden;flex:none}
+  .seg button{background:none;border:0;color:var(--soft);font:700 13px var(--sans);padding:8px 10px;cursor:pointer;white-space:nowrap}
+  .seg button.on{background:var(--ink);color:var(--paper)}
+  @media (max-width:430px){ .seg button{padding:8px 7px;font-size:12px} .mtop{gap:5px;padding:10px 8px} .mtop .pill{padding:8px 10px} .mtitle{min-width:70px;padding:8px 10px} }
+  #map3d{position:absolute;inset:0;z-index:1100;background:#0b1220;display:none}
+  #map3d .m3bar{position:absolute;left:10px;right:10px;top:10px;z-index:5;display:flex;gap:6px;flex-wrap:wrap}
+  #map3d .m3bar button{background:rgba(10,13,20,.88);border:1px solid rgba(255,255,255,.2);color:#cbd5e1;border-radius:999px;padding:7px 12px;font:700 13px var(--sans);cursor:pointer}
+  #map3d .m3bar button.on{color:#67e8f9;border-color:#67e8f9}
+  #map3d .m3bar #m3-2d{color:#fde68a;border-color:rgba(234,179,8,.6)}
+  #map3d .m3hint{position:absolute;left:50%;transform:translateX(-50%);top:54px;z-index:5;background:rgba(10,13,20,.88);color:#e2e8f0;border-radius:999px;padding:6px 12px;font-size:12px;transition:opacity .6s;pointer-events:none;white-space:nowrap}
+  #map3d .maplibregl-ctrl-attrib{font-size:10px}
   .mtitle{flex:1;min-width:0;background:var(--card);border:1.5px solid var(--rule);border-radius:999px;padding:8px 13px;font:700 15px var(--sans);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:0 1px 6px rgba(0,0,0,.15);cursor:pointer}
   .mbot{position:absolute;left:0;right:0;bottom:0;z-index:1000;padding:10px 10px calc(10px + env(safe-area-inset-bottom));pointer-events:none}
   .mbot>*{pointer-events:auto}
@@ -142,6 +153,7 @@
 
 <div id="mapscreen">
   <div id="map"></div>
+  <div id="map3d"></div>
   <div class="mtop" id="mtop"></div>
   <div class="mbot" id="mbot"></div>
 </div>
@@ -161,7 +173,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S10';
+var STAMP = 'S11';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -351,6 +363,130 @@ function setBase(k){
   _base = k; BASES[k].addTo(map); BASES[k].bringToBack();
   try { localStorage.setItem('spots_base', k); } catch (e) {}
 }
+// Satellite · Street · 3D, same tiles and 3D approach as the main map (outdoors/).
+function baseSeg(){
+  return '<div class="seg" id="baseseg"><button type="button" data-b="satellite"' + (_base === 'satellite' ? ' class="on"' : '') + '>Sat</button>'
+    + '<button type="button" data-b="street"' + (_base === 'street' ? ' class="on"' : '') + '>Street</button><button type="button" data-b="3d">⛰ 3D</button></div>';
+}
+function wireSeg(){
+  var g = document.getElementById('baseseg'); if (!g) return;
+  g.onclick = function(e){
+    var b = e.target.closest('[data-b]'); if (!b) return;
+    if (b.dataset.b === '3d') { if (DRAW) { toast('Finish drawing first, then look at it in 3D'); return; } open3D(); return; }
+    setBase(b.dataset.b); g.querySelectorAll('[data-b]').forEach(function(x){ x.classList.toggle('on', x.dataset.b === _base); });
+  };
+}
+
+// ---- 3D view (MapLibre GL on Terrain Tiles), copied from the main map so both look the same. View only: drawing stays in 2D.
+var M3 = null, _m3Markers = [], _m3Base = 'sat', _m3Loading = null;
+var M3_ATTR = 'Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> (Mapzen, AWS Open Data; NRCan CDEM, USGS, SRTM)';
+function loadMapLibre(){
+  if (window.maplibregl) return Promise.resolve();
+  if (_m3Loading) return _m3Loading;
+  _m3Loading = new Promise(function(ok, bad){
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'; document.head.appendChild(css);
+    var sc = document.createElement('script'); sc.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+    sc.onload = function(){ ok(); }; sc.onerror = function(){ _m3Loading = null; bad(); };
+    document.head.appendChild(sc);
+  });
+  return _m3Loading;
+}
+var M3_BASES = [['sat', 'Satellite'], ['hyb', 'Sat + streets'], ['street', 'Street']];
+var M3_LAYERS = { sat:['base-sat'], hyb:['base-sat', 'ov-roads', 'ov-names'], street:['base-street'] };
+function m3Vis(id){ return (M3_LAYERS[_m3Base] || M3_LAYERS.sat).indexOf(id) !== -1 ? 'visible' : 'none'; }
+function m3SetBase(k){
+  _m3Base = M3_LAYERS[k] ? k : 'sat'; try { localStorage.setItem('aso_m3base', _m3Base); } catch (e) {}
+  document.querySelectorAll('#map3d [data-m3b]').forEach(function(x){ x.classList.toggle('on', x.dataset.m3b === _m3Base); });
+  if (M3 && M3.isStyleLoaded()) ['base-sat', 'base-street', 'ov-roads', 'ov-names'].forEach(function(id){ M3.setLayoutProperty(id, 'visibility', m3Vis(id)); });
+}
+function m3Style(){
+  return { version:8,
+    sources:{
+      sat:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Imagery © Esri' },
+      street:{ type:'raster', tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' },
+      roads:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19, attribution:'Roads & places © Esri' },
+      names:{ type:'raster', tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'], tileSize:256, maxzoom:19 },
+      dem:{ type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:15, attribution:M3_ATTR },
+      shapes:{ type:'geojson', data:{ type:'FeatureCollection', features:[] } }
+    },
+    layers:[
+      { id:'base-sat', type:'raster', source:'sat', layout:{ visibility:m3Vis('base-sat') } },
+      { id:'base-street', type:'raster', source:'street', layout:{ visibility:m3Vis('base-street') } },
+      { id:'ov-roads', type:'raster', source:'roads', layout:{ visibility:m3Vis('ov-roads') } },
+      { id:'ov-names', type:'raster', source:'names', layout:{ visibility:m3Vis('ov-names') } },
+      { id:'sh-fill', type:'fill', source:'shapes', filter:['==', ['get', 'f'], 1], paint:{ 'fill-color':['get', 'c'], 'fill-opacity':['get', 'fo'] } },
+      { id:'sh-halo', type:'line', source:'shapes', layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':'#000', 'line-opacity':.35, 'line-width':['+', ['get', 'w'], 2.5] } },
+      { id:'sh-solid', type:'line', source:'shapes', filter:['!', ['get', 'd']], layout:{ 'line-cap':'round', 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95 } },
+      { id:'sh-dash', type:'line', source:'shapes', filter:['get', 'd'], layout:{ 'line-join':'round' }, paint:{ 'line-color':['get', 'c'], 'line-width':['get', 'w'], 'line-opacity':.95, 'line-dasharray':[2, 1.6] } }
+    ],
+    terrain:{ source:'dem', exaggeration:1.4 },
+    sky:{ 'sky-color':'#7dd3fc', 'horizon-color':'#e0f2fe', 'fog-color':'#cbd5e1', 'sky-horizon-blend':0.6, 'horizon-fog-blend':0.6, 'fog-ground-blend':0.4 }
+  };
+}
+// Copy what the 2D map shows (areas, lines, bail-outs, pins) onto the 3D map; tapping one opens the same details.
+var _m3Shapes = [];
+function m3Sync(){
+  if (!M3 || !M3.isStyleLoaded()) return;
+  var feats = [], pins = []; _m3Shapes = [];
+  function walk(l){
+    if (l instanceof L.LayerGroup) { l.eachLayer(walk); return; }
+    if (l instanceof L.Polyline) {
+      var o = l.options; if (o.color === '#000' || o.interactive === false && !o.fill) return;
+      var poly = l instanceof L.Polygon, ll = l.getLatLngs(), parts = poly ? (Array.isArray(ll[0]) ? ll : [ll]) : (ll.length && Array.isArray(ll[0]) ? ll : [ll]);
+      var i = _m3Shapes.push(l) - 1;
+      parts.forEach(function(pt){
+        if (pt.length < 2) return;
+        var co = pt.map(function(p){ return [p.lng, p.lat]; });
+        if (poly) { co.push(co[0]); feats.push({ type:'Feature', properties:{ f:1, c:o.fillColor || o.color, fo:o.fillOpacity != null ? o.fillOpacity : .2, w:0, d:false, i:i }, geometry:{ type:'Polygon', coordinates:[co] } }); }
+        feats.push({ type:'Feature', properties:{ f:0, c:o.color, w:Math.max(2, o.weight || 3), d:!!o.dashArray, i:i }, geometry:{ type:'LineString', coordinates:co } });
+      });
+      return;
+    }
+    if (l instanceof L.Marker && l.options.icon && l.options.icon.options && l.options.icon.options.html) pins.push(l);
+  }
+  walk(LAYER);
+  M3.getSource('shapes').setData({ type:'FeatureCollection', features:feats });
+  _m3Markers.forEach(function(m){ m.remove(); }); _m3Markers = [];
+  pins.slice(0, 300).forEach(function(lm){
+    var io = lm.options.icon.options, el = document.createElement('div'), sz = io.iconSize || [30, 30];
+    el.innerHTML = io.html; el.className = io.className || ''; el.style.width = sz[0] + 'px'; el.style.height = sz[1] + 'px'; el.style.cursor = 'pointer';
+    el.addEventListener('click', function(e){ e.stopPropagation(); lm.fire('click'); });
+    var ll = lm.getLatLng();
+    _m3Markers.push(new maplibregl.Marker({ element:el, anchor:'center' }).setLngLat([ll.lng, ll.lat]).addTo(M3));
+  });
+}
+function m3ShapeClick(e){
+  var f = e.features && e.features[0], l = f && _m3Shapes[f.properties.i]; if (!l) return;
+  l.fire('click', { latlng:L.latLng(e.lngLat.lat, e.lngLat.lng), originalEvent:e.originalEvent });
+}
+function open3D(){
+  var box = document.getElementById('map3d');
+  box.style.display = 'block';
+  if (_base === 'street' && _m3Base === 'sat') _m3Base = 'street';
+  box.innerHTML = '<div id="m3" style="position:absolute;inset:0"></div><div class="m3bar"><button type="button" id="m3-2d">⬅ 2D</button>'
+    + M3_BASES.map(function(b){ return '<button type="button" data-m3b="' + b[0] + '"' + (_m3Base === b[0] ? ' class="on"' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>'
+    + '<div class="m3hint" id="m3hint">Loading 3D…</div>';
+  document.getElementById('m3-2d').addEventListener('click', close3D);
+  box.querySelectorAll('[data-m3b]').forEach(function(b){ b.addEventListener('click', function(){ m3SetBase(b.dataset.m3b); }); });
+  loadMapLibre().then(function(){
+    if (box.style.display === 'none') return;
+    var c = map.getCenter();
+    M3 = new maplibregl.Map({ container:'m3', style:m3Style(), center:[c.lng, c.lat], zoom:Math.max(map.getZoom() - 1, 3), pitch:62, bearing:-15, maxPitch:80, attributionControl:{ compact:true } });
+    M3.addControl(new maplibregl.NavigationControl({ visualizePitch:true }), 'bottom-right');
+    M3.on('load', function(){ m3Sync(); var h = document.getElementById('m3hint'); if (h) { h.textContent = 'Two fingers: tilt and turn · drag to move'; setTimeout(function(){ if (h) h.style.opacity = 0; }, 4000); } });
+    M3.on('moveend', function(){ var cc = M3.getCenter(); map.setView([cc.lat, cc.lng], Math.round(M3.getZoom() + 1), { animate:false }); });
+    ['sh-fill', 'sh-solid', 'sh-dash'].forEach(function(id){ M3.on('click', id, m3ShapeClick); M3.on('mouseenter', id, function(){ M3.getCanvas().style.cursor = 'pointer'; }); M3.on('mouseleave', id, function(){ M3.getCanvas().style.cursor = ''; }); });
+  }, function(){ var h = document.getElementById('m3hint'); if (h) h.textContent = 'Couldn’t load the 3D map. Check your connection.'; });
+}
+function close3D(){
+  if (M3) { var c = M3.getCenter(); map.setView([c.lat, c.lng], Math.round(M3.getZoom() + 1), { animate:false }); M3.remove(); M3 = null; }
+  _m3Markers = []; _m3Shapes = [];
+  var box = document.getElementById('map3d'); if (!box) return; box.style.display = 'none'; box.innerHTML = '';
+  if (map) map.invalidateSize();
+}
+try { _m3Base = localStorage.getItem('aso_m3base') || 'sat'; } catch (e) {}
+if (!M3_LAYERS[_m3Base]) _m3Base = 'sat';
+
 function showMapScreen(on){
   document.getElementById('mapscreen').classList.toggle('on', on);
   document.getElementById('hdr').style.display = on ? 'none' : '';
@@ -544,6 +680,7 @@ document.getElementById('tabs').addEventListener('click', function(e){
   TAB = b.dataset.tab; go('list');
 });
 function go(v, arg){
+  if (M3 || (document.getElementById('map3d') || {}).style && document.getElementById('map3d').style.display === 'block') close3D();
   VIEW = v;
   var q = new URLSearchParams(location.search);
   if (v === 'list') { q.delete('s'); q.delete('edit'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '')); showMapScreen(false); renderList(); }
@@ -687,11 +824,11 @@ function openEditor(id){
 function renderEditor(fit){
   var sp = ED.spot, p = PRIV[sp.privacy];
   document.getElementById('mtop').innerHTML = '<button class="pill" id="ed-back">‹</button><div class="mtitle" id="ed-title">' + esc(sp.name) + ' <span style="color:var(--soft);font-weight:500">· ' + p[0] + ' ' + p[1] + '</span></div>'
-    + (window.ASPlaceSearch ? '<button class="pill" id="ed-find" aria-label="Find a place">🔎</button>' : '') + '<button class="pill" id="ed-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button><button class="pill dark" id="ed-donebtn">Done</button>';
+    + (window.ASPlaceSearch ? '<button class="pill" id="ed-find" aria-label="Find a place">🔎</button>' : '') + baseSeg() + '<button class="pill dark" id="ed-donebtn">Done</button>';
   document.getElementById('ed-back').onclick = function(){ go('list'); };
   document.getElementById('ed-donebtn').onclick = function(){ go('view', sp.id); };
   document.getElementById('ed-title').onclick = function(){ spotSheet(sp, function(s2){ ED.spot = s2; renderEditor(); }); };
-  document.getElementById('ed-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderEditor(); };
+  wireSeg();
   var ef = document.getElementById('ed-find'); if (ef) ef.onclick = function(){ findPlace(ED.items, function(){ renderEditor(); }); };
   LAYER.clearLayers();
   ED.items.forEach(function(it){ drawItem(it, function(x){ if (!DRAW) itemSheet(x); }); });
@@ -993,9 +1130,9 @@ function loadSponsor(d){
 function renderView(fit){
   var sp = VW.spot, items = VW.items, p = PRIV[sp.privacy];
   document.getElementById('mtop').innerHTML = '<button class="pill" id="vw-back">‹</button><div class="mtitle">' + esc(sp.name) + '</div>'
-    + (window.ASPlaceSearch ? '<button class="pill" id="vw-find" aria-label="Find a place">🔎</button>' : '') + '<button class="pill" id="vw-base">' + (_base === 'satellite' ? 'Street' : 'Satellite') + '</button>' + (sp.mine ? '<button class="pill dark" id="vw-edit">✏️ Edit</button>' : '');
+    + (window.ASPlaceSearch ? '<button class="pill" id="vw-find" aria-label="Find a place">🔎</button>' : '') + baseSeg() + (sp.mine ? '<button class="pill dark" id="vw-edit">✏️ Edit</button>' : '');
   document.getElementById('vw-back').onclick = function(){ go('list'); };
-  document.getElementById('vw-base').onclick = function(){ setBase(_base === 'satellite' ? 'street' : 'satellite'); renderView(); };
+  wireSeg();
   var vf = document.getElementById('vw-find'); if (vf) vf.onclick = function(){ findPlace(VW.items, function(){ renderView(); }); };
   var eb = document.getElementById('vw-edit'); if (eb) eb.onclick = function(){ go('edit', sp.id); };
   LAYER.clearLayers();
