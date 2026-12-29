@@ -332,7 +332,9 @@ function loadBizProfile(){
 }
 // Business's ?tab=place&edit=<about|photos|menu|hours|offers|map> opens Your place with that editor up.
 function bizEditUrl(what){ var q = '?tab=place&edit=' + what; return window.ASHeader ? ASHeader.url('business', q) : URLS.business + q; }
-function bizEdit(what, label){ return '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl(what)) + '">' + (label || 'Edit in Business dashboard') + '</a></div>'; }
+// Before an admin verifies the business, the dashboard shows the application and saving is refused, so no Edit buttons.
+function bizVerified(){ return !!(PROF && PROF.verified); }
+function bizEdit(what, label){ if (!bizVerified()) return ''; return '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl(what)) + '">' + (label || 'Edit in Business dashboard') + '</a></div>'; }
 function bizHour(h){ h = +h; var hh = Math.floor(h) % 24, m = Math.round((h - Math.floor(h)) * 60); return (hh % 12 || 12) + (m ? ':' + (m < 10 ? '0' : '') + m : '') + (hh < 12 ? 'am' : 'pm'); }
 function bizLate(h){ return h === 24 ? 'midnight' : h > 24 ? bizHour(h - 24) + ' (next day)' : bizHour(h); }
 function bizHoursLines(oh){
@@ -349,7 +351,7 @@ function bizOffersHtml(){
   var off = bizOfferKeys();
   return '<div class="sec">What we offer</div><div class="note" style="margin-top:0">What people can get at your place, picked from the same list everyone rates. You come up as a suggestion for people who follow you, or when a whole crew likes what you offer and you’re open.</div>'
     + (off.length ? '<div class="chips">' + off.map(function(k){ return '<span class="chip on">' + esc(bizCatLabel(k)) + '</span>'; }).join('') + '</div>' : '<div class="note">Nothing picked yet.</div>')
-    + bizEdit('offers');
+    + bizEdit('offers') + (bizVerified() ? '' : '<div class="note">You can pick these once your business is verified.</div>');
 }
 function bizMeHtml(){
   var p = PROF, nm = nameOf(p), ph = safeImg(p.photo_url), b = BIZP || {}, oh = bizHoursLines(FCP && FCP.open_hours), off = bizOfferKeys();
@@ -360,12 +362,13 @@ function bizMeHtml(){
       + '<div class="err" id="ph-err"></div>'
       + '<div class="field" style="margin-top:6px"><label>Business name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(NAME_DRAFT !== null ? NAME_DRAFT : nm) + '" placeholder="Your business name"/></div>'
       + '<button class="btn" id="pf-save"' + (NAME_DRAFT !== null && NAME_DRAFT.trim() && NAME_DRAFT.trim() !== nm ? '' : ' disabled') + '>Save name</button></div>';
+  if (!bizVerified()) h += '<div class="card" style="padding:12px 14px;background:var(--warn-bg)">⏳ <b>Waiting on review.</b><div class="note" style="margin:4px 0 0">Once an admin checks your place is real (usually a few days), you can fill in what you offer, hours, photos, menu and contact from the <a href="' + esc(URLS.business) + '">Business dashboard</a>.</div></div>';
   h += '<div class="sec">What we offer</div>' + (off.length ? '<div class="chips">' + off.slice(0, 12).map(function(k){ return '<span class="chip on">' + esc(bizCatLabel(k)) + '</span>'; }).join('') + (off.length > 12 ? '<button class="chip" data-go="likes">+' + (off.length - 12) + ' more</button>' : '') + '</div>' : '<div class="note">Nothing picked yet.</div>')
     + bizEdit('offers');
   h += '<div class="sec">Hours and location</div><div class="card" style="padding:12px 14px">'
     + '<div>' + (oh.length ? oh.map(esc).join('<br>') : '<span class="note">No opening hours yet.</span>') + '</div>'
     + '<div class="note" style="margin-top:8px">' + (FCP && FCP.biz_address ? '📍 ' + esc(FCP.biz_address) : FCP && FCP.biz_lat != null ? '📍 Pinned on the map' : 'Not on the map yet.') + '</div>'
-    + '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl('hours')) + '">Edit hours</a><a class="btn small ghost" href="' + esc(bizEditUrl('map')) + '">Edit map pin</a></div></div>';
+    + (!bizVerified() ? '' : '<div class="acts" style="margin-top:6px"><a class="btn small ghost" href="' + esc(bizEditUrl('hours')) + '">Edit hours</a><a class="btn small ghost" href="' + esc(bizEditUrl('map')) + '">Edit map pin</a></div>') + '</div>';
   if (BIZP === undefined) h += loading();
   else if (BIZP === false) h += '<div class="note">About, photos and menu need the Business database update (section 138).</div>';
   else {
