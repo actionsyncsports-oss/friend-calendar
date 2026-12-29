@@ -1032,9 +1032,27 @@ function loadRiver(){
     S.river = { list:list };
     var want = S.cfg.gauge || gaugeRef(s.id), g = list.filter(function(x){ return x.src + ':' + x.id === want; })[0] || list[0];
     if (!g) { drawSpot(); return; }
-    S.river.g = g; drawSpot();
+    S.river.g = g; drawSpot(); gaugeRanges(S, g);
     Promise.all([gaugeSeries(g).catch(function(){ return null; }), gaugeNormal(g)]).then(function(r){ if (SPOT !== S || S.river.g !== g) return; S.river.ser = r[0] || []; S.river.norm = r[1]; S.river.done = true; drawSpot(); });
   }, function(){ if (SPOT === S) { S.river = { list:[] }; drawSpot(); } });
+}
+// Flow ranges (SQL 124): yours follows you to every device; the shared one is the middle of everyone's, shown only
+// once 3 or more people have set one on the gauge.
+function gKey(g){ return g.src + ':' + g.id; }
+function rUnit(u){ return u === 'm' ? 'm' : 'm3s'; }
+function gaugeRanges(S, g){
+  var c = sb(), key = gKey(g); if (!c) return;
+  c.rpc('as_gauge_range_shared', { p_gauge:key }).then(function(r){ if (SPOT !== S || S.river.g !== g || r.error) return; S.river.shared = r.data || []; drawSpot(); }, function(){});
+  if (ME) c.from('as_gauge_ranges').select('unit,lo,hi').eq('gauge', key).then(function(r){
+    if (SPOT !== S || S.river.g !== g || r.error || !(r.data || []).length) return;
+    var cur = S.cfg.range; if (cur && cur.gauge === key) return;   // this phone already has one for this gauge
+    var row = r.data[0]; S.cfg.range = { min:row.lo, max:row.hi, unit:row.unit === 'm' ? 'm' : 'm³/s', gauge:key }; setCfg(S.s, S.cfg); drawSpot();
+  }, function(){});
+}
+function saveRangeShared(key, unit, rng){
+  var c = sb(); if (!c || !ME) return;
+  if (rng) c.from('as_gauge_ranges').upsert({ user_id:ME.id, gauge:key, unit:rUnit(unit), lo:rng.min, hi:rng.max, updated_at:new Date().toISOString() }, { onConflict:'user_id,gauge,unit' }).then(function(){}, function(){});
+  else c.from('as_gauge_ranges').delete().eq('gauge', key).eq('unit', rUnit(unit)).then(function(){}, function(){});
 }
 function sparkSvg(ser, which, normal, range){
   var pts = ser.filter(function(r){ return r[which] != null; }); if (pts.length < 2) return '';
@@ -1064,20 +1082,23 @@ function riverHtml(){
   function back(hrs){ var t = last[0] - hrs * 3600000, b = null; for (var i = ser.length - 1; i >= 0; i--) if (ser[i][0] <= t && ser[i][which] != null) { b = ser[i][which]; break; } return b; }
   var v6 = back(6), v24 = back(24), mo = new Date().getMonth() + 1, norm = useQ && R.norm && R.norm[mo] ? R.norm[mo].q : null;
   var ch6 = v6 ? (v - v6) / Math.abs(v6 || 1) : 0, trend = useQ ? (ch6 > 0.15 ? 'rising fast' : ch6 > 0.03 ? 'rising' : ch6 < -0.1 ? 'dropping' : ch6 < -0.02 ? 'easing' : 'steady') : (v6 != null ? (v - v6 > 0.15 ? 'rising fast' : v - v6 > 0.03 ? 'rising' : v - v6 < -0.05 ? 'dropping' : 'steady') : 'steady');
-  var rng = S.cfg.range && S.cfg.range.unit === unit ? S.cfg.range : null, big, cls;
+  var rng = S.cfg.range && S.cfg.range.unit === unit && (!S.cfg.range.gauge || S.cfg.range.gauge === gKey(g)) ? S.cfg.range : null, big, cls;
+  var sh = (R.shared || []).filter(function(x){ return x.unit === rUnit(unit) && x.n >= 3; })[0], shr = sh ? { min:sh.lo, max:sh.hi } : null;
   var fmt = function(x){ return flowTxt(x, useQ); };
   if (rng) { big = v < rng.min ? 'Too low for your run' : v > rng.max ? 'Too high for your run' : 'In your range'; cls = v < rng.min ? 'v-mid' : v > rng.max ? 'v-bad' : 'v-good'; }
+  else if (shr) { big = v < shr.min ? 'Below what paddlers here like' : v > shr.max ? 'Above what paddlers here like' : 'In the range paddlers here like'; cls = v < shr.min ? 'v-mid' : v > shr.max ? 'v-bad' : 'v-good'; }
   else if (norm) { var pc = v / norm; big = pc < 0.6 ? 'Low for ' + MONTHS[mo - 1] : pc <= 1.4 ? 'About normal for ' + MONTHS[mo - 1] : pc <= 2.5 ? 'High for ' + MONTHS[mo - 1] : 'Very high — flood flow'; cls = pc <= 1.4 ? 'v-good' : pc <= 2.5 ? 'v-mid' : 'v-bad'; }
   else { big = ''; cls = ''; }
   var rainNext = sum(fc.hourly.precipitation, nowIdx(fc) + 1, nowIdx(fc) + 48), flMax = 0;
   for (var i = nowIdx(fc); i < Math.min(fc.hourly.time.length, nowIdx(fc) + 48); i++) flMax = Math.max(flMax, fc.hourly.freezing_level_height[i] || 0);
   h += '<div class="hero ' + cls + '"><div class="big">' + esc(fmt(v) + ', ' + trend) + '</div><div class="sub">' + esc((big ? big + '. ' : '') + titleCase(g.name) + ', ' + ago(new Date(last[0]).toISOString()) + '.')
     + (v24 != null ? ' ' + esc('24 h ago: ' + fmt(v24) + '.') : '') + (norm ? ' ' + esc('Normal for ' + MONTHS[mo - 1] + ' ≈ ' + fmt(norm) + ' (' + R.norm[mo].n + ' years).') : '')
+    + (sh ? ' ' + esc('Paddlers here like ' + fmt(sh.lo) + ' – ' + fmt(sh.hi) + ' (middle of ' + sh.n + ' people’s ranges).') : '')
     + (g.src === 'usgs' && useQ && !IMP() ? ' ' + esc('(' + Math.round(v / 0.0283168) + ' cfs)') : '') + '</div></div>';
   if (rainNext >= 10 || (flMax > 2000 && rainNext >= 3)) h += '<div class="reported v-mid">🌧 ' + esc(mmTxt(rainNext) + ' of rain in the next 2 days' + (flMax > 2000 ? ' with the freezing level up near ' + elTxt(flMax, 100) + ' — rain on snow' : '') + '. Expect the river to come up.') + '</div>';
-  h += '<div class="sec">Last 7 days · ' + (useQ ? 'flow' : 'level') + '</div><div class="box" style="padding:8px">' + sparkSvg(ser, which, norm, rng) + '<div class="hrs"><span>7 days ago</span><span>now</span></div></div>';
-  h += '<div class="legend"><span><i style="background:var(--rain)"></i>' + (useQ ? 'Flow' : 'Level') + '</span>' + (norm ? '<span><i style="background:none;border-top:2px dashed var(--soft);height:0;border-radius:0"></i>Normal for the month</span>' : '') + (rng ? '<span><i style="background:var(--good-bg)"></i>Your range</span>' : '') + '</div>';
-  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (rng ? 'Your range: ' + fmt(rng.min) + ' – ' + fmt(rng.max) : 'Know the good flows for your run?') + '</b><div class="hint" style="margin-top:2px">Set the low and high you like on this gauge and it’ll tell you when it’s in.</div></div><button class="btn ghost small" id="setrange">' + (rng ? 'Change' : 'Set') + '</button></div>';
+  h += '<div class="sec">Last 7 days · ' + (useQ ? 'flow' : 'level') + '</div><div class="box" style="padding:8px">' + sparkSvg(ser, which, norm, rng || shr) + '<div class="hrs"><span>7 days ago</span><span>now</span></div></div>';
+  h += '<div class="legend"><span><i style="background:var(--rain)"></i>' + (useQ ? 'Flow' : 'Level') + '</span>' + (norm ? '<span><i style="background:none;border-top:2px dashed var(--soft);height:0;border-radius:0"></i>Normal for the month</span>' : '') + (rng || shr ? '<span><i style="background:var(--good-bg)"></i>' + (rng ? 'Your range' : 'Paddlers’ range') + '</span>' : '') + '</div>';
+  h += '<div class="box" style="display:flex;gap:10px;align-items:center"><div style="flex:1;font-size:14px"><b>' + (rng ? 'Your range: ' + fmt(rng.min) + ' – ' + fmt(rng.max) : 'Know the good flows for your run?') + '</b><div class="hint" style="margin-top:2px">Set the low and high you like on this gauge and it’ll tell you when it’s in.' + (sh ? '' : ' Once 3 or more people set one here, everyone sees the middle of their ranges.') + '</div></div><button class="btn ghost small" id="setrange">' + (rng ? 'Change' : 'Set') + '</button></div>';
   h += '<div class="hint" style="margin-top:8px">Real-time readings are provisional. A gauge can be far from your run or on a different creek — make sure it’s the right one. Rivers rise fast with rain and snowmelt; scout, wear a PFD and helmet, and paddle with people who can rescue you.</div>';
   return h;
 }
@@ -1088,15 +1109,15 @@ function flowTxt(x, useQ){ var y = x * flowF(useQ); return (useQ ? (y >= 100 ? M
 var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 function rangeSheet(){
   var S = SPOT, R = S.river, last = R.ser[R.ser.length - 1], useQ = last[1] != null, unit = useQ ? 'm³/s' : 'm', rng = S.cfg.range && S.cfg.range.unit === unit ? S.cfg.range : {}, ff = flowF(useQ), fu = flowU(useQ);
-  var sh = openSheet('<button class="x" id="x">×</button><h3>Good range for your run</h3><div class="hint">On ' + esc(titleCase(R.g.name)) + ', in ' + fu + '. Saved on this phone for this spot.</div>'
+  var sh = openSheet('<button class="x" id="x">×</button><h3>Good range for your run</h3><div class="hint">On ' + esc(titleCase(R.g.name)) + ', in ' + fu + '. ' + (ME ? 'Saved to your account, so it’s on all your devices. It also counts towards the shared range here, which only ever shows the middle of 3 or more people’s ranges, never yours on its own.' : 'Saved on this phone. Sign in to keep it on all your devices and add it to the shared range here (only the middle of 3 or more people’s ranges is ever shown).') + '</div>'
     + '<div style="display:flex;gap:10px;margin-top:12px"><div style="flex:1"><div class="hint">Low (' + fu + ')</div><input type="number" step="any" id="r-min" value="' + (rng.min != null ? +(rng.min * ff).toPrecision(4) : '') + '"/></div><div style="flex:1"><div class="hint">High (' + fu + ')</div><input type="number" step="any" id="r-max" value="' + (rng.max != null ? +(rng.max * ff).toPrecision(4) : '') + '"/></div></div>'
     + '<div class="err" id="r-err"></div><button class="btn wide" id="ok">Save</button>' + (S.cfg.range ? '<button class="btn ghost wide" id="rm" style="margin-top:8px">Clear the range</button>' : ''));
   sh.querySelector('#x').onclick = closeSheet;
-  var rm = sh.querySelector('#rm'); if (rm) rm.onclick = function(){ delete S.cfg.range; setCfg(S.s, S.cfg); closeSheet(); drawSpot(); };
+  var rm = sh.querySelector('#rm'); if (rm) rm.onclick = function(){ var o = S.cfg.range; delete S.cfg.range; setCfg(S.s, S.cfg); if (o) saveRangeShared(o.gauge || gKey(R.g), o.unit, null); closeSheet(); drawSpot(); };
   sh.querySelector('#ok').onclick = function(){
     var a = parseFloat(sh.querySelector('#r-min').value) / ff, b = parseFloat(sh.querySelector('#r-max').value) / ff;   // saved in m³/s or m
     if (!isFinite(a) || !isFinite(b) || b <= a || a < 0) { sh.querySelector('#r-err').textContent = 'High has to be bigger than low.'; return; }
-    S.cfg.range = { min:a, max:b, unit:unit, gauge:R.g.src + ':' + R.g.id }; S.cfg.gauge = R.g.src + ':' + R.g.id; setCfg(S.s, S.cfg); closeSheet(); drawSpot();
+    S.cfg.range = { min:a, max:b, unit:unit, gauge:gKey(R.g) }; S.cfg.gauge = gKey(R.g); setCfg(S.s, S.cfg); saveRangeShared(gKey(R.g), unit, S.cfg.range); closeSheet(); drawSpot();
   };
 }
 
