@@ -84,6 +84,8 @@ window.ASHeader = (function () {
     + '.ash-extra{display:flex;align-items:center;gap:8px;width:100%;margin-top:6px;padding:9px 10px;border-radius:10px;border:1px solid var(--ash-border);background:none;color:var(--ash-text);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:left}'
     + '.ash-bar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:8px;padding:11px 10px;border-radius:10px;border:1px solid var(--ash-accent);background:rgba(34,211,238,.10);color:var(--ash-accent);font:inherit;font-size:14px;font-weight:700;text-decoration:none;cursor:pointer}'
     + '.ash-who{font-size:12px;color:var(--ash-soft);padding:2px 4px 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.ash-out{display:block;width:100%;margin-top:8px;padding:8px;border:0;background:none;color:var(--ash-soft);font:inherit;font-size:13px;font-weight:600;cursor:pointer;text-align:center}'
+    + '.ash-out:hover{color:var(--ash-text)}'
     + '.ash-foot{font-size:11px;color:var(--ash-soft);text-align:center;margin-top:8px}'
     + '@media (min-width:700px){.ash-mark{display:none}.ash-word{display:block}}'
     + '@media (max-width:360px){.ash-title{display:none}}';
@@ -124,6 +126,8 @@ window.ASHeader = (function () {
 
     var signedIn = false;
     function calLink(open) { return url('calendar', '?open=' + open); }
+    // Sign out sits at the bottom of the menu when you're signed in, unless the page passes its own in opts.menu.
+    function ownSignOut() { return (opts.menu || []).some(function (m) { return /sign\s*out/i.test(m && m.label || ''); }); }
     function drawMenu() {
       var A = window.AS && AS.auth, u = A && A.user && A.user(), pr = A && A.profile && A.profile();
       var biz = !!(pr && pr.kind === 'business'), nm = pr && (pr.display_name || pr.name || pr.first_name || pr.username) || '';
@@ -138,6 +142,7 @@ window.ASHeader = (function () {
         + (opts.menu || []).map(function (m, i) { return '<button class="ash-extra" type="button" data-ash-x="' + i + '">' + (m.icon ? '<span>' + esc(m.icon) + '</span>' : '') + esc(m.label) + '</button>'; }).join('')
         + (biz ? '<a class="ash-bar" role="menuitem" href="' + esc(url('business')) + '">🏪 Business dashboard</a>'
           : '<a class="ash-bar" role="menuitem" href="https://profile.actionsync.com/?biz=1">🏪 Set up a business account</a>')
+        + (u && !ownSignOut() && A.signOut ? '<button class="ash-out" type="button" data-ash-out="1">Sign out</button>' : '')
         + '<div class="ash-foot">ActionSync · one sign-in for every app</div>';
     }
     // Units (miles/feet or km/m) are set in Profile settings. The header still loads the shared units file for
@@ -150,6 +155,8 @@ window.ASHeader = (function () {
     me.addEventListener('click', toggle);
     logo.addEventListener('click', toggle);
     menu.addEventListener('click', function (e) {
+      var so = e.target.closest('[data-ash-out]');
+      if (so) { so.disabled = true; so.textContent = 'Signing out…'; AS.auth.signOut().then(function () { location.reload(); }, function () { location.reload(); }); return; }
       if (e.target.closest('[data-ash-signin]')) { open(false); if (opts.onSignIn) opts.onSignIn(); else location.href = url('profile', '?from=' + cur.k); return; }
       var x = e.target.closest('[data-ash-x]'); if (!x) return;
       open(false); var m = (opts.menu || [])[+x.dataset.ashX]; if (m && m.onClick) m.onClick();
