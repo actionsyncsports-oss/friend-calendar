@@ -187,26 +187,6 @@ function threadTitle(t){
 function filterKind(t){ return t.kind === 'group' && !t.groupId ? 'chat' : t.kind; }
 function unreadIn(t){ var since = t.read || ''; return t.messages.filter(function(m){ return !m.sys && !m.nocopy && m.from !== ME && m.ts > since; }).length; }
 
-/* ---------------- the other app's key, on this phone ----------------
-   On chat.actionsync.com (or messenger.actionsync.com) the chat key may still be sitting with the calendar (calendar.actionsync.com).
-   A tiny page there hands it over to this exact address only, inside this phone. It never goes to the server. */
-function bridgeKey(uid){
-  if (!/^(chat|messenger)\.actionsync\.com$/.test(location.hostname)) return Promise.resolve(null);
-  return new Promise(function(resolve){
-    var f = document.createElement('iframe'), done = false;
-    function finish(v){ if (done) return; done = true; window.removeEventListener('message', on); setTimeout(function(){ f.remove(); }, 0); resolve(v); }
-    function on(e){
-      if (e.origin !== 'https://calendar.actionsync.com' || e.source !== f.contentWindow || !e.data) return;
-      if (e.data.type === 'as-bridge-ready') f.contentWindow.postMessage({ type:'as-key-ask', uid:uid }, 'https://calendar.actionsync.com');
-      if (e.data.type === 'as-key') finish(e.data.rec || null);
-    }
-    window.addEventListener('message', on);
-    f.style.display = 'none'; f.src = 'https://calendar.actionsync.com/messenger/link.html?bridge=1';
-    document.body.appendChild(f);
-    setTimeout(function(){ finish(null); }, 5000);
-  });
-}
-
 /* ---------------- loading ---------------- */
 function messageFromRow(row){
   var m = { id:row.id, from:row.from_user_id, text:row.text, ts:row.created_at, sys:!!row.sys };
@@ -360,7 +340,6 @@ function send(t, text){
 var QS = new URLSearchParams(location.search);
 ASHeader.mount('#as-header', { app:'messenger', title:'Chat', theme:'auto',
   slot:Array.prototype.slice.call($('hdr-controls').children),
-  menu:[{ icon:'🔗', label:'Link this device', onClick:function(){ ME ? openLink() : openSignIn(); } }],
   onSignIn:function(){ openSignIn(); } });
 (function(){
   var f = FROM[QS.get('from')];
@@ -374,12 +353,9 @@ $('me').addEventListener('click', function(){
   if (!ME) return openSignIn();
   var s = openSheet('<button class="x" id="x">×</button><h3>Chat</h3>'
     + '<div class="hint">Your chats are end-to-end encrypted: only the people in a chat can read it, not even us.</div>'
-    + '<button class="btn wide" id="m-link" style="margin-top:12px">Link this device</button>'
-    + '<div class="hint" style="margin:4px 4px 0">Bring older messages over from another app or phone.</div>'
-    + '<button class="btn ghost wide" id="m-new" style="margin-top:12px">New chat</button>'
+    + '<button class="btn wide" id="m-new" style="margin-top:12px">New chat</button>'
     + '<button class="btn danger wide" id="m-out" style="margin-top:12px">Sign out</button>');
   s.querySelector('#x').onclick = closeSheet;
-  s.querySelector('#m-link').onclick = openLink;
   s.querySelector('#m-new').onclick = function(){ closeSheet(); openNewChat(); };
   s.querySelector('#m-out').onclick = function(){ AS.auth.signOut().then(function(){ location.href = SELF; }); };
 });
@@ -707,37 +683,6 @@ function openBizEvent(eventId){
   });
 }
 
-/* ---------------- Link this device ---------------- */
-function openLink(){
-  var s = openSheet('<button class="x" id="x">×</button><h3>Link this device</h3>'
-    + '<div class="hint">Each app keeps its own key to your chats. To read older messages here, bring the key over from the app or phone that has them. It travels locked with a one-time code, so we can’t open it.</div>'
-    + '<div class="sec">Bring older messages here</div>'
-    + '<div class="hint">On the other app, open <b>Link this device → Send my key</b> (on the calendar: Settings → Move my chats to Chat). Then type its code:</div>'
-    + '<input type="text" id="lk-code" maxlength="14" placeholder="10-letter code" autocomplete="off" style="margin-top:8px;text-transform:uppercase;letter-spacing:.1em"/>'
-    + '<div class="err" id="lk-err"></div><button class="btn wide" id="lk-get">Unlock older messages</button>'
-    + '<div class="sec">Send my key to another app</div>'
-    + '<div class="hint">Makes a code to type on your other app. It works once, for 15 minutes.</div>'
-    + '<div id="lk-show"></div><button class="btn ghost wide" id="lk-send">Send my key</button>');
-  s.querySelector('#x').onclick = closeSheet;
-  s.querySelector('#lk-get').onclick = function(){
-    var b = this; b.disabled = true; b.textContent = 'Unlocking…'; s.querySelector('#lk-err').textContent = '';
-    ASChat.receiveKeys(s.querySelector('#lk-code').value).then(function(n){
-      b.disabled = false; b.textContent = 'Unlock older messages';
-      toast(n ? 'Linked — older messages open here now' : 'Already linked');
-      closeSheet();
-      THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m.enc) openMsg(m); }); });
-      redraw();
-    }, function(e){ b.disabled = false; b.textContent = 'Unlock older messages'; s.querySelector('#lk-err').textContent = e.message; });
-  };
-  s.querySelector('#lk-send').onclick = function(){
-    var b = this; b.disabled = true;
-    ASChat.sendKeys().then(function(code){
-      s.querySelector('#lk-show').innerHTML = '<div class="code">' + code.slice(0, 5) + ' ' + code.slice(5) + '</div><div class="hint">Type this on your other app within 15 minutes. Don’t share it with anyone.</div>';
-      b.style.display = 'none';
-    }, function(e){ b.disabled = false; toast(e.message); });
-  };
-}
-
 /* ---------------- deep links from the other apps ---------------- */
 function handleLink(){
   var c = sb(), q = QS;
@@ -804,7 +749,7 @@ function start(user){
       + 'Chats for your plans, groups, trips, events and Gear deals — end-to-end encrypted, free, no ads.<br/><br/><button class="btn" id="si">Sign in</button></div>';
     $('si').onclick = openSignIn; return;
   }
-  ASChat.init(sb(), ME, { bridge:function(){ return bridgeKey(ME); } }).then(function(){
+  ASChat.init(sb(), ME, {}).then(function(){
     THREADS.forEach(function(t){ t.messages.forEach(function(m){ if (m.enc) openMsg(m); }); });
     redraw();
   });
