@@ -243,14 +243,17 @@ function loadDash(){
     safe(c.rpc('fc_signup_counts', { p_events:null })),
     safe(c.rpc('as_my_business_events')),
     safe(c.from('as_spots').select('id,name,sports,privacy,official,updated_at').eq('user_id', ME.id).order('updated_at', { ascending:false }).limit(50)),
-    safe(c.from('gear_listings').select('id,title,price,status,created_at').eq('seller_id', ME.id).in('status', ['active', 'pending']).order('created_at', { ascending:false }).limit(30))
+    safe(c.from('gear_listings').select('id,title,price,status,created_at').eq('seller_id', ME.id).in('status', ['active', 'pending']).order('created_at', { ascending:false }).limit(30)),
+    safe(c.rpc('as_my_sponsorships')),
+    safe(c.rpc('as_sponsor_requests'))
   ]).then(function(rs){
     var by = {}; ((rs[0].data && rs[0].data.events) || []).forEach(function(e){ by[e.id] = e; });
     var guests = {}; (Array.isArray(rs[4].data) ? rs[4].data : []).forEach(function(g){ guests[g.event_id] = g.guests; });
     D = { stats:rs[0].data || null, statsErr:rs[0].error || (!rs[0].data ? { message:'not a verified business yet' } : null), byEv:by,
           events:(rs[1].data || []).sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start_hour || 0) - (b.start_hour || 0); }),
           bounties:rs[2].error ? null : (rs[2].data || []), signups:rs[3].data || {}, guests:guests, guestsOk:!rs[4].error,
-          spots:rs[5].error ? null : (rs[5].data || []), gear:rs[6].error ? null : (rs[6].data || []) };
+          spots:rs[5].error ? null : (rs[5].data || []), gear:rs[6].error ? null : (rs[6].data || []),
+          spons:rs[7].error ? null : (rs[7].data || []), sreq:rs[8].error ? null : (rs[8].data || []) };
   });
 }
 function reload(){ return loadMe().then(loadDash).then(function(){ render(); placeFill(); }); }
@@ -365,6 +368,7 @@ function renderDash(app){
   bindDash(app);
   if (TAB === 'stats') bindStats(app);
   if (TAB === 'counter') bindCounter(app);
+  if (TAB === 'spots') bindSponsor(app);
 }
 function leftCounts(){
   var st = D.stats || {}, run = (D.bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; }).length;
@@ -459,7 +463,51 @@ function spotsHtml(){
   return '<div class="hint" style="margin-top:14px">Run a trail network, a bike park, a crag or a ski hill? Set it up in Spots: areas, lines, bail-outs and pins. Any spot your business shares publicly gets the 🏷️ official badge on the map and in Spots.</div>'
     + '<a class="btn wide" href="' + esc(appUrl('spots', '?new=1')) + '">📍 Set up a spot</a>'
     + '<div class="sec">Official spots</div>' + (off.length ? off.map(row).join('') : '<div class="hint">None yet.</div>')
-    + (other.length ? '<div class="sec">Your other spots</div>' + other.map(row).join('') : '');
+    + (other.length ? '<div class="sec">Your other spots</div>' + other.map(row).join('') : '')
+    + sponsorRequestsHtml() + sponsorHtml();
+}
+/* ---------------- sponsored areas: "🤝 Looked after by" (SQL 128) ---------------- */
+// Only official spots run by a trail society or park. Earned, not bought (for now): in the last 12 months,
+// 2+ bounties there with 5+ rewards given, or one bounty there that brought 5+ people back on a later day.
+// It never changes map or search order, suggestions or pins: it's one labelled line on that spot only.
+function progLine(p){
+  p = p || {};
+  return 'Last 12 months: ' + (p.bounties || 0) + ' bount' + (p.bounties === 1 ? 'y' : 'ies') + ' here · ' + (p.rewards || 0) + ' rewards given · '
+    + (p.came_back == null ? '<3' : p.came_back) + ' came back later';
+}
+function sponsorHtml(){
+  if (!D.spons) return '';
+  var rows = D.spons.map(function(x){
+    var p = x.progress || {}, st = x.status, acts = '';
+    if (st === 'active') acts = '<div class="m">🤝 You look after this one. It shows on the spot as “Looked after by ' + esc(bizName()) + ' · sponsor”.' + (p.earned ? '' : ' It’s hidden for now: run another bounty here to keep it up.') + '</div><div class="acts"><button class="btn small danger" data-spend="' + esc(x.spot_id) + '">Stop looking after it</button></div>';
+    else if (st === 'asked') acts = '<div class="m">Asked. Waiting for ' + esc(x.runner) + ' to say yes.</div><div class="acts"><button class="btn small ghost" data-spend="' + esc(x.spot_id) + '">Take back the ask</button></div>';
+    else if (st === 'taken') acts = '<div class="m">Another business looks after this one right now.</div>';
+    else if (p.earned) acts = '<div class="m">✓ You’ve earned it.</div><div class="acts"><button class="btn small" data-spask="' + esc(x.spot_id) + '">Ask ' + esc(x.runner) + '</button></div>';
+    else acts = '<div class="m">Not yet. You need 2 bounties here with 5 rewards given, or one bounty that brings 5 people back.</div>';
+    return '<div class="box"><div class="t">🏷️ ' + esc(x.spot_name) + '</div><div class="m">Run by ' + esc(x.runner) + '</div><div class="m">' + progLine(p) + '</div>' + acts + '</div>';
+  }).join('');
+  return '<div class="sec">Look after a trail</div><div class="hint">Run bounties at a trail society’s or park’s official spot (trail days, cleanups). Earn it, and with their OK the spot shows “🤝 Looked after by ' + esc(bizName()) + ' · sponsor”. '
+    + 'Just that one line, on that spot. It never moves you up the map or search. It lapses after 12 months without bounties there. You see counts, never who.</div>'
+    + (rows || '<div class="hint">No official trail spots with your bounties yet. Post a bounty at one to start.</div>');
+}
+function sponsorRequestsHtml(){
+  if (!D.sreq || !D.sreq.length) return '';
+  return '<div class="sec">Businesses looking after your spots</div>' + D.sreq.map(function(x){
+    var asked = x.status === 'asked';
+    return '<div class="box"><div class="t">🤝 ' + esc(x.business_name) + (asked ? ' would like to look after ' : ' looks after ') + esc(x.spot_name) + '</div><div class="m">' + progLine(x.progress) + '</div>'
+      + '<div class="m">Shows on the spot as “Looked after by ' + esc(x.business_name) + ' · sponsor”, and nowhere else.</div>'
+      + '<div class="acts">' + (asked ? '<button class="btn small" data-spyes="' + esc(x.spot_id) + '">Yes</button><button class="btn small ghost" data-spno="' + esc(x.spot_id) + '">Not now</button>'
+        : '<button class="btn small danger" data-spend="' + esc(x.spot_id) + '">End it</button>') + '</div></div>';
+  }).join('');
+}
+function bindSponsor(app){
+  function done(r, msg){ if (r.error) toast(dbErr(r.error.message)); else { toast(msg); refresh(); } }
+  $$('[data-spask]', app).forEach(function(b){ b.onclick = function(){ b.disabled = true; sb().rpc('as_sponsor_ask', { p_spot:b.dataset.spask }).then(function(r){
+    var why = { asked:'Asked. They get a note.', not_earned:'Not earned yet', taken:'Someone else has it', not_sponsorable:'That spot can’t have a sponsor', own_spot:'That’s your own spot', not_business:'Only verified businesses' };
+    if (r.error) { b.disabled = false; toast(dbErr(r.error.message)); } else { toast(why[r.data] || 'Done'); refresh(); } }); }; });
+  $$('[data-spyes]', app).forEach(function(b){ b.onclick = function(){ b.disabled = true; sb().rpc('as_sponsor_decide', { p_spot:b.dataset.spyes, p_yes:true }).then(function(r){ done(r, 'Done. It shows on the spot now.'); }); }; });
+  $$('[data-spno]', app).forEach(function(b){ b.onclick = function(){ b.disabled = true; sb().rpc('as_sponsor_decide', { p_spot:b.dataset.spno, p_yes:false }).then(function(r){ done(r, 'Said not now'); }); }; });
+  $$('[data-spend]', app).forEach(function(b){ b.onclick = function(){ sureClick(b, 'Tap again to end it', function(){ sb().rpc('as_sponsor_end', { p_spot:b.dataset.spend }).then(function(r){ done(r, 'Ended'); }); }); }; });
 }
 /* ---------------- stats (SQL 123: as_biz_stats) ---------------- */
 // Counts only. The server already turns any day or time-of-day cell of 1 or 2 into null ("under 3").
@@ -496,11 +544,12 @@ function targetName(t){
   if (t.type === 'event') { var e = findEv(t.id); return e ? (e.special ? 'Special: ' : '') + e.title + ' · ' + longDate(e.date) : 'An event you’ve deleted'; }
   if (t.type === 'bounty') { var y = findBy(t.id); return y ? '🎯 ' + y.title : 'A bounty you’ve deleted'; }
   if (t.type === 'spot') { var s = (D.spots || []).filter(function(x){ return x.id === t.id; })[0]; return s ? '📍 ' + s.name : 'A spot'; }
+  if (t.type === 'area') { var a = (D.spons || []).filter(function(x){ return x.spot_id === t.id; })[0]; return '🤝 ' + (a ? a.spot_name : 'A spot you looked after'); }
   if (t.type === 'listing') { var g = (D.gear || []).filter(function(x){ return x.id === t.id; })[0]; return g ? '🏷️ ' + g.title : 'Gear you’ve sold or taken down'; }
   return t.type;
 }
 var ITEM_COLS = [['open', 'opens'], ['scan', 'from QR'], ['map_click', 'map taps'], ['suggest_shown', 'in suggestions'], ['going', 'going'], ['plan', 'plans'], ['signup', 'sign-ups'],
-  ['follow', 'follows'], ['claim', 'claims'], ['approve', 'OK’d'], ['redeem', 'rewards given'], ['listing_view', 'gear views']];
+  ['follow', 'follows'], ['claim', 'claims'], ['approve', 'OK’d'], ['redeem', 'rewards given'], ['listing_view', 'gear views'], ['sponsor_view', '“Looked after by” views']];
 function itemLine(c){ return ITEM_COLS.filter(function(k){ return c[k[0]]; }).map(function(k){ return c[k[0]] + ' ' + k[1]; }).join(' · ') || 'Nothing yet'; }
 function statsHtml(){
   var chips = '<div class="tabs" style="margin-top:10px">' + [[7, 'Last 7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']].map(function(x){
