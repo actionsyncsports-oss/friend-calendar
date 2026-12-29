@@ -361,7 +361,8 @@ function renderDash(app){
   if (!D) { app.innerHTML = '<div class="empty"><span class="spin"></span></div>'; loadDash().then(render); return; }
   var st = D.stats || {}, loc = bizLoc(), tp = bizType();
   var html = '<div class="bizhead">' + logoHtml() + '<div style="min-width:0"><div class="nm">' + esc(bizName()) + ' <span class="ok">✓ Verified</span></div><div class="sub">'
-    + esc([(BIZ_ICON[tp] ? BIZ_ICON[tp] + ' ' : '') + typeLabel(tp), bizTown()].filter(Boolean).join(' · ')) + '</div></div></div>'
+    + esc([(BIZ_ICON[tp] ? BIZ_ICON[tp] + ' ' : '') + typeLabel(tp), bizTown()].filter(Boolean).join(' · ')) + '</div>'
+    + '<a class="btn small ghost" style="margin-top:6px" href="' + esc(bizLink(ME.id)) + '">👁 See your page</a></div></div>'
     + '<div class="tabs">' + TABS.map(function(t){ return '<button class="chip' + (TAB === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   if (D.statsErr) html += '<div class="box"><div class="t">Couldn’t load your totals</div><div class="m">' + esc(dbErr(D.statsErr.message)) + '</div></div>';
   if (TAB === 'events') html += eventsHtml();
@@ -1164,13 +1165,17 @@ function placeForm(){
   var s = openSheet('<h3>On the map</h3><div class="hint">Your place shows on the map’s <b>Local</b> view for people who follow you and people who like what you offer. Your events and bounties can sit at it.</div>'
     + (loc ? '<div class="box">📍 <b>Pinned</b> ' + esc(loc.address || (loc.lat.toFixed(4) + ', ' + loc.lng.toFixed(4))) + ' · <a href="' + esc(mapAt(loc.lat, loc.lng)) + '">See it on the map</a></div>' : '')
     + '<div class="field"><label for="bp-q">Find your place</label><input type="search" id="bp-q" placeholder="Search your street address or business" autocomplete="off"/></div><div class="hint" id="bp-got"></div>'
-    + '<button class="btn ghost small" id="bp-gps" style="margin-bottom:10px">Use where I am now (stand at the door)</button>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="btn ghost small" id="bp-map">📍 Pick on the map</button><button class="btn ghost small" id="bp-gps">Use where I am now (stand at the door)</button></div>'
     + '<div class="field"><label for="bp-addr">Street address (shown on the map)</label><input type="text" id="bp-addr" maxlength="120" placeholder="e.g. 502 Baker St, Nelson" value="' + esc((loc && loc.address) || '') + '"/></div>'
     + '<div class="err" id="bp-err"></div><button class="btn wide" id="bp-save">Save</button>'
     + (loc ? '<button class="btn danger wide mt6" id="bp-del">Take it off the map</button>' : ''));
   function got(){ $('#bp-got', s).textContent = pick ? '📍 ' + pick.lat.toFixed(5) + ', ' + pick.lng.toFixed(5) + ' picked' : ''; }
   if (window.ASPlaceSearch) ASPlaceSearch.attach($('#bp-q', s), { keepText:true, near:function(){ return loc ? { lat:loc.lat, lng:loc.lng } : null; },
     onPick:function(p){ pick = { lat:+p.lat, lng:+p.lng, place_id:p.id || '' }; if (!$('#bp-addr', s).value) $('#bp-addr', s).value = [p.name, p.sub].filter(Boolean).join(', ').slice(0, 120); got(); } });
+  // Works even when place search is down: drag the pin to your door.
+  $('#bp-map', s).onclick = function(){
+    mapPick(pick || loc, function(p){ pick = { lat:p.lat, lng:p.lng, place_id:'' }; if (!$('#bp-addr', s).value && p.name !== 'Dropped pin') $('#bp-addr', s).value = p.name.slice(0, 120); got(); });
+  };
   $('#bp-gps', s).onclick = function(){
     var b = this; if (!navigator.geolocation) return void ($('#bp-err', s).textContent = 'This phone won’t share its location.');
     b.disabled = true; b.textContent = 'Finding you…';
@@ -1184,7 +1189,7 @@ function placeForm(){
     });
   }
   $('#bp-save', s).onclick = function(){
-    var at = pick || loc; if (!at) return void ($('#bp-err', s).textContent = 'Find your place first, or use where you are now.');
+    var at = pick || loc; if (!at) return void ($('#bp-err', s).textContent = 'Find your place, pick it on the map, or use where you are now.');
     save({ lat:at.lat, lng:at.lng, place_id:at.place_id || '', address:$('#bp-addr', s).value.trim() }, 'Your place is on the map');
   };
   var dl = $('#bp-del', s); if (dl) dl.onclick = function(){ sureClick(dl, 'Tap again to take it off', function(){ save(null, 'Taken off the map'); }); };
