@@ -9596,7 +9596,8 @@ document.getElementById('gear-btn').addEventListener('click', function(){ locati
   // calendar-only things ride along as extra rows. Crew / Notifications / Business come from the header itself.
   var mb = document.getElementById('more-btn'); if (mb) mb.style.display = 'none';
   // Phone notifications live in Alerts (the header's Notifications opens it) -- not listed twice.
-  var calMenu = [{ icon:'🎨', label:'Appearance', onClick:function(){ openAppearance(); } }];
+  // Appearance (light / dark) lives in Profile settings now, shared by every app (cookie as_theme).
+  var calMenu = [];
   if (!isStandalone() && (isIos() || _installEvt)) calMenu.push({ icon:'📲', label:'Install app', onClick:function(){ document.getElementById('install-btn').click(); } });
   // Sign out comes from the shared header menu itself.
   ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto', menu:calMenu,
