@@ -102,6 +102,9 @@
   .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;background:var(--paper);border-radius:18px 18px 0 0;max-height:90vh;overflow:auto;padding:18px 16px 28px;display:none;max-width:760px;margin:0 auto}
   .sheet h3{font:400 21px var(--serif);margin:0 30px 6px 0}
   .sheet .x{position:absolute;right:12px;top:10px;border:none;background:none;font-size:26px;color:var(--soft);cursor:pointer}
+  .mp{position:fixed;inset:0;z-index:60;background:var(--paper);display:flex;flex-direction:column}
+  .mp-bar{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--rule)}.mp-bar b{flex:1}
+  .mp-map{flex:1;min-height:0}.mp-foot{padding:10px 12px 18px;border-top:1px solid var(--rule)}.mp-foot .m{margin-bottom:8px;color:var(--soft);font-size:13px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:100;display:none;max-width:90vw;text-align:center}
   .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--rule);border-top-color:var(--ink);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-3px}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -684,13 +687,73 @@ function bindDash(app){
 }
 function refresh(){ return loadDash().then(function(){ render(); placeFill(); }); }
 
+/* ---------------- pick a spot on a map (draggable pin) ---------------- */
+// Opens over the form (so nothing typed is lost). Tap the map or drag the pin; "Use this spot" hands back
+// { lat, lng, name }. The name comes from Photon reverse (never Nominatim); if Photon is down it's "Dropped pin".
+var _leaflet = null;
+function loadLeaflet(){
+  if (window.L && L.map) return Promise.resolve();
+  if (_leaflet) return _leaflet;
+  _leaflet = new Promise(function(ok, bad){
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+    var js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; js.onload = function(){ ok(); }; js.onerror = function(){ _leaflet = null; bad(new Error('map')); };
+    document.head.appendChild(js);
+  });
+  return _leaflet;
+}
+function pinName(lat, lng){
+  var ctl = window.AbortController ? new AbortController() : null, t = ctl ? setTimeout(function(){ ctl.abort(); }, 8000) : 0;
+  return fetch('https://photon.komoot.io/reverse?lat=' + encodeURIComponent(lat) + '&lon=' + encodeURIComponent(lng) + '&lang=en&limit=1', ctl ? { signal:ctl.signal } : {})
+    .then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      clearTimeout(t);
+      var pr = j && j.features && j.features[0] && j.features[0].properties; if (!pr) return null;
+      var town = pr.city || pr.town || pr.locality || pr.district || '';
+      var isRoad = pr.osm_key === 'highway' && !/^(path|footway|track|bridleway|cycleway)$/.test(pr.osm_value || '');
+      var nm = pr.name && !isRoad && pr.name !== town ? pr.name : '';
+      return [nm, town || pr.county || pr.state].filter(Boolean).join(', ').slice(0, 120) || null;
+    }, function(){ clearTimeout(t); return null; });
+}
+function mapPick(start, done){
+  var ov = document.createElement('div');
+  ov.className = 'mp';
+  ov.innerHTML = '<div class="mp-bar"><b>Drag the pin to the spot</b><button type="button" class="btn small ghost" data-mp="layer">Satellite</button><button type="button" class="btn small ghost" data-mp="cancel">Cancel</button></div>'
+    + '<div class="mp-map"><div class="empty"><span class="spin"></span></div></div>'
+    + '<div class="mp-foot"><div class="m mp-where">Tap the map or drag the pin.</div><button type="button" class="btn wide" data-mp="ok">Use this spot</button></div>';
+  document.body.appendChild(ov);
+  var close = function(){ ov.remove(); };
+  $('[data-mp="cancel"]', ov).onclick = close;
+  loadLeaflet().then(function(){
+    var box = $('.mp-map', ov); box.innerHTML = '';
+    var c = start || { lat:49.49, lng:-117.29 }, z = start ? 15 : 11;
+    var map = L.map(box, { zoomControl:true }).setView([c.lat, c.lng], z);
+    var street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'© OpenStreetMap' }).addTo(map);
+    var sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom:19, attribution:'Imagery © Esri' });
+    var pin = L.marker([c.lat, c.lng], { draggable:true, autoPan:true }).addTo(map);
+    var where = $('.mp-where', ov), seq = 0, name = null;
+    function at(){ var p = pin.getLatLng(); return { lat:Math.round(p.lat * 1e5) / 1e5, lng:Math.round(p.lng * 1e5) / 1e5 }; }
+    function look(){
+      var p = at(), my = ++seq; name = null; where.textContent = '📍 ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5) + ' · finding the name…';
+      pinName(p.lat, p.lng).then(function(n){ if (my !== seq) return; name = n; where.textContent = '📍 ' + (n || 'Dropped pin') + ' · ' + p.lat.toFixed(5) + ', ' + p.lng.toFixed(5); });
+    }
+    pin.on('dragend', look);
+    map.on('click', function(e){ pin.setLatLng(e.latlng); look(); });
+    if (start) look();
+    else if (navigator.geolocation) navigator.geolocation.getCurrentPosition(function(pos){ var ll = [pos.coords.latitude, pos.coords.longitude]; map.setView(ll, 15); pin.setLatLng(ll); look(); }, function(){}, { timeout:8000 });
+    $('[data-mp="layer"]', ov).onclick = function(){
+      var b = this; if (map.hasLayer(sat)) { map.removeLayer(sat); street.addTo(map); b.textContent = 'Satellite'; } else { map.removeLayer(street); sat.addTo(map); b.textContent = 'Street'; }
+    };
+    $('[data-mp="ok"]', ov).onclick = function(){ var p = at(); close(); done({ lat:p.lat, lng:p.lng, name:name || 'Dropped pin' }); };
+    setTimeout(function(){ map.invalidateSize(); }, 60);
+  }, function(){ $('.mp-map', ov).innerHTML = '<div class="err" style="margin:16px">The map didn’t load. Check the connection, or search for the place instead.</div>'; });
+}
+
 /* ---------------- spot picking (place search, our place, or here) ---------------- */
 // A "where on the map" picker: our own place, a place you search for, or not on the map. Returns { get() }.
 function wherePicker(box, opts){
   var loc = bizLoc(), spot = opts.spot || null;
   box.innerHTML = '<div class="field"><label>On the map</label><select class="wp-sel">' + (loc ? '<option value="biz">At our place</option>' : '') + '<option value="spot">Somewhere else…</option>' + (opts.optional ? '<option value="none">Not on the map</option>' : '') + '</select></div>'
     + '<div class="wp-find" style="display:none"><div class="field"><input type="search" class="wp-q" placeholder="Search a trailhead, park, beach, town…" autocomplete="off"/></div><div class="hint wp-got"></div>'
-    + '<button type="button" class="btn ghost small wp-here" style="margin:-4px 0 10px">Use where I am now</button></div>'
+    + '<div class="row2" style="margin:-4px 0 10px;display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn ghost small wp-map">📍 Pick on the map</button><button type="button" class="btn ghost small wp-here">Use where I am now</button></div></div>'
     + (loc ? '' : '<div class="hint" style="margin-top:-4px">Put your own place on the map (Your place tab) and things can default to it.</div>');
   var sel = $('.wp-sel', box), find = $('.wp-find', box), got = $('.wp-got', box);
   if (opts.optional && !loc) sel.value = 'none';
@@ -698,6 +761,10 @@ function wherePicker(box, opts){
   sel.onchange = draw;
   if (window.ASPlaceSearch) ASPlaceSearch.attach($('.wp-q', box), { keepText:true, near:function(){ return loc ? { lat:loc.lat, lng:loc.lng } : null; },
     onPick:function(p){ spot = { id:p.id || null, name:p.name + (p.sub ? ', ' + String(p.sub).split(',')[0] : ''), lat:+p.lat, lng:+p.lng }; draw(); } });
+  $('.wp-map', box).onclick = function(){
+    var c = spot || (loc ? { lat:loc.lat, lng:loc.lng } : null);
+    mapPick(c, function(p){ spot = { id:null, name:p.name, lat:p.lat, lng:p.lng }; draw(); });
+  };
   $('.wp-here', box).onclick = function(){
     var b = this; if (!navigator.geolocation) return void (got.textContent = 'This phone won’t share its location.');
     b.disabled = true; b.textContent = 'Finding you…';
