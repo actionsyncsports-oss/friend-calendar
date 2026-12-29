@@ -9500,7 +9500,14 @@ document.getElementById('gear-btn').addEventListener('click', function(){ locati
   if (brand) brand.parentNode.removeChild(brand);
   ['profile-btn', 'map-btn', 'gear-btn'].forEach(function(id){ var b = document.getElementById(id); if (b) b.style.display = 'none'; });   // the switcher and photo cover these
   document.body.classList.add('has-ash');
-  ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto',
+  // The header's menu (from your photo) replaces the calendar's own "Your profile and settings" button: the
+  // calendar-only things ride along as extra rows. Crew / Notifications / Business come from the header itself.
+  var mb = document.getElementById('more-btn'); if (mb) mb.style.display = 'none';
+  var calMenu = [{ icon:'🎨', label:'Appearance', onClick:function(){ openAppearance(); } },
+    { icon:'📳', label:'Phone notifications', onClick:function(){ openNotifySettings(); } }];
+  if (!isStandalone() && (isIos() || _installEvt)) calMenu.push({ icon:'📲', label:'Install app', onClick:function(){ document.getElementById('install-btn').click(); } });
+  calMenu.push({ icon:'↩', label:'Sign out', onClick:function(){ if (AS.auth.isSignedIn()) AS.auth.signOut().then(function(){ location.reload(); }); } });
+  ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto', menu:calMenu,
     onSignIn:function(){ var g = document.getElementById('auth-gate'), i = g && g.querySelector('input'); if (g) g.style.display = 'block'; if (i) i.focus(); } });
 })();
 document.getElementById('biz-btn').addEventListener('click', openBizAccount);
