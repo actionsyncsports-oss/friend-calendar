@@ -681,7 +681,9 @@
   function bizType(t){ var l = t ? (TYPE_LABEL[t] || t) : ''; return l ? l.charAt(0).toUpperCase() + l.slice(1) : ''; }
   var TYPE_LABEL = { bar:'bar or pub', restaurant:'restaurant', cafe:'café', venue:'venue', gym:'gym or studio', shop:'shop', guide:'guide or outfitter', club:'club or league',
     dogwalk:'dog walking & pet sitting', petcare:'dog training, grooming & pet care', rental:'rentals', lessons:'lessons & coaching', repair:'repair & tuning',
-    lodging:'campground or lodging', other:'something else' };
+    lodging:'campground or lodging', bakery:'bakery', brewery:'brewery, cidery or distillery', gearshop:'gear or bike shop',
+    hall:'Legion, Eagles, Lions or club hall', resort:'ski resort or bike park', trailsoc:'trail society or land trust', park:'park or conservation area',
+    other:'something else' };
   // What's normal for each kind of business. Anything else gets a "check this" mark -- a prompt to look, not a verdict.
   var RULES = {
     bar:        { cats:['food','drink','out','indoor','sport','vibe'], odd:{ 'd:nonalc':'an alcohol-free night at a bar', 'v:kid':'kid-friendly at a bar', 'v:quiet':'a quiet bar', 'v:early':'early starts at a bar' }, text:/(booze|alcohol)[\s-]*free|\bdry bar\b|\bsober\b|no alcohol/i, textWhy:'says alcohol-free, but it’s a bar' },
