@@ -254,7 +254,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05s · outdoors</div>
+<div class="stamp">V05t · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -1668,11 +1668,7 @@ function newsClick(e){
     return true;
   }
   if ((t = e.target.closest('[data-upd-rep]'))) {
-    var rid = t.dataset.updRep, why = prompt('Report this update? Tell an admin what’s wrong (optional):', '');
-    if (why === null) return true;
-    sbc().from('as_update_reports').insert({ update_id:rid, reason:why.trim().slice(0, 200) || null }).then(function(r){
-      backToast(r.error ? (/duplicate|unique/i.test(r.error.message) ? 'You already reported this one' : 'Couldn’t report: ' + r.error.message) : 'Reported — thanks. Two reports hide it until an admin looks.');
-    }, function(){ backToast('Couldn’t report — check your connection'); });
+    ASReport.open('note', t.dataset.updRep, { onSignIn:openSignIn });   // Hometown notes and spot updates (as_updates)
     return true;
   }
   return false;
@@ -1917,7 +1913,6 @@ function openMedia(id, fromReports){
         + (m.reasons ? '<br>' + esc(reasonTxt(m.reasons)) : '')
         + (m.notes && m.notes.length ? '<br><span style="color:var(--soft)">' + m.notes.slice(0, 3).map(function(x){ return '“' + esc(x) + '”'; }).join(' ') + '</span>' : '')
         + '<div class="acts" style="margin-top:8px"><button class="btn" id="md-keep">✓ Keep it</button></div></div>' : '')
-    + '<div id="md-rep"></div>'
     + '<div id="md-err" style="color:#fca5a5;font-size:13px;margin-top:6px"></div>'
     + '<div class="acts">' + (p ? '<button class="btn pri" id="md-place">Open ' + esc(p.name || CATS[p.cat].label) + '</button>' : '')
     + (lg ? '<button class="btn" id="md-log">Open the report</button>' : '')
@@ -1937,34 +1932,13 @@ function openMedia(id, fromReports){
       m.held = false; m.reports = 0; m.reasons = null; m.notes = null; backToast('Kept — it shows again'); afterMod();
     });
   });
+  // ⚑ Report goes through the shared sheet (ASReport, SQL 135); once it's in, the post is hidden for you right away.
   var rpb = document.getElementById('md-report'); if (rpb) rpb.addEventListener('click', function(){
-    var box = document.getElementById('md-rep'), why = null;
-    rpb.style.display = 'none';
-    box.innerHTML = '<div class="modbox" style="border-color:var(--border)"><b>What’s wrong with it?</b><div class="chipset" style="margin-top:6px">'
-      + MREASON.map(function(r){ return '<span class="c" data-why="' + r[0] + '">' + r[1] + '</span>'; }).join('') + '</div>'
-      + '<input id="md-rnote" maxlength="300" placeholder="Anything to add? (optional)" style="width:100%;margin-top:8px;box-sizing:border-box;padding:9px;border-radius:9px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:14px"/>'
-      + '<div class="acts" style="margin-top:8px"><button class="btn pri" id="md-rsend">Send report</button></div>'
-      + '<div style="font-size:12px;color:var(--soft);margin-top:4px">It’s hidden for you right away. Admins see who reported it; the poster doesn’t.</div></div>';
-    box.onclick = function(e){
-      var c = e.target.closest('[data-why]');
-      if (c) { why = c.dataset.why; box.querySelectorAll('[data-why]').forEach(function(x){ x.classList.toggle('on', x === c); }); return; }
-      if (!e.target.closest('#md-rsend')) return;
-      var b = document.getElementById('md-rsend'), err = document.getElementById('md-err');
-      if (!why) { err.textContent = 'Pick what’s wrong with it.'; return; }
-      b.disabled = true; b.textContent = 'Sending…'; err.textContent = '';
-      var note = document.getElementById('md-rnote').value.trim();
-      sbc().from('map_media_reports').insert({ media_id:m.id, user_id:ME.id, reason:why, note:note || null }).then(function(r){
-        if (r.error && !/duplicate|unique/i.test(r.error.message || '')) {
-          b.disabled = false; b.textContent = 'Send report';
-          err.textContent = /map_media_reports|does not exist|schema cache/i.test(r.error.message || '') ? 'Reporting needs a quick database update first (section 91).' : 'Couldn’t send it: ' + r.error.message;
-          return;
-        }
-        MHIDE[m.id] = 1; try { localStorage.setItem('as_media_hidden', JSON.stringify(MHIDE)); } catch (e2) {}
-        closeSheet(); render(); backToast('Thanks — reported. It’s hidden for you.');
-      }, function(){ b.disabled = false; b.textContent = 'Send report'; err.textContent = 'Couldn’t send it — check your connection.'; });
-    };
+    ASReport.open('photo', m.id, { onSignIn:openSignIn, onDone:function(){
+      MHIDE[m.id] = 1; try { localStorage.setItem('as_media_hidden', JSON.stringify(MHIDE)); } catch (e2) {}
+      closeSheet(); render();
+    } });
   });
-  if (!full) signMedia([m.path]).then(function(){ var im = document.getElementById('md-img'); if (im && murl(m.path)) im.src = murl(m.path); });
   document.getElementById('md-x').addEventListener('click', function(){ if (fromReports) openReports(); else closeSheet(); });
   var bp = document.getElementById('md-place'); if (bp) bp.addEventListener('click', function(){ openPlace(p.id, false); });
   var bl = document.getElementById('md-log'); if (bl) bl.addEventListener('click', function(){ openLog(lg.id); });

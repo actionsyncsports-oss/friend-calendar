@@ -435,6 +435,110 @@ window.AS = window.AS || {};
       c.rpc('as_biz_log_many', { p_kind:kind, p_type:type, p_ids:ids.slice(0, 50).map(String), p_source:source || 'app' }).then(function () {}, function () {}); } catch (e) {}
   };
 
+  // ---- Report button (SQL 135) --------------------------------------------------------------------------------------
+  // ASReport.open(kind, id, opts): one bottom sheet every app uses. kind: photo, note (Hometown notes and spot updates),
+  // gear, maker, spot, profile, message, event, special, bounty. opts.label: the item's name for the title;
+  // opts.quote / opts.msgKey: a chat message's words and its one-message key (Chat); opts.onSignIn: open the page's
+  // sign-in; opts.onDone(): called after a report went in. Returns a Promise of true (sent) or false (closed).
+  // Calls as_report(p_kind, p_id, p_reason, p_detail, p_quote, p_msg_key); the server does the limits and the wording
+  // of its errors.
+  var REPORT_REASONS = [
+    ['spam', 'Spam'], ['scam', 'Scam or fraud'], ['harassment', 'Harassment or hate'],
+    ['dangerous', 'Dangerous or wrong safety info'], ['private_info', 'Private info about someone'],
+    ['sexual', 'Sexual content'], ['impersonation', 'Pretending to be someone'], ['illegal', 'Stolen or illegal'],
+    ['wrong', 'Out of date or wrong'], ['other', 'Something else']
+  ];
+  var REPORT_FIT = {
+    photo:   ['spam', 'harassment', 'sexual', 'private_info', 'dangerous', 'illegal', 'wrong', 'other'],
+    note:    ['spam', 'scam', 'harassment', 'dangerous', 'private_info', 'sexual', 'wrong', 'other'],
+    gear:    ['scam', 'spam', 'illegal', 'wrong', 'sexual', 'other'],
+    maker:   ['scam', 'spam', 'illegal', 'impersonation', 'wrong', 'other'],
+    spot:    ['wrong', 'dangerous', 'private_info', 'spam', 'illegal', 'other'],
+    profile: ['impersonation', 'spam', 'scam', 'harassment', 'sexual', 'other'],
+    message: ['harassment', 'spam', 'scam', 'sexual', 'dangerous', 'private_info', 'other'],
+    event:   ['spam', 'scam', 'dangerous', 'wrong', 'sexual', 'other'],
+    special: ['spam', 'scam', 'wrong', 'other'],
+    bounty:  ['scam', 'spam', 'dangerous', 'wrong', 'other']
+  };
+  var REPORT_WHAT = { photo:'this photo', note:'this post', gear:'this listing', maker:'this maker listing', spot:'this spot',
+    profile:'this profile', message:'this message', event:'this event', special:'this special', bounty:'this bounty' };
+  function reportEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function reportCss() {
+    if (document.getElementById('asr-css')) return;
+    var st = document.createElement('style'); st.id = 'asr-css';
+    st.textContent = '.asr-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;align-items:flex-end;justify-content:center}'
+      + '.asr{background:#141b2b;color:#e8edf5;width:100%;max-width:480px;max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 18px 22px;box-sizing:border-box;font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 -8px 30px rgba(0,0,0,.4)}'
+      + '.asr h3{margin:2px 0 4px;font-size:18px}.asr .asr-s{color:#9aa7bd;font-size:13px}'
+      + '.asr .asr-r{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}'
+      + '.asr .asr-r button{border:1px solid #2c3850;background:#0e1422;color:#e8edf5;border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer}'
+      + '.asr .asr-r button.on{background:#f59e0b;border-color:#f59e0b;color:#111}'
+      + '.asr textarea{width:100%;box-sizing:border-box;margin-top:12px;padding:10px;border-radius:10px;border:1px solid #2c3850;background:#0e1422;color:#e8edf5;font:inherit;resize:vertical}'
+      + '.asr .asr-p{margin-top:12px;padding:10px 12px;border-radius:10px;background:#0e1422;border:1px solid #2c3850;font-size:12.5px;color:#c4cdda}'
+      + '.asr .asr-e{color:#fca5a5;font-size:13px;min-height:1em;margin-top:8px}'
+      + '.asr .asr-a{display:flex;gap:8px;margin-top:10px}.asr .asr-a button{flex:1;padding:11px;border-radius:10px;border:1px solid #2c3850;background:#1c2538;color:#e8edf5;font:inherit;font-weight:600;cursor:pointer}'
+      + '.asr .asr-a button.go{background:#f59e0b;border-color:#f59e0b;color:#111}.asr .asr-a button:disabled{opacity:.6}'
+      + '.asr-t{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1c2538;color:#e8edf5;padding:10px 16px;border-radius:999px;z-index:100001;font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)}';
+    document.head.appendChild(st);
+  }
+  function reportToast(msg) {
+    var t = document.createElement('div'); t.className = 'asr-t'; t.textContent = msg; document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 3200);
+  }
+  window.ASReport = {
+    reasons: function (kind) { var fit = REPORT_FIT[kind] || REPORT_FIT.note; return REPORT_REASONS.filter(function (r) { return fit.indexOf(r[0]) !== -1; }); },
+    open: function (kind, id, opts) {
+      opts = opts || {};
+      return new Promise(function (resolve) {
+        reportCss();
+        var bg = document.createElement('div'); bg.className = 'asr-bg';
+        var what = REPORT_WHAT[kind] || 'this', why = null, sent = false;
+        function close() { bg.remove(); document.removeEventListener('keydown', onKey); resolve(sent); }
+        function onKey(e) { if (e.key === 'Escape') close(); }
+        var signedIn = !!(AS.auth.isSignedIn() && AS.auth.client());
+        var h = '<div class="asr" role="dialog" aria-modal="true" aria-label="Report">'
+          + '<div class="asr-s">⚑ Report</div><h3>' + reportEsc(opts.label ? opts.label : 'What’s up with ' + what + '?') + '</h3>';
+        if (!signedIn) {
+          h += '<div class="asr-s">Sign in to report. It keeps reports honest, and nobody you report is told it was you.</div>'
+            + '<div class="asr-a">' + (opts.onSignIn ? '<button class="go" data-asr="signin">Sign in</button>' : '') + '<button data-asr="x">Close</button></div>';
+        } else {
+          h += '<div class="asr-s">' + (opts.label ? 'What’s wrong with ' + what + '?' : 'Pick what fits.') + ' Whoever posted it isn’t told who reported it.</div>'
+            + '<div class="asr-r">' + ASReport.reasons(kind).map(function (r) { return '<button type="button" data-why="' + r[0] + '">' + r[1] + '</button>'; }).join('') + '</div>'
+            + '<textarea id="asr-d" rows="3" maxlength="300" placeholder="Anything we should know? (optional)"></textarea>'
+            + (kind === 'message' ? '<div class="asr-p"><b>The reason we can see this message is that you’re sharing it with us by reporting it.</b> Chats are end-to-end encrypted, so ActionSync can’t read them. When you report, your phone sends us the key to this one message only, nothing else in the chat. Nobody in the chat is told who reported it.</div>' : '')
+            + '<div class="asr-e" id="asr-e"></div>'
+            + '<div class="asr-a"><button data-asr="x">Cancel</button><button class="go" data-asr="go">Report</button></div>';
+        }
+        bg.innerHTML = h + '</div>';
+        document.body.appendChild(bg); document.addEventListener('keydown', onKey);
+        bg.addEventListener('click', function (e) {
+          if (e.target === bg) { close(); return; }
+          var c = e.target.closest('[data-why]');
+          if (c) { why = c.dataset.why; bg.querySelectorAll('[data-why]').forEach(function (x) { x.classList.toggle('on', x === c); });
+            var d = bg.querySelector('#asr-d'); if (d) d.placeholder = why === 'other' ? 'What’s wrong? A few words, please.' : 'Anything we should know? (optional)'; return; }
+          var a = e.target.closest('[data-asr]'); if (!a) return;
+          if (a.dataset.asr === 'x') { close(); return; }
+          if (a.dataset.asr === 'signin') { close(); opts.onSignIn(); return; }
+          var err = bg.querySelector('#asr-e'), detail = (bg.querySelector('#asr-d').value || '').trim();
+          if (!why) { err.textContent = 'Pick what’s wrong first.'; return; }
+          if (why === 'other' && !detail) { err.textContent = 'Say a few words about what’s wrong.'; return; }
+          a.disabled = true; a.textContent = 'Sending…'; err.textContent = '';
+          AS.auth.client().rpc('as_report', { p_kind:kind, p_id:String(id), p_reason:why, p_detail:detail || null,
+            p_quote:kind === 'message' ? (opts.quote || null) : null, p_msg_key:kind === 'message' ? (opts.msgKey || null) : null })
+            .then(function (r) {
+              var res = r.data || {};
+              if (r.error || !res.ok) {
+                a.disabled = false; a.textContent = 'Report';
+                err.textContent = r.error ? (/as_report|schema cache|does not exist/i.test(r.error.message || '') ? 'Reporting is getting an update. Try again in a bit.' : 'Couldn’t send it: ' + r.error.message) : (res.error || 'Couldn’t send it.');
+                return;
+              }
+              sent = true; close(); reportToast('Thanks, we’ll take a look.');
+              if (typeof opts.onDone === 'function') { try { opts.onDone(); } catch (e2) {} }
+            }, function () { a.disabled = false; a.textContent = 'Report'; err.textContent = 'Couldn’t send it. Check your connection.'; });
+        });
+      });
+    }
+  };
+
   // Start immediately — pages await AS.auth.ready() rather than racing it.
   init();
 })();
