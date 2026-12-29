@@ -120,6 +120,33 @@ window.ASPlaceSearch = (function () {
   // cities only makes sure the big places always come back too.
   function townsUrl(q) { return 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&limit=6&lang=en&osm_tag=place'; }
 
+  // Our own towns list (/actionsync-towns.json, built from OpenStreetMap: every city, town, village and hamlet in
+  // Canada and the western US). Matched on the phone, so towns are always found, even when Photon is slow or down.
+  // Rows: [name, lat, lng, kind 0 city / 1 town / 2 village / 3 hamlet, region code like 'BC' or 'WA'].
+  var TOWN_KIND = ['city', 'town', 'village', 'hamlet'], CA_REGIONS = /^(BC|AB|SK|MB|ON|QC|NB|NS|PE|NL|YT|NT|NU)$/;
+  var REGION_NAME = {}; Object.keys(REGION_ABBR).forEach(function (k) { REGION_NAME[REGION_ABBR[k]] = k.replace(/\b\w/g, function (c) { return c.toUpperCase(); }); });
+  var _towns = null, _townsP = null;
+  function loadTowns() {
+    if (_townsP) return _townsP;
+    _townsP = fetch('/actionsync-towns.json').then(function (r) { return r.ok ? r.json() : { t:[] }; }).then(function (j) {
+      _towns = (j.t || []).map(function (r) { return { r:r, f:fold(r[0]) }; });
+      return _towns;
+    }, function () { _townsP = null; return []; });
+    return _townsP;
+  }
+  // Up to `max` towns whose name (or one of its words) starts with what you typed: exact first, bigger places, nearer.
+  function ownTowns(q, near, max) {
+    if (!_towns) return [];
+    var f = fold(q); if (f.length < 2) return [];
+    var out = [];
+    for (var i = 0; i < _towns.length; i++) {
+      var t = _towns[i], at = t.f.indexOf(f);
+      if (at === 0 || (at > 0 && t.f.charAt(at - 1) === ' ')) out.push({ t:t, s:(t.f === f ? 0 : at === 0 ? 10 : 20) + t.r[3] * 3
+        + (near && isFinite(near.lat) ? Math.min(distKm(near.lat, near.lng, t.r[1], t.r[2]) / 300, 8) : 0) });
+    }
+    return out.sort(function (a, b) { return a.s - b.s; }).slice(0, max || 5).map(function (x) { return x.t.r; });
+  }
+
   function attach(input, opts) {
     opts = opts || {};
     if (!input || input._asps) return input && input._asps;
@@ -128,7 +155,7 @@ window.ASPlaceSearch = (function () {
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-autocomplete', 'list'); input.setAttribute('aria-expanded', 'false');
     var box = document.createElement('div'); box.className = 'asps' + (opts.light ? ' light' : ''); box.setAttribute('role', 'listbox');
     document.body.appendChild(box);
-    var items = [], sel = -1, timer = null, seq = 0, ctl = null, lastQ = '';
+    var items = [], sel = -1, timer = null, seq = 0, ctl = null, lastQ = '', slow = false;
     var countries = (opts.countries || ['CA', 'US']).map(function (c) { return String(c).toUpperCase(); });
     var labelMode = opts.mode === 'town' || opts.mode === 'where', keepText = opts.keepText != null ? opts.keepText : labelMode;
 
@@ -151,7 +178,8 @@ window.ASPlaceSearch = (function () {
       var h = '';
       if (loc.length) h += (osm.length ? '<div class="asps-h">On the map</div>' : '') + loc.map(row).join('');
       if (osm.length) h += (loc.length ? '<div class="asps-h">Places</div>' : '') + osm.map(row).join('') + '<div class="asps-f">Search © OpenStreetMap · Photon</div>';
-      if (!items.length) h = '<div class="asps-e">' + (loading ? 'Looking…' : 'No matches. Try a town, park or trail name.') + '</div>';
+      if (slow) h += '<div class="asps-e">Place search is slow right now. Try again in a moment.' + (items.length ? ' Towns still work.' : '') + '</div>';
+      else if (!items.length) h = '<div class="asps-e">' + (loading ? 'Looking…' : 'No matches. Try a town, park or trail name.') + '</div>';
       box.innerHTML = h; show(true);
     }
     function pick(i) {
@@ -169,7 +197,8 @@ window.ASPlaceSearch = (function () {
       localP.then(function (loc) {
         if (my !== seq) return;
         items = (loc || []).slice(0, 5).map(function (x) { return { name:x.name, sub:x.sub || '', lat:+x.lat, lng:+x.lng, icon:x.icon || '📍', id:x.id, data:x.data, kind:x.kind || 'spot', source:'local' }; });
-        sel = items.length ? 0 : -1; draw(true);
+        sel = items.length ? 0 : -1; slow = false; draw(true);
+        var base = items.slice(), done = false;
         if (q.length < 3) { draw(false); return; }
         if (ctl && ctl.abort) ctl.abort();
         ctl = window.AbortController ? new AbortController() : null;
@@ -177,8 +206,21 @@ window.ASPlaceSearch = (function () {
         function get(u) { return fetch(u, fo).then(function (r) { return r.ok ? r.json() : { features:[] }; }); }
         var asks = [get(photonUrl(q, opts))];
         if (near0 && isFinite(near0.lat)) asks.push(get(townsUrl(q)).catch(function (e) { if (e && e.name === 'AbortError') throw e; return { features:[] }; }));
-        Promise.all(asks).then(function (js) {
-          if (my !== seq) return;
+        // Photon gets 6 seconds. Too slow or down: say so, and still show towns from our own list.
+        var timedOut = false, tmo = setTimeout(function () { timedOut = true; if (ctl && ctl.abort) ctl.abort(); }, 6000);
+        var townsP = loadTowns();
+        // Towns from our own list show right away; Photon's places join them when (if) it answers.
+        townsP.then(function () { if (my === seq && !done) finish([{ features:[] }], false, true); });
+        Promise.all([Promise.all(asks), townsP]).then(function (res) {
+          clearTimeout(tmo);
+          if (my === seq) finish(res[0], false);
+        }, function (e) {
+          clearTimeout(tmo);
+          if (my !== seq || (e && e.name === 'AbortError' && !timedOut)) return;   // a newer search took over
+          townsP.then(function () { if (my === seq) finish([{ features:[] }], true); });
+        });
+        function finish(js, failed, early) {
+          if (!early) done = true;
           var j = { features:(js[0].features || []).concat(js[1] ? js[1].features || [] : []) };
           var seen = {}, addr = ADDRESSY.test(q);
           var osm = (j.features || []).filter(function (f) {
@@ -200,6 +242,17 @@ window.ASPlaceSearch = (function () {
             var where = [pr.city !== pr.name ? pr.city : '', pr.county, pr.state].filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).join(', ');
             return { name:pr.name, sub:[k[1], where].filter(Boolean).join(' · '), lat:c[1], lng:c[0], icon:k[0], kind:pr.osm_value || pr.type || '', extent:pr.extent || null, nm:pr.name, road:isRoad(pr), source:'osm' };
           }).filter(function (x) { if (!x) return false; var key = labelMode ? x.label : x.name + '|' + x.sub; if (seen[key]) return false; seen[key] = 1; return true; });
+          // Towns from our own list that Photon didn't already bring back (same name within 15 km counts as the same).
+          ownTowns(q, near0, 5).forEach(function (r) {
+            var nf = fold(r[0]);
+            if (osm.some(function (x) { return fold(x.town || x.nm) === nf && distKm(x.lat, x.lng, r[1], r[2]) < 15; })) return;
+            var kind = TOWN_KIND[r[3]] || 'town', k = KIND[kind], cc = CA_REGIONS.test(r[4]) ? 'CA' : 'US';
+            if (countries.indexOf(cc) === -1) return;
+            var lbl = r[0] + ', ' + r[4];
+            osm.push(labelMode ? { label:lbl, name:lbl, sub:k[1], town:r[0], region:r[4], state:REGION_NAME[r[4]] || r[4], country:cc === 'CA' ? 'Canada' : 'United States',
+                countrycode:cc, lat:r[1], lng:r[2], icon:k[0], kind:kind, extent:null, nm:r[0], road:false, source:'osm' }
+              : { name:r[0], sub:k[1] + ' · ' + (REGION_NAME[r[4]] || r[4]), lat:r[1], lng:r[2], icon:k[0], kind:kind, extent:null, nm:r[0], road:false, source:'osm' });
+          });
           if (opts.mode === 'town') {
             var c0 = opts.near && opts.near(), home = (opts.country || countries[0] || '').toUpperCase();
             osm.forEach(function (x, i) {
@@ -214,18 +267,19 @@ window.ASPlaceSearch = (function () {
             // (Photon's own order when the box gives no `near`).
             var c1 = opts.near && opts.near();
             osm.forEach(function (x, i) {
-              x._r = (fold(x.nm) === fold(q) ? 0 : startsMatch(x.nm, q) ? 5 : 10) + (x.road ? 4 : 0)
+              x._r = (fold(x.nm) === fold(q) ? 0 : fold(x.nm).indexOf(fold(q)) === 0 ? 5 : startsMatch(x.nm, q) ? 7 : 10) + (x.road ? 4 : 0)
                 + (x.kind === 'city' ? -3 : x.kind === 'town' ? -2 : 0)
                 + (c1 && isFinite(c1.lat) ? Math.min(distKm(c1.lat, c1.lng, x.lat, x.lng) / 100, 8) : i * 0.01);
             });
             osm.sort(function (a, b) { return a._r - b._r; });
           }
           osm = osm.slice(0, opts.limit || 6);
-          items = items.concat(osm); if (sel < 0 && items.length) sel = 0;
-          draw(false);
-        }, function (e) { if (my === seq && !(e && e.name === 'AbortError')) draw(false); });
+          items = base.concat(osm); if (sel < 0 || sel >= items.length) sel = items.length ? 0 : -1;
+          slow = failed; draw(!!early && !osm.length);
+        }
       });
     }
+    input.addEventListener('focus', loadTowns, { once:true });
     input.addEventListener('input', function () {
       var q = input.value.trim(); clearTimeout(timer);
       if (q.length < 2) { seq++; items = []; show(false); return; }
