@@ -255,19 +255,35 @@
              note:{ l:'Hometown note', c:'💬 Hometown', off:'Delete the note', offT:'The note is deleted. This can’t be undone.' },
              gear:{ l:'Gear listing', c:'🎒 Gear', off:'Take the listing down', offT:'It’s marked removed and leaves the feed.' },
              maker:{ l:'Makers listing', c:'🎒 Gear', off:'Take the listing down', offT:'It’s marked removed and leaves the feed.' },
-             spot:{ l:'Spot', c:'📍 Spots', off:'Make it private', offT:'Only the person who set it up will see it.' } };
+             spot:{ l:'Spot', c:'📍 Spots', off:'Make it private', offT:'Only the person who set it up will see it.' },
+             // SQL 135: the one Report button (as_report) also covers these
+             profile:{ l:'Profile', c:'👤 Profiles', off:'Hide the profile', offT:'Their public profile is turned off. Their account keeps working.', gone:'hidden' },
+             message:{ l:'Chat message', c:'✉️ Messages', off:'Delete the message', offT:'It’s deleted for everyone in the chat. This can’t be undone.', gone:'deleted' },
+             event:{ l:'Business event', c:'📅 Events', off:'Take it off public pages', offT:'It leaves public pages and the map. The business keeps it on its own calendar.', gone:'hidden' },
+             special:{ l:'Special', c:'📅 Events', off:'Take it off public pages', offT:'It leaves public pages and the map. The business keeps it on its own calendar.', gone:'hidden' },
+             bounty:{ l:'Bounty', c:'🎯 Bounties', off:'Close the bounty', offT:'It’s closed: no new claims, and it leaves the map.', gone:'closed' } };
+  var NEWK = ['profile', 'message', 'event', 'special', 'bounty'];
+  // Reasons from the shared Report button (SQL 135), shown in words.
+  var REP_REASON = { spam:'Spam', scam:'Scam or fraud', harassment:'Harassment or hate', dangerous:'Dangerous or wrong safety info', private_info:'Private info about someone',
+    sexual:'Sexual content', impersonation:'Pretending to be someone', illegal:'Stolen or illegal', wrong:'Out of date or wrong', other:'Something else' };
+  function repReason(x){ var m = /^([a-z_]+)(: ?([\s\S]*))?$/.exec(x || ''); return m && REP_REASON[m[1]] ? REP_REASON[m[1]] + (m[3] ? ': ' + m[3] : '') : x; }
+  function sameChip(k, kind){ return k === 'all' || kind === k || (k === 'gear' && kind === 'maker') || (k === 'event' && kind === 'special'); }
   var repSrc = 'all', REPROWS = null, REPERR = null, OLDOPEN = null;
   function appUrl(app, rest){ try { if (window.ASHeader && ASHeader.url) return ASHeader.url(app, rest); } catch (e) {} return ({ map:'/outdoors/', gear:'/gear/', spots:'/spots/' }[app] || '/') + (rest || ''); }
   function repLink(r){
     if (r.kind === 'photo') return appUrl('map', '?media=' + encodeURIComponent(r.target_id));
     if (r.kind === 'gear' || r.kind === 'maker') return appUrl('gear', '?l=' + encodeURIComponent(r.target_id));
     if (r.kind === 'spot') return appUrl('spots', '?s=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'profile') return appUrl('profile', '?u=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'event' || r.kind === 'special') return appUrl('calendar', '?e=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'bounty') return appUrl('calendar', '?b=' + encodeURIComponent(r.target_id));
+    if (r.kind === 'message') return '';
     return typeof r.lat === 'number' ? appUrl('map', '?at=' + r.lat + ',' + r.lng + ',16') : '';
   }
   function loadFlagQ(){
     var el = document.getElementById('list');
-    var src = [['all', 'All'], ['photo', RK.photo.c], ['note', RK.note.c], ['gear', RK.gear.c], ['spot', RK.spot.c], ['old', 'Other']];
-    function n(k){ if (k === 'old') return OLDOPEN; if (!REPROWS) return null; return REPROWS.filter(function(r){ return k === 'all' || r.kind === k || (k === 'gear' && r.kind === 'maker'); }).length; }
+    var src = [['all', 'All'], ['photo', RK.photo.c], ['note', RK.note.c], ['gear', RK.gear.c], ['spot', RK.spot.c], ['profile', RK.profile.c], ['message', RK.message.c], ['event', RK.event.c], ['bounty', RK.bounty.c], ['old', 'Other']];
+    function n(k){ if (k === 'old') return OLDOPEN; if (!REPROWS) return null; return REPROWS.filter(function(r){ return sameChip(k, r.kind); }).length; }
     function chips(){ return '<div class="chips" id="rep-src">' + src.map(function(c){ var c2 = n(c[0]); return '<button data-rs="' + c[0] + '" class="' + (repSrc === c[0] ? 'on' : '') + '">' + c[1] + (c2 ? ' · ' + c2 : '') + '</button>'; }).join('') + '</div>'; }
     el.innerHTML = chips() + '<div id="rep-body"><div class="empty">Loading…</div></div>';
     Promise.all([
@@ -275,7 +291,7 @@
       sb.rpc('as_flag_queue', { p_status:'open', p_limit:100 })
     ]).then(function(a){
       REPERR = a[0].error ? a[0].error.message : null; REPROWS = a[0].error ? [] : (a[0].data || []);
-      OLDOPEN = a[1].error ? null : (a[1].data || []).length;
+      OLDOPEN = a[1].error ? null : (a[1].data || []).filter(function(f){ return NEWK.indexOf(f.target_type) === -1; }).length;
       var c = document.getElementById('rep-src'); if (c) c.outerHTML = chips();
       if (repSrc === 'old') return loadOldFlags();
       drawRep();
@@ -284,18 +300,20 @@
   function drawRep(){
     var b = document.getElementById('rep-body'); if (!b) return;
     if (REPERR) { b.innerHTML = '<div class="err">' + esc(/as_report_inbox/.test(REPERR) ? 'The reports inbox needs database section 118. Run it in Supabase, then Refresh.' : REPERR) + '</div>'; return; }
-    var rows = REPROWS.filter(function(r){ return repSrc === 'all' || r.kind === repSrc || (repSrc === 'gear' && r.kind === 'maker'); });
+    var rows = REPROWS.filter(function(r){ return sameChip(repSrc, r.kind); });
     if (!rows.length) { b.innerHTML = '<div class="empty">Nothing reported. 🎉</div>' + (repSrc === 'all' && OLDOPEN ? '<p class="hint">' + OLDOPEN + ' older report' + (OLDOPEN === 1 ? '' : 's') + ' under Other.</p>' : ''); return; }
     b.innerHTML = '<p class="hint">Keep it and it shows again (reports so far are cleared). Every decision goes in the admin log. Photos, Hometown notes and Spots hide themselves after 2 reports until you decide.</p>'
       + rows.map(function(r, i){
         var k = RK[r.kind] || { l:r.kind, off:'Take it down' }, link = repLink(r);
-        var gone = (r.kind === 'gear' || r.kind === 'maker') ? r.status === 'removed' : r.status === 'private';
+        var gone = k.gone ? r.status === k.gone : (r.kind === 'gear' || r.kind === 'maker') ? r.status === 'removed' : r.status === 'private';
+        var by = r.kind === 'profile' ? '' : r.kind === 'message' ? 'sent by ' + (r.owner_name || 'a member') : 'posted by ' + (r.owner_name || 'a member');
         return '<div class="card' + (r.held ? ' hotcard' : '') + '"><div class="ph">' + (r.thumb ? '<div class="lg" data-thumb="' + i + '"></div>' : '')
           + '<div style="flex:1"><div class="t" style="font-size:16px">' + esc(r.title || k.l) + (r.held ? '<span class="pill rejected">Hidden</span>' : '') + (gone ? '<span class="pill more_info">Already down</span>' : '') + '</div>'
-          + '<div class="m">' + esc(k.l) + ' · posted by ' + esc(r.owner_name || 'a member') + (r.place_name ? ' · ' + esc(r.place_name) : '') + ' · ' + esc(ago(r.posted_at)) + '</div></div></div>'
+          + '<div class="m">' + esc([k.l + (r.kind === 'message' ? ' in ' + (r.title || 'a chat') : ''), by, r.extra ? (r.kind === 'bounty' ? 'Reward: ' + r.extra : when(r.extra + 'T12:00:00')) : '', r.place_name || '', r.posted_at ? ago(r.posted_at) : ''].filter(Boolean).join(' · ')) + '</div></div></div>'
+          + (r.kind === 'message' ? '<div class="info" style="white-space:pre-line">' + (r.quote ? esc(r.quote) : '<span class="hint">No words came with the report.</span>') + '<div class="hint" style="margin-top:4px">' + (r.verified ? '✓ Checked against the stored message.' : 'As the reporter’s phone sent it, not checked yet. Chats are end-to-end encrypted, so this is the only copy we can read.') + '</div></div>' : '')
           + (r.body ? (r.kind === 'photo' ? '<div class="m">Activity: ' + esc(r.body) + '</div>' : '<div style="margin-top:6px;white-space:pre-line">' + esc(r.body) + '</div>') : '')
           + '<div class="m" style="color:var(--busy);font-weight:700;margin-top:6px">' + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' · last ' + esc(ago(r.last_report)) + '</div>'
-          + (r.reasons && r.reasons.length ? '<div class="m">' + r.reasons.slice(0, 5).map(function(x){ return '“' + esc(x) + '”'; }).join(' · ') + '</div>' : '')
+          + (r.reasons && r.reasons.length ? '<div class="m">' + r.reasons.slice(0, 5).map(function(x){ return '“' + esc(NEWK.indexOf(r.kind) !== -1 ? repReason(x) : x) + '”'; }).join(' · ') + '</div>' : '')
           + '<div class="acts"><button class="btn ok" data-rk="' + i + '" data-a="keep">Keep it</button>' + (gone ? '' : '<button class="btn g x" data-rk="' + i + '" data-a="remove">' + esc(k.off) + '</button>')
           + (link ? '<a class="btn g" style="text-decoration:none;display:inline-flex;align-items:center" href="' + esc(link) + '" target="_blank" rel="noopener">Open it</a>' : '') + '</div></div>';
       }).join('');
@@ -311,7 +329,7 @@
   function resolveRep(i, action){
     var r = REPVIEW[+i]; if (!r) return; var k = RK[r.kind] || { off:'Take it down', offT:'' };
     ask({ title:action === 'keep' ? 'Keep it' : k.off, danger:action !== 'keep',
-          text:(action === 'keep' ? 'It shows again and these ' + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' are cleared. ' : k.offT + ' ') + 'Note for the admin log' + (action === 'keep' ? ' (optional):' : ':'),
+          text:(action === 'keep' ? (r.held ? 'It shows again and these ' : 'These ') + r.reports + ' report' + (r.reports === 1 ? '' : 's') + ' are cleared. ' : k.offT + ' ') + 'Whoever reported it gets “thanks, handled” (never who decided). Note for the admin log' + (action === 'keep' ? ' (optional):' : ':'),
           ok:'Confirm', required:action === 'keep' ? false : true })
       .then(function(note){ if (note != null) act('as_report_resolve', { p_kind:r.kind, p_id:r.target_id, p_action:action, p_note:note || null }, loadFlagQ); });
   }
@@ -324,7 +342,7 @@
     sb.rpc('as_flag_queue', { p_status:flagStatus === 'open' ? 'open' : null, p_limit:100 }).then(function(r){
       var b = document.getElementById('fl-body'); if (!b) return;
       if (r.error) { b.innerHTML = '<div class="err">' + esc(r.error.message) + '</div>'; return; }
-      FLAGROWS = r.data || [];
+      FLAGROWS = (r.data || []).filter(function(f){ return NEWK.indexOf(f.target_type) === -1; });
       if (!FLAGROWS.length) { b.innerHTML = '<div class="empty">Nothing reported.</div>'; return; }
       b.innerHTML = FLAGROWS.map(function(f){
         var urgent = f.severity === 'dangerous', open = f.status === 'open', many = Number(f.report_count || 1) > 1;
