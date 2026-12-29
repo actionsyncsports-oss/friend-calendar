@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05q · outdoors</div>
+<div class="stamp">V05r · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2732,12 +2732,26 @@ function openSpotCard(id){
   sh.innerHTML = '<div class="cat" style="color:' + (sp.official ? '#f59e0b' : '#4ade80') + '">📍 Spot</div><h3>' + esc(sp.name) + '</h3>'
     + (sp.official ? '<div class="tags" style="margin-top:6px">' + SP_OFFICIAL + '</div>' : '')
     + '<div style="font-size:13px;color:var(--soft);margin-top:6px">' + esc(spotWho(sp)) + (spotSports(sp) ? ' · ' + esc(spotSports(sp)) : '') + (priv && (sp.mine || sp.privacy !== 'public') ? ' · ' + priv : '') + '</div>'
+    + (sp.official ? '<div id="sp-sponsor" data-spot="' + esc(sp.id) + '"></div>' : '')
     + (parts.length ? '<div style="font-size:13px;margin-top:8px">' + parts.join(' · ') + '</div>' : '')
     + (sp.fuzzy ? '<div class="note">The owner keeps this one rough: it’s somewhere in the dashed circle, not at an exact point.</div>' : '')
     + '<div class="acts"><a class="btn pri" href="' + SPOTS_URL + '?s=' + encodeURIComponent(sp.id) + '">Open the spot</a><button class="btn" id="sp-x">Close</button></div>';
   sh.scrollTop = 0; sh.classList.add('on'); document.getElementById('sheet-bg').style.display = 'block';
   document.getElementById('sp-x').onclick = function(){ closeSheet(); };
+  if (sp.official) spotSponsor(id);
   render();
+}
+// Sponsored trail spots (SQL 128): a business that looks after an official spot (trail society or park, earned, never
+// bought into ranking) gets one small line on that spot's own card, nowhere else. Errors or none: nothing shows.
+function spotSponsor(id){
+  var c = sbc(); if (!c) return;
+  c.rpc('as_spot_sponsor', { p_spot: id }).then(function(r){
+    var s = r && !r.error && r.data, box = document.getElementById('sp-sponsor');
+    if (!s || !s.business_id || !s.name || !box || box.dataset.spot !== String(id)) return;   // card closed or another spot opened
+    var href = window.ASHeader && ASHeader.url ? ASHeader.url('calendar', '?b=' + encodeURIComponent(s.business_id)) : '/?b=' + encodeURIComponent(s.business_id);
+    box.innerHTML = '<div style="font-size:12.5px;margin-top:6px"><a href="' + esc(href) + '" style="color:var(--cyan);text-decoration:none">🤝 Looked after by ' + esc(s.name) + '</a> <span style="color:var(--soft)">· sponsor</span></div>';
+    if (window.ASBizLog) ASBizLog('sponsor_view', 'area', id, 'map');
+  }, function(){});
 }
 document.getElementById('feed').addEventListener('click', function(e){
   var r = e.target.closest('[data-spot]'); if (r) openSpotCard(r.dataset.spot);
