@@ -3860,8 +3860,8 @@ function openAddMenu(){
 function bizAddRows(){
   var ok = bizState() === 'verified', wait = function(){ showToast('An admin has to approve the business first.'); };
   return [
-    ['event', 'Post an event',          ok ? 'Your followers see it, and you get a QR poster for it' : 'Once an admin approves the business', function(){ if (ok) { openBizHome(); renderBizEventForm(); } else wait(); }],
-    ['special', 'Post a quiet-time special', ok ? 'An app-only deal to fill a slow time'               : 'Once an admin approves the business', function(){ if (ok) { openBizHome(); renderSpecialForm(); } else wait(); }],
+    ['event', 'Post an event',          ok ? 'Your followers see it, and you get a QR poster for it' : 'Once an admin approves the business', function(){ if (ok) openBizDash('events'); else wait(); }],
+    ['special', 'Post a quiet-time special', ok ? 'An app-only deal to fill a slow time'               : 'Once an admin approves the business', function(){ if (ok) openBizDash('events'); else wait(); }],
     ['hours', 'Opening hours',           'When you’re open. Shown on your page, and you’re only suggested while open',                function(){ renderOpenHours(); }],
     ['qr',    'Follow QR code and link', ok ? 'A poster and link so people can follow you'           : 'Once an admin approves the business', function(){ if (ok) openFollowPoster(); else wait(); }],
     ['stats', 'Business tools',          'Followers, scans, your events and specials, as totals',                                     function(){ if (ok) openBizDash(); else openBizAccount(); }]
@@ -4549,7 +4549,11 @@ function askProfileSetup(then){
  * A business applies (as_apply_business); an admin approves it in the admin app (/admin), which turns the
  * profile into a verified business. Posting events comes next; for now this collects and tracks applications. */
 // Business tools live in the business dashboard now (business.actionsync.com); the header knows the address.
-function openBizDash(){ location.href = window.ASHeader && ASHeader.url ? ASHeader.url('business') : /(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://business.actionsync.com/' : '/business/'; }
+// tab: one of the dashboard's tabs (events, bounties, place) -- it reads #tab; events opens on its Post buttons.
+function openBizDash(tab){
+  var h = typeof tab === 'string' && tab ? '#' + tab : '';
+  location.href = window.ASHeader && ASHeader.url ? ASHeader.url('business', h) : (/(^|\.)actionsync\.com$/i.test(location.hostname) ? 'https://business.actionsync.com/' : '/business/') + h;
+}
 var BIZ_TYPES = [['bar','Bar or pub'],['restaurant','Restaurant'],['cafe','Café'],['venue','Venue or events'],['gym','Gym or studio'],['shop','Other shop'],['guide','Guide or outfitter'],['club','Club or league'],
   ['bakery','Bakery'],['brewery','Brewery, cidery or distillery'],['gearshop','Gear or bike shop'],['hall','Legion, Eagles, Lions or other club hall'],
   ['resort','Ski resort or bike park'],['trailsoc','Trail society or land trust'],['park','Park or conservation area'],
@@ -5585,7 +5589,7 @@ function bizSectionHtml(t, me){
 function bindBizSection(card){
   var on = function(id, fn){ var b = card.querySelector('#' + id); if (b) b.addEventListener('click', fn); };
   // All of these live in the business dashboard now.
-  ['pf-bizmap','pf-bizhours','pf-bizpost','pf-bizbounty','pf-biztools','pf-bizqr'].forEach(function(id){ on(id, openBizDash); });
+  [['pf-bizmap','place'],['pf-bizhours','place'],['pf-bizpost','events'],['pf-bizbounty','bounties'],['pf-biztools',''],['pf-bizqr','']].forEach(function(x){ on(x[0], function(){ openBizDash(x[1]); }); });
 }
 
 // A poster image (PNG) with the event and its QR code, to print or post.
