@@ -328,6 +328,7 @@
   .fol .fc .acts button.on{background:#4f7a5b;border-color:#4f7a5b;color:#fff}
   .fol .unf{background:none;border:none;color:#b9c6c1;font:13px var(--sans);text-decoration:underline;cursor:pointer;padding:6px 0}
   .bizhead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.bizhead .lg{width:44px;height:44px;border-radius:12px;background:#a25a24;color:#fff;display:grid;place-items:center;font:400 18px var(--serif);overflow:hidden;flex:none}.bizhead .lg img{width:100%;height:100%;object-fit:cover}
+  .bizlink{color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px;cursor:pointer}
   .bizhead .nm{font-weight:700;font-size:16px}.bizhead .sub{font-size:12px;color:var(--soft)}
   .stat4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0 12px}.stat4 div{border:1px solid var(--rule);border-radius:12px;padding:8px 10px}.stat4 b{display:block;font:400 26px/1.1 var(--serif)}.stat4 span{font-size:12px;color:var(--soft)}
   .poster-img{width:100%;max-width:340px;display:block;margin:6px auto 10px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.2)}
@@ -4795,11 +4796,11 @@ function renderFollowCalendar(){
 function followCardHtml(ev, withDate){
   var going = !!ev.interested[viewerId];
   return '<div class="fc" data-fopen="' + esc(ev.id) + '"><div class="t">' + (ev.special ? '<span class="spb">App special</span>' : '') + esc(ev.title) + '</div>'
-    + '<div class="m">' + esc(placeName(ev.by)) + ' · ' + (withDate ? esc(longDate(ev.date)) + ', ' : '') + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
+    + '<div class="m">' + bizNameLink(ev.by, placeName(ev.by)) + ' · ' + (withDate ? esc(longDate(ev.date)) + ', ' : '') + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + (ev.area ? ' · ' + esc(townTitle(ev.area)) : '') + '</div>'
     + '<div class="acts"><button data-fgo="' + esc(ev.id) + '" class="' + (going ? 'on' : '') + '">' + (going ? 'Going ✓' : 'I’m going') + '</button><button data-finv="' + esc(ev.id) + '">Invite friends</button></div></div>';
 }
 function bindFollowCards(root, redraw){
-  root.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(e){ if (e.target.closest('button')) return; openPubEvent(c.dataset.fopen); }); });
+  root.querySelectorAll('[data-fopen]').forEach(function(c){ c.addEventListener('click', function(e){ if (e.target.closest('button,a')) return; openPubEvent(c.dataset.fopen); }); });
   root.querySelectorAll('[data-fgo]').forEach(function(b){ b.addEventListener('click', function(){ togglePubGoing(b.dataset.fgo); renderFollowCalendarIfOn(); renderFollowing(); if (redraw) redraw(); }); });
   root.querySelectorAll('[data-finv]').forEach(function(b){ b.addEventListener('click', function(){ var ev = PUB_EVENTS.filter(function(x){ return x.id === b.dataset.finv; })[0]; if (ev) { invitePubEvent(ev, placeName(ev.by), 'event_page', ev.by); openSheet(); } }); });
 }
@@ -4858,7 +4859,7 @@ function followedSuggestHtml(t, ids){
   logSuggestShown(list);
   return '<div class="fsug"><b>From places you follow</b>' + list.map(function(x, i){
     var ev = x.evs[0];
-    return '<div class="spot"><span class="sn">' + esc(x.f.name) + '</span>' + (x.f.town ? ' <span class="soft">· ' + esc(townTitle(x.f.town)) + '</span>' : '')
+    return '<div class="spot"><span class="sn">' + bizNameLink(x.f.id, x.f.name) + '</span>' + (x.f.town ? ' <span class="soft">· ' + esc(townTitle(x.f.town)) + '</span>' : '')
       + (ev ? '<div>' + (ev.special ? '<span class="spb">App special</span>' : 'On this day: ') + '<span style="font-weight:700">' + esc(ev.title) + '</span>, ' + (ev.allDay || ev.start == null ? 'all day' : shortRange(ev.start, ev.end)) + '</div>' : '')
       + (!ev && x.open ? '<div class="soft">Open ' + lateLabel(x.open[0]) + '–' + lateLabel(x.open[1]) + '</div>' : '')
       + (x.match.length ? '<div class="soft">Has what you all like: ' + x.match.slice(0, 4).map(function(k){ return esc(catLabel(k)); }).join(', ') + '</div>' : '')
@@ -4891,6 +4892,14 @@ document.addEventListener('click', function(e){
   var spot = document.getElementById('plan-spot'); if (spot) spot.value = x.f.name;
   var sel = document.getElementById('plan-item'); if (key && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === key; })) sel.value = key;
 });
+// A business's name anywhere in the calendar links to its page (?b=). Signed in it opens the page sheet here;
+// signed out the link loads the public ?b= page.
+function bizNameLink(id, name){ return id ? '<a class="bizlink" href="' + esc(bizLink(id)) + '" data-bizlink="' + esc(id) + '">' + esc(name || 'this place') + '</a>' : esc(name || ''); }
+document.addEventListener('click', function(e){
+  var a = e.target.closest && e.target.closest('[data-bizlink]'); if (!a) return;
+  if (!viewerId || !(window.AS && AS.auth && AS.auth.client())) return;   // signed out: follow the link
+  e.preventDefault(); e.stopPropagation(); openBizPage(a.dataset.bizlink);
+}, true);
 function isFollowing(bid){ return FOLLOWING.some(function(f){ return f.id === bid; }); }
 function eventLink(id){ return location.origin + '/?e=' + encodeURIComponent(id); }
 function bizLink(id){ return location.origin + '/?b=' + encodeURIComponent(id); }
@@ -4917,7 +4926,7 @@ function renderFollowing(){
     return;
   }
   var up = followedEvents().filter(function(e){ return e.date >= TODAY && e.date <= addDaysStr(TODAY, 60); });
-  el.innerHTML = '<div class="fol"><div class="fh"><b>Coming up</b><span>' + (_fPlace === 'all' ? 'all places' : esc(placeName(_fPlace))) + '</span></div>'
+  el.innerHTML = '<div class="fol"><div class="fh"><b>Coming up</b><span>' + (_fPlace === 'all' ? 'all places' : bizNameLink(_fPlace, placeName(_fPlace))) + '</span></div>'
     + (up.length ? up.map(function(e){ return followCardHtml(e, true); }).join('') : '<div class="fe">Nothing coming up in the next two months.</div>')
     + (_fPlace !== 'all' ? '<button class="unf" data-funf="' + esc(_fPlace) + '">Unfollow ' + esc(placeName(_fPlace)) + '</button>' : '') + '</div>';
   bindFollowCards(el);
@@ -4987,6 +4996,7 @@ function renderFollowers(el){
     .sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || 0) - (b.start || 0); });
   var f = BIZ_STATS.followers || 0, last = '';
   var html = '<div class="fol"><div class="fh"><b>Followers</b><span>numbers only, never names</span></div>'
+    + '<div class="fe" style="margin:2px 0 0">' + bizNameLink(viewerId, 'See your public page ›') + '</div>'
     + '<div style="font:400 44px/1.1 var(--serif);margin-top:8px">' + f + '</div><div class="fe" style="margin-top:0">' + (f === 1 ? 'person follows' : 'people follow') + ' your events</div>';
   html += list.length ? list.map(function(ev){
     var s = by[ev.id] || {}, head = ev.date !== last ? '<div class="fd">' + esc(longDate(ev.date)) + '</div>' : ''; last = ev.date;
@@ -5015,7 +5025,7 @@ function openPubEvent(id){
     if (known) ev.interested = known.interested; if (j.mine_going) ev.interested[viewerId] = true;
     function draw(){
       var going = !!ev.interested[viewerId], fol = isFollowing(b.id) || (j.following && !mine);
-      card.innerHTML = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([b.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
+      card.innerHTML = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + bizNameLink(b.id, b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([b.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
         + (ev.special ? '<div style="margin-top:6px"><span class="spb">App-only special</span><span style="font-size:12px;color:var(--soft)">Just for people on ActionSync</span></div>' : '')
         + '<h4 style="margin:6px 0 2px">' + esc(ev.title) + '</h4>'
         + '<div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
@@ -5265,12 +5275,12 @@ function renderEventTeaser(id){
     if (r.error || !j) { el.innerHTML = '<div class="ae" style="font-size:14px">That event isn’t available anymore — but you can still make an account below.</div>'; return; }
     var b = j.business || {}, ev = rowToPub(j);
     if (j.locked) {
-      el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
+      el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + bizNameLink(b.id, b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
         + '<div><span class="spb">App-only special</span></div><div style="font-weight:700;font-size:18px;margin-top:6px">' + esc(b.name) + ' has a special just for people on ActionSync.</div>'
         + '<div style="font-size:14px;margin-top:10px">Make a free account below to see the deal and follow ' + esc(b.name) + '.</div></div>';
       return;
     }
-    el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
+    el.innerHTML = '<div class="ae"><div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + bizNameLink(b.id, b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
       + '<div style="font-weight:700;font-size:18px">' + esc(ev.title) + '</div><div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
       + (ev.note ? '<div style="font-size:14px;margin-top:6px">' + esc(ev.note) + '</div>' : '')
       + '<div style="font-size:13px;color:var(--soft);margin-top:6px" id="ae-going">' + goingLine(j.going, j.going_anon) + '</div>'
@@ -5369,7 +5379,7 @@ function openRegPage(id){
     var j = rs[0].data, x = rs[1].data;
     if (rs[0].error || !j || j.locked) { shell('<h4>Sign up</h4><div style="font-size:14px">This event isn’t available anymore.</div>'); return; }
     var b = j.business || {}, ev = rowToPub(j), su = x && x.signup;
-    var head = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + esc(b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
+    var head = '<div class="bizhead">' + bizLogo(b) + '<div><div class="nm">' + bizNameLink(b.id, b.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc(b.town || '') + '</div></div></div>'
       + '<h4 style="margin:6px 0 2px">' + esc(ev.title) + '</h4><div style="font-size:14px;color:var(--soft)">' + esc(evWhen(ev)) + (ev.area ? ' · ' + esc(ev.area) : '') + '</div>'
       + (x && x.lat != null ? '<div style="font-size:13px;margin-top:4px">📍 <a href="' + mapLinkAt(x.lat, x.lng, true, x.place_id) + '" style="color:var(--accent);font-weight:700">' + esc(x.place_name || x.address || 'On the map') + '</a></div>' : '');
     if (!su) { shell(head + '<div style="font-size:14px;margin-top:10px">' + (rs[1].error ? esc(bizDbErr(rs[1].error.message)) : 'Sign-ups aren’t open for this one.') + '</div>'); return; }
