@@ -490,7 +490,7 @@
       var ok = this; ok.disabled = true;
       sb.rpc('as_admin_suspend', { p_user:uid, p_days:days || null, p_reason:why }).then(function(r){
         var e = r.error ? r.error.message : (r.data && r.data.ok === false ? r.data.error : null);
-        if (e) { ok.disabled = false; d.querySelector('#sus-e').textContent = /as_admin_suspend/.test(e) ? 'Suspending needs database section 135. Run it in Supabase, then try again.' : e; return; }
+        if (e) { ok.disabled = false; d.querySelector('#sus-e').textContent = /as_admin_suspend/.test(e) ? 'Suspending needs database section 137. Run it in Supabase, then try again.' : e; return; }
         d.remove(); after && after();
       });
     };
