@@ -2615,10 +2615,14 @@ document.getElementById('avail-next').addEventListener('click', renderAvailForm)
 /* ---------------- SET SOMETHING UP (propose a plan) ---------------- */
 var _planSource = null;   // a business event this plan form was opened from (for the business's "plans made" total)
 var _planBiz = null;      // a followed place this plan form was opened from (a suggestion with no event)
+// Where a plan started (SQL 136, for the business's dashboard + billing): 'event_page' | 'qr' | 'suggestion'
+// ('profile' / 'invite' have no button yet). Suggestion plans are never billed, so they must say so.
+var _planVia = null;
+var _qrArrival = {};      // ids (event / business) this visit arrived at from a printed QR code
 // Business analytics: a plan at a place you follow that isn't from one of its events (those the server
 // already counts via source_event). From a suggestion, or the spot typed or picked by its name.
 function logPlanAtBiz(plan){
-  if (!window.ASBizLog || plan.sourceEvent) return;
+  if (!window.ASBizLog || plan.sourceEvent || plan.sourceBiz) return;   // those the server counts (SQL 136)
   var spot = String(plan.spot || '').trim().toLowerCase(); if (!spot) return;
   var id = null, src = 'calendar';
   if (_planBiz && String(_planBiz.name || '').trim().toLowerCase() === spot) { id = _planBiz.id; src = 'suggestion'; }
@@ -2633,7 +2637,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   // opts.event: inviting friends to a business's event -- its name, place and kind are filled in, and its
   // hours are already the town's own clock (opts.hoursInPlace), so they aren't converted from yours.
   var fromEv = opts.event || null, hoursInPlace = !!(opts.hoursInPlace || fromEv);
-  _planSource = null; _planBiz = null;
+  _planSource = null; _planBiz = null; _planVia = null;
   var card = document.getElementById('sheet-card');
   var invitable = activeIds().filter(function(id){ return id !== viewerId; });
   var freeNow = invitable.filter(function(id){ return whoIds.indexOf(id) !== -1; }), notNow = invitable.filter(function(id){ return whoIds.indexOf(id) === -1; });
@@ -2789,7 +2793,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     if (!invited.length && visibleTo !== 'public') { err.textContent = 'Invite at least one person.'; return; }
     var rsvps = {}; rsvps[viewerId] = 'going';
     invited.forEach(function(id){ rsvps[id] = 'invited'; });
-    var plan = { id:newId('plan'), sourceEvent:_planSource, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
+    var plan = { id:newId('plan'), sourceEvent:_planSource, sourceBiz:(!_planSource && _planVia === 'suggestion' && _planBiz) ? _planBiz.id : null, sourceVia:(_planSource || _planBiz) ? _planVia : null, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
                  spot: document.getElementById('plan-spot').value.trim(), notes: [meetFirstNote(), document.getElementById('plan-notes').value.trim()].filter(Boolean).join(' — '), creatorId:viewerId, rsvps:rsvps, visibleTo:visibleTo,
                  createdAt:nowIso(), rsvpUpdatedAt:{},
                  placeId:mapPlace ? mapPlace.id : null, placeName:mapPlace ? mapPlace.name : '', lat:mapPlace ? mapPlace.lat : null, lng:mapPlace ? mapPlace.lng : null };
@@ -4880,6 +4884,7 @@ document.addEventListener('click', function(e){
   renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId), { hoursInPlace:!!(ev && ev.start != null) });
   _planSource = ev ? ev.id : null;
   _planBiz = ev ? null : { id:x.f.id, name:x.f.name };
+  _planVia = 'suggestion';   // never billed, even when the card shows the business's own event
   if (window.ASBizLog) { if (ev) ASBizLog('suggest_tap', 'event', ev.id, 'suggestion'); else ASBizLog('suggest_tap', 'biz', x.f.id, 'suggestion'); }
   document.getElementById('plan-title').value = ev ? (ev.special ? ev.title + ' at ' + x.f.name : ev.title) : catLabel(key) + ' at ' + x.f.name;
   var spot = document.getElementById('plan-spot'); if (spot) spot.value = x.f.name;
@@ -4941,11 +4946,14 @@ function setFollow(bid, on, card){
     return true;
   });
 }
-function invitePubEvent(ev, bizName){
+// via: 'event_page' from the event's own page ('qr' if this visit came from its printed QR code, or its
+// business's); left empty from a My spots card.
+function invitePubEvent(ev, bizName, via, bizId){
   var who = activeIds().filter(function(i){ return i !== viewerId && windowsFor(i, ev.date).some(function(w){ return w[0] < (ev.end || 24) && w[1] > (ev.start || 0); }); });
   renderPlanForm(ev.date, ev.start == null ? 18 : ev.start, ev.end == null ? 21 : ev.end, who, [], townTitle(ev.area) ? ev.area : areaOf(viewerId),
     { event:{ title:ev.title, biz:bizName || '', item:ev.item || '', when:evWhen(ev) } });
   _planSource = ev.id;
+  _planVia = via ? (_qrArrival[ev.id] || (bizId && _qrArrival[bizId]) ? 'qr' : via) : null;
 }
 
 // A business sees Followers instead: numbers only, never names.
@@ -5016,7 +5024,7 @@ function openPubEvent(id){
       fillExtra();
       if (mine) { document.getElementById('pe-home').addEventListener('click', openBizDash); return; }
       document.getElementById('pe-go').addEventListener('click', function(){ var on = togglePubGoing(id, ev); j.going += on ? 1 : -1; draw(); renderFollowing(); renderFollowCalendarIfOn(); });
-      document.getElementById('pe-inv').addEventListener('click', function(){ invitePubEvent(ev, b.name); });
+      document.getElementById('pe-inv').addEventListener('click', function(){ invitePubEvent(ev, b.name, 'event_page', b.id); });
       document.getElementById('pe-fol').addEventListener('click', function(){ var on = !fol; setFollow(b.id, on, { id:b.id, name:b.name, photo:b.photo, business_type:b.type, town:b.town }).then(function(ok){ if (ok) { j.following = on; j.followers += on ? 1 : -1; if (on && !known && !PUB_EVENTS.some(function(x){ return x.id === id; })) PUB_EVENTS.push(ev); draw(); showToast(on ? 'Following ' + b.name + ' — tap “My spots” at the top to see its events' : 'Unfollowed'); } }); });
       document.getElementById('pe-ics').addEventListener('click', function(){ downloadIcs('event.ics', [pubItem(ev, b.name)]); });
     }
@@ -5082,6 +5090,7 @@ function logQrScan(){
   var q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
   if (q.get('src') !== 'qr') return;
   var ev = q.get('e') || q.get('reg'), biz = q.get('b');
+  if (ev) _qrArrival[ev] = 1; if (biz) _qrArrival[biz] = 1;
   if (window.ASBizLog) { if (ev) ASBizLog('scan', 'event', ev, 'qr'); else if (biz) ASBizLog('scan', 'biz', biz, 'qr'); }
   q.delete('src');
   try { history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) {}
@@ -9979,9 +9988,16 @@ function syncPlanCreate(plan){
     id:plan.id, creator_id:plan.creatorId, date:plan.date, start_hour:plan.start, end_hour:plan.end,
     title:plan.title || null, item:plan.item || null, area:plan.area || '', spot:plan.spot || '',
     notes:plan.notes || '', invited_ids:invitedIds, visible_to: plan.visibleTo == null ? 'invited' : plan.visibleTo
-  }, plan.sourceEvent ? { source_event:plan.sourceEvent } : {});
+  }, plan.sourceEvent ? { source_event:plan.sourceEvent } : {}, plan.sourceBiz ? { source_biz:plan.sourceBiz } : {}, plan.sourceVia ? { source_via:plan.sourceVia } : {});
   var withPlace = plan.placeId ? Object.assign({ place_id:plan.placeId, place_name:plan.placeName || '', lat:plan.lat, lng:plan.lng }, row) : row;
   return sb.from('friend_calendar_plans').insert(withPlace).then(function(r){
+    // SQL 136 not run yet: save without where-it-started rather than lose the plan.
+    if (r.error && /source_via|source_biz|source_plan/.test(r.error.message || '')) {
+      delete row.source_via; delete row.source_biz; delete withPlace.source_via; delete withPlace.source_biz;
+      return sb.from('friend_calendar_plans').insert(withPlace);
+    }
+    return r;
+  }).then(function(r){
     // Database not updated yet for map spots (section 86): save the plan without its pin rather than lose it.
     if (r.error && plan.placeId && /place_id|place_name|column/.test(r.error.message || '')) {
       showToast('Saved, but the map spot needs a quick database update first (section 86).');
