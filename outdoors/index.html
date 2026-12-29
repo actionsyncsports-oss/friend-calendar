@@ -254,7 +254,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05t · outdoors</div>
+<div class="stamp">V05u · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -3197,8 +3197,10 @@ function openBounty(id, msg){
         + (y.proof === 'note' || y.proof === 'photo' ? '<textarea id="by-note" rows="2" maxlength="400" placeholder="' + (y.proof === 'photo' ? 'Add a note (optional)' : 'Say what you did, e.g. Picked up a full bag by the bridge') + '" style="width:100%;box-sizing:border-box;margin-top:6px"></textarea>' : '')
         + '<div id="by-err" style="color:#fca5a5;font-size:13px;margin-top:6px">' + esc(msg || '') + '</div><button class="btn pri" id="by-claim" style="width:100%;margin-top:6px">✅ I did it — get my code</button>'
         + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code' + (y.proof === 'photo' ? ', your photo' : '') + ' and what you wrote, not your name.</div>')
-    + '<div class="acts">' + (bizById(y.business_id) ? '<button class="btn" id="by-biz">' + esc(y.business_name) + '</button>' : '') + dirBtn(y.lat, y.lng) + '</div>', y.lat, y.lng);
+    + '<div class="acts">' + (bizById(y.business_id) ? '<button class="btn" id="by-biz">' + esc(y.business_name) + '</button>' : '') + dirBtn(y.lat, y.lng) + '</div>'
+    + (y.mine ? '' : '<div style="text-align:right;margin-top:8px"><a href="#" id="by-rep" style="font-size:12.5px;color:var(--soft)">⚑ Report</a></div>'), y.lat, y.lng);
   var bb = sh.querySelector('#by-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(y.business_id); });
+  var br = sh.querySelector('#by-rep'); if (br) br.addEventListener('click', function(e){ e.preventDefault(); ASReport.open('bounty', y.id, { label:y.title, onSignIn:function(){ openSignIn(function(){ openBounty(id); }); } }); });
   var cb = sh.querySelector('#by-claim'); if (cb) cb.addEventListener('click', function(){
     if (!ME) { openSignIn(function(){ openBounty(id); }); return; }
     var nt = sh.querySelector('#by-note'), err = sh.querySelector('#by-err');
