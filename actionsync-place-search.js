@@ -128,9 +128,11 @@ window.ASPlaceSearch = (function () {
 
     function place() {
       var r = input.getBoundingClientRect();
-      box.style.left = Math.max(8, r.left) + 'px';
+      // At least 260px wide, never past either screen edge (a narrow box near the right side shifts the list left).
+      var w = Math.min(Math.max(r.width, 260), window.innerWidth - 16);
+      box.style.width = w + 'px';
+      box.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
       box.style.top = (r.bottom + 4) + 'px';
-      box.style.width = Math.min(Math.max(r.width, 260), window.innerWidth - 16) + 'px';
     }
     function show(on) { box.style.display = on ? 'block' : 'none'; input.setAttribute('aria-expanded', on ? 'true' : 'false'); if (on) place(); }
     function draw(loading) {

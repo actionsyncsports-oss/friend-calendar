@@ -157,7 +157,9 @@ window.ASHeader = (function () {
       uchip.classList.add('on');
       var room = slot.clientWidth, need = 0;
       for (var n = slot.firstElementChild; n; n = n.nextElementSibling) need += n.offsetWidth;
-      if (need > room + 1) uchip.classList.remove('on');
+      // A search box in the bar (the map's) needs room to read: under 180px it wins and the chip steps aside.
+      var box = slot.querySelector('input');
+      if (need > room + 1 || (box && box.offsetWidth < 180)) uchip.classList.remove('on');
     }
     window.addEventListener('resize', function () { if (uchip.innerHTML) fitChip(); });
     uchip.addEventListener('click', function (e) { e.stopPropagation(); if (window.ASUnits) ASUnits.toggle(); });
