@@ -9,7 +9,8 @@
 <link rel="icon" type="image/png" href="/icons/icon-192.png"/>
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
 <script>
-(function(){ try { var t = localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
+// Appearance: the shared as_theme cookie (set in Settings here, read by every app on .actionsync.com), then this site's own fc_theme.
+(function(){ try { var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/), t = m ? m[1] : localStorage.getItem('fc_theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {} })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com"/>
 <link href="https://fonts.googleapis.com/css2?family=Karla:wght@400;500;700&family=Young+Serif&display=swap" rel="stylesheet"/>
@@ -204,6 +205,22 @@ function kmNum(k){ k = +k || 0; return window.ASUnits && ASUnits.imperial() ? Ma
 function kmUnit(){ return window.ASUnits ? ASUnits.distUnit() : 'km'; }
 // Units switch in Settings → My area: the same shared setting as the header menu (ASUnits; actionsync-auth.js saves it to
 // profiles.units once SQL 122 is in, otherwise it still sticks on this device). Changes on tap, no Save needed.
+// Appearance (Automatic / Light / Dark) in Settings → My area, for every app: a cookie on .actionsync.com
+// (as_theme=auto|light|dark, so the shared pick always beats an app's old local one), plus this site's fc_theme.
+function themeGet(){ var m = document.cookie.match(/(?:^|; )as_theme=(auto|light|dark)/); if (m) return m[1]; try { var t = localStorage.getItem('fc_theme'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } }
+function themeSet(t){
+  t = t === 'light' || t === 'dark' ? t : 'auto';
+  var shared = /(^|\.)actionsync\.com$/i.test(location.hostname);
+  document.cookie = 'as_theme=' + t + (shared ? '; Domain=actionsync.com' : '') + '; Path=/; Max-Age=' + 60 * 60 * 24 * 365 + '; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+  try { if (t === 'auto') localStorage.removeItem('fc_theme'); else localStorage.setItem('fc_theme', t); } catch (e) {}
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+}
+function themeHtml(){
+  var cur = themeGet();
+  return '<div class="field"><label>Appearance</label><div class="chips" id="theme-sw" style="margin:0">'
+    + [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(function(o){ return '<button type="button" class="chip' + (cur === o[0] ? ' on' : '') + '" data-theme-pick="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>'; }).join('')
+    + '</div></div><div class="note" style="margin:-6px 0 10px">Automatic follows your phone. Applies in every ActionSync app.</div>';
+}
 function unitsHtml(){
   if (!window.ASUnits) return '';
   return '<div class="field"><label>Units</label><div class="chips" id="units-sw" style="margin:0">'
@@ -261,7 +278,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:meHtml, likes:likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P23</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P24</div>';
   bind();
 }
 function go(tab){
@@ -537,7 +554,7 @@ function settingsHtml(){
       + '<div class="field"><label>Your time zone</label><input type="text" id="ar-tz" maxlength="60" autocomplete="off" value="' + esc(tz) + '"/><div class="ta" id="ar-tz-box"></div></div>'
       + '<div class="note" style="margin:-6px 0 10px">Set from your town. Friends in other zones see your free time at the right time for them.</div>'
       + '<div class="field"><label>Your colour in Friend Calendar</label><div class="sw">' + PERSON_COLORS.map(function(c){ return '<button type="button" data-color="' + c + '" class="' + (FCP.color === c ? 'on' : '') + '" style="background:' + c + '" aria-label="Colour ' + c + '"></button>'; }).join('') + '</div></div>'
-      + unitsHtml()
+      + unitsHtml() + themeHtml()
       + '<div class="err" id="ar-err"></div><button class="btn" id="ar-save">Save</button>';
   } else if (SET_SUB === 'privacy') {
     var pv = PROF.profile_vis === 'public' ? 'public' : 'private';
@@ -582,6 +599,8 @@ function bind(){
     if (d.av) { setAvoid(d.av, d.label, d.sev); return; }
     if (d.sub) { SET_SUB = d.sub; draw(); return; }
     if (d.units && window.ASUnits) { ASUnits.set(d.units); return; }
+    // Flip the chips in place (no redraw, so a half-typed town stays).
+    if (d.themePick) { themeSet(d.themePick); document.querySelectorAll('[data-theme-pick]').forEach(function(b){ var on = b.dataset.themePick === d.themePick; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
     if (d.walk) { location.href = URLS.map + '?walk=' + encodeURIComponent(d.walk); return; }
     if (d.color) { saveFcp({ color:d.color }); draw(); toast('Colour saved'); return; }
     if (d.certDel != null) { var cl = (PROF.certs || []).slice(); cl.splice(+d.certDel, 1); saveProf({ certs:cl }); return; }
@@ -1195,7 +1214,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P23</div>';
+  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P24</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1353,7 +1372,7 @@ function drawFriend(){
     + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div>'
     // Report someone else's profile (never your own, never the "what friends see" preview): the shared ASReport sheet.
     + (f.id && ME && f.id !== ME.id && !FR_PREVIEW && window.ASReport ? '<div class="note" style="text-align:center"><a href="#" id="fr-report" style="color:var(--soft)">⚑ Report this profile</a></div>' : '')
-    + '<div class="stamp">Profile P23</div>';
+    + '<div class="stamp">Profile P24</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
