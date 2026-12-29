@@ -392,6 +392,7 @@ function homeHtml(st, loc){
   if (!offerKeys().length) todo.push(['🍔', 'Say what you offer', 'Burgers, live music, bike tune-ups… You come up as a suggestion when a whole crew likes what you have.', 'offers']);
   return '<div class="stats"><div><b>' + (st.followers || 0) + '</b><span>followers</span></div><div><b>' + ((st.page_opens || 0) + sumEv('opens')) + '</b><span>QR scans and links opened</span></div>'
     + '<div><b>' + sumEv('going') + '</b><span>people going</span></div><div><b>' + sumEv('plans') + '</b><span>plans made with friends</span></div></div>'
+    + (sumEv('going_anon') ? '<div class="hint">+' + sumEv('going_anon') + ' more interested without an account (tapped “I’m going” from your QR or link). Not in “people going”.</div>' : '')
     + '<div class="hint">' + (signed ? signed + ' signed up for your events · ' : '') + 'Totals only. You never see who follows, scanned or is going. <a href="#stats" data-tab="stats">See all your stats</a></div>'
     + '<div class="sec">Post</div>' + postButtons()
     + (todo.length ? '<div class="sec">Get set up</div>' + todo.map(function(t){ return '<div class="box" data-go="' + t[3] + '" style="cursor:pointer"><div class="t">' + t[0] + ' ' + t[1] + '</div><div class="m">' + t[2] + '</div></div>'; }).join('') : '')
@@ -401,7 +402,7 @@ function homeHtml(st, loc){
 function evRow(e){
   var su = e.signup, c = D.signups[e.id] || {}, g = D.guests[e.id], past = e.date < TODAY;
   return '<div class="box"><div class="t">' + (e.special ? '<span class="spb">App special</span>' : '') + esc(e.title) + '</div><div class="m">' + esc(evWhen(e)) + (e.area ? ' · ' + esc(e.area) : '') + '</div>'
-    + '<div class="m">' + evCount(e.id, 'opens') + ' scans/links · ' + evCount(e.id, 'going') + ' going · ' + evCount(e.id, 'plans') + ' plans with friends</div>'
+    + '<div class="m">' + evCount(e.id, 'opens') + ' scans/links · ' + evCount(e.id, 'going') + ' going' + (evCount(e.id, 'going_anon') ? ' (+' + evCount(e.id, 'going_anon') + ' more interested)' : '') + ' · ' + evCount(e.id, 'plans') + ' plans with friends</div>'
     + (e.lat != null ? '<div class="m">📍 <a href="' + esc(mapAt(e.lat, e.lng)) + '">' + esc(e.place_name || 'On the map') + '</a></div>' : '')
     + (su ? '<div class="m">' + (su.mode === 'form' ? '📝 ' : '✋ ') + (c.signed || 0) + (su.cap ? ' of ' + su.cap : '') + ' signed up</div>' : '')
     + '<div class="acts"><button class="btn small" data-poster="' + esc(e.id) + '">QR poster</button>'
