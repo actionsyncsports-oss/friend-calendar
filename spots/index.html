@@ -161,7 +161,7 @@
 //   Everything starts private. Picking + fishing items stay private
 //   even inside a shared spot unless you open them up yourself.
 // ============================================================
-var STAMP = 'S08';
+var STAMP = 'S09';
 var SQL_SECTION = 111;
 var ME = null, TAB = 'mine', VIEW = 'list';
 var CREWS = null, FRIENDS = null;
@@ -818,7 +818,7 @@ function itemSheet(it){
         + '<div class="field"><label>When</label>' + monthsHtml(p.months) + '</div>'
         + '<div class="field"><label>Habitat</label>' + chipsHtml(HABITATS, p.habitat || [], 'hab') + '</div>'
         + '<div class="field"><label>How good is it</label>' + oneHtml([[1, 'A few'], [2, 'Decent'], [3, 'Loaded']].map(function(x){ return [String(x[0]), x[1]]; }), String(p.yield || ''), 'yl') + '</div>'
-        + '<div class="safety">⚠️ Never eat anything on an app’s word, or a stranger’s. If you’re not 100% sure, leave it. Parks and some land don’t allow picking, so check first.</div>';
+        + '<div class="safety">🍄 We don’t identify anything. Never eat something you can’t identify yourself. Parks and some land don’t allow picking, so check first.</div>';
     } else if (it.kind === 'fishing') {
       h += '<div class="field"><label>Water</label>' + oneHtml(WATER, p.water, 'wt') + '</div>'
         + '<div class="field"><label>What’s in here</label>' + speciesHtml(FISH_SPECIES, p.species) + '<div class="row2" style="margin-top:6px"><input type="text" id="it-own" placeholder="Something else? Type it and hit Add"/><button class="btn ghost small" id="it-addown" style="flex:none">Add</button></div>'
@@ -1051,7 +1051,7 @@ function itemInfo(it){
   var s = openSheet('<button class="x" id="x">×</button><h3>' + itemIcon(it) + ' ' + esc(it.name || k.label) + '</h3>'
     + (it.fuzz && !it.mine ? '<div class="lock">Shared as a general area only (within about 1 km). The exact spot and notes stay with whoever found it.</div>' : '')
     + '<div class="kv">' + rows.join('') + '</div>' + (p.notes ? '<div style="white-space:pre-wrap;font-size:14px;margin:6px 0">' + esc(p.notes) + '</div>' : '')
-    + (it.kind === 'picking' ? '<div class="safety">⚠️ Never eat anything on an app’s word, or a stranger’s. If you’re not 100% sure, leave it.</div>' : '')
+    + (it.kind === 'picking' ? '<div class="safety">🍄 We don’t identify anything. Never eat something you can’t identify yourself.</div>' : '')
     + (it.kind === 'fishing' ? '<div class="safety">🎣 Check the regs before you go: ' + REGS.map(function(r){ return '<a href="' + r[1] + '" target="_blank" rel="noopener">' + esc(r[0]) + '</a>'; }).join(' · ') + '</div>' : '')
     + '<div class="btnrow">' + ((it.kind === 'line' || it.kind === 'bailout') && ME ? '<button class="btn small" id="ii-bb">⏱ Back by on this</button>' : '')
     + (!(it.fuzz && !it.mine) ? '<button class="btn ghost small" id="ii-gpx">GPX</button>' : '') + '<button class="btn ghost small" id="ii-zoom">Zoom to it</button></div>');
