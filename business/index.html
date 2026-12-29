@@ -563,10 +563,10 @@ function bindBizProfile(app){
 }
 // Menu or price list: sections of items (name, price, note), or a link, or a photo of the menu.
 function menuForm(){
-  var m = JSON.parse(JSON.stringify(BP().menu || {})), drinks = /^(brewery|cidery|distillery|winery|pub|bar)$/.test(bizType() || '');
+  var m = JSON.parse(JSON.stringify(BP().menu || {}));
   m.sections = m.sections && m.sections.length ? m.sections : [{ title:'', items:[{ name:'', price:'', note:'' }] }];
   var s = openSheet('<h3>Menu or price list</h3><div class="hint">Shows on your page’s Offers tab. Up to 8 sections of 40 items. Prices are as you type them.</div>'
-    + '<div class="err" style="margin-bottom:10px">' + (drinks ? '🍺 ' : '') + 'Drinks with alcohol can’t be listed for now.</div><div id="mn-b"></div>'
+    + '<div id="mn-b"></div>'
     + '<button class="btn ghost small" id="mn-sec" style="margin:4px 0 12px">+ Add a section</button>'
     + '<div class="field"><label for="mn-l">Or link to your menu (optional)</label><input type="url" id="mn-l" maxlength="300" placeholder="https://" value="' + esc(m.link || '') + '"/></div>'
     + '<div class="field"><label>Or a photo of it (optional)</label><div id="mn-ph"></div></div>'
