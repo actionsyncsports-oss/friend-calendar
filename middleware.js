@@ -5,17 +5,21 @@
 // WHO shared the link is to rewrite them here, before the response
 // leaves Vercel's edge. No ?from= (the bare app URL, or ?add= with no
 // name attached): index.html is served untouched.
-export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/profile/', '/gear', '/gear/', '/conditions', '/conditions/', '/spots', '/spots/', '/messenger', '/messenger/'] };
+export const config = { matcher: ['/', '/outdoors', '/outdoors/', '/profile', '/profile/', '/gear', '/gear/', '/conditions', '/conditions/', '/spots', '/spots/', '/messenger', '/messenger/', '/business', '/business/'] };
 
 // The apps' own addresses: the calendar at calendar.actionsync.com, the map at map.actionsync.com, the one
 // ActionSync profile at profile.actionsync.com, Gear at gear.actionsync.com, Conditions at conditions.actionsync.com, Spots at spots.actionsync.com.
 // All serve this same project; the vercel.app address keeps working as before. Each app's page, opened on another
 // actionsync.com address, moves to its own. Messenger lives at chat.actionsync.com; the older messenger.actionsync.com still works and moves there.
-const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/', 'gear.actionsync.com':'/gear/', 'conditions.actionsync.com':'/conditions/', 'spots.actionsync.com':'/spots/', 'chat.actionsync.com':'/messenger/', 'messenger.actionsync.com':'https://chat.actionsync.com/messenger/' };
-const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com', spots:'spots.actionsync.com', messenger:'chat.actionsync.com' };
+const HOME = { 'map.actionsync.com':'/outdoors/', 'profile.actionsync.com':'/profile/', 'gear.actionsync.com':'/gear/', 'conditions.actionsync.com':'/conditions/', 'spots.actionsync.com':'/spots/', 'chat.actionsync.com':'/messenger/', 'messenger.actionsync.com':'https://chat.actionsync.com/messenger/', 'business.actionsync.com':'/business/' };
+const PAGE_HOST = { outdoors:'map.actionsync.com', profile:'profile.actionsync.com', gear:'gear.actionsync.com', conditions:'conditions.actionsync.com', spots:'spots.actionsync.com', messenger:'chat.actionsync.com', business:'business.actionsync.com' };
 // An app whose folder may not be deployed yet: until /conditions/ exists, its address opens the map instead of a 404.
 // (/messenger/link.html isn't matched: the same-phone key bridge keeps serving on calendar.actionsync.com, and on chat. too.)
-const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/' };
+const MAYBE = { '/conditions/':'https://map.actionsync.com/outdoors/', '/business/':'https://calendar.actionsync.com/?open=business' };
+// Default for a new app: any other xxx.actionsync.com opens /xxx/ when that folder is deployed, so a new app needs no
+// change here (only the DNS record and the domain added in Vercel). Anything else stays on the calendar.
+// These never look for a folder: the calendar's own addresses, and folders that aren't apps.
+const NOT_APP = { calendar:1, www:1, api:1, icons:1, admin:1 };
 
 function esc(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -37,6 +41,11 @@ export default async function middleware(request) {
       if (!ok) return Response.redirect(MAYBE[to] + url.search, 302);
     }
     return Response.redirect(new URL(to + url.search, url), 302);
+  }
+  const sub = /^([a-z0-9-]+)\.actionsync\.com$/.exec(host);
+  if (sub && !NOT_APP[sub[1]]) {
+    const ok = await fetch(new URL('/' + sub[1] + '/index.html', request.url), { method: 'HEAD' }).then(r => r.ok, () => false);
+    if (ok) return Response.redirect(new URL('/' + sub[1] + '/' + url.search, url), 302);
   }
   // The admin app has its own web address (e.g. friend-calendar-admin.vercel.app) so a phone can install it as a
   // second app: on the main address, Chrome treats /admin as part of the already-installed Friend Calendar.

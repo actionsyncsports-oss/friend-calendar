@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05l · outdoors</div>
+<div class="stamp">V05m · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2877,8 +2877,8 @@ function usePickedSpot(p){ location.href = calUrl('/?open=' + PICK_BACK[PICK] + 
 // something you like ("Offers burgers · you like burgers"). Their events and bounties at outdoor spots also
 // show on the outdoors map. Works signed out (no follows or likes then, so it shows everything nearby).
 var MODE = 'out', BIZ = { biz:[], events:[], bounties:[] }, _bizBox = null, _bizLayer = L.layerGroup().addTo(map), BIZ_ALL = false, BIZ_BTY = false, CATL = {};
-var BIZ_ICON = { bar:'🍺', restaurant:'🍽️', cafe:'☕', venue:'🎤', gym:'🏋️', shop:'🛍️', guide:'🧭', club:'👥', dogwalk:'🐕', petcare:'🐾', rental:'🚲', lessons:'🎓', repair:'🔧', lodging:'🏕️', other:'🏪' };
-var BIZ_TYPE = { bar:'Bar or pub', restaurant:'Restaurant', cafe:'Café', venue:'Venue', gym:'Gym or studio', shop:'Shop', guide:'Guide or outfitter', club:'Club or league', dogwalk:'Dog walking & pet sitting', petcare:'Pet care & training', rental:'Rentals', lessons:'Lessons & coaching', repair:'Repair & tuning', lodging:'Campground or lodging', other:'Local business' };
+var BIZ_ICON = { bar:'🍺', restaurant:'🍽️', cafe:'☕', venue:'🎤', gym:'🏋️', shop:'🛍️', guide:'🧭', club:'👥', dogwalk:'🐕', petcare:'🐾', rental:'🚲', lessons:'🎓', repair:'🔧', lodging:'🏕️', bakery:'🥐', brewery:'🍻', gearshop:'🚲', hall:'🎖️', resort:'🎿', trailsoc:'🌲', park:'🏞️', other:'🏪' };
+var BIZ_TYPE = { bar:'Bar or pub', restaurant:'Restaurant', cafe:'Café', venue:'Venue', gym:'Gym or studio', shop:'Other shop', guide:'Guide or outfitter', club:'Club or league', dogwalk:'Dog walking & pet sitting', petcare:'Pet care & training', rental:'Rentals', lessons:'Lessons & coaching', repair:'Repair & tuning', lodging:'Campground or lodging', bakery:'Bakery', brewery:'Brewery, cidery or distillery', gearshop:'Gear or bike shop', hall:'Legion, Eagles, Lions or other club hall', resort:'Ski resort or bike park', trailsoc:'Trail society or land trust', park:'Park or conservation area', other:'Local business' };
 // What businesses offer, in words: read from Friend Calendar's shared list without loading it as a script
 // (it has its own CATS, which would clash with the map's).
 fetch('/catalog.js').then(function(r){ return r.ok ? r.text() : ''; }).then(function(t){
