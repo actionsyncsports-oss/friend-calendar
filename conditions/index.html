@@ -262,20 +262,29 @@ function kindOf(p){
   if (p.cat === 'trail' || p.cat === 'bike' || p.cat === 'trailhead' || p.cat === 'dog') return /^(asphalt|paved|concrete|paving_stones|sett|metal|wood)/.test((p.t || {}).surface || '') ? 'any' : 'dirt';   // paved paths don't get muddy
   if (p.cat === 'surf' || p.cat === 'beach' || p.cat === 'launch' || p.cat === 'paddle') return 'water';
   if (p.cat === 'whitewater') return 'river';
-  if (p.cat === 'gauge') return 'river';
+  if (p.cat === 'gauge' || p.cat === 'river') return 'river';
   return 'any';
 }
 // OSM's whitewater pins are mostly rafting companies; only put-ins, take-outs, rapids and whitewater parks are the river
 // itself, so only those (and real-time gauges) are listed under Rivers. A company's own page still opens on the river tab.
-function isRiverFeature(p){ var t = p.t || {}; return !!t.whitewater || /park/.test(t.leisure || ''); }
+function isRiverFeature(p){ var t = p.t || {}; if (p.k) return p.k !== 'outfitter'; return !!t.whitewater || /park/.test(t.leisure || ''); }
+function gradeOf(p){ var t = (p && p.t) || {}; return t['whitewater:section_grade'] || t['whitewater:maximum_grade'] || ''; }
+// Map's rivers (cat 'river', BC so far) are long lines: the nearest of their points says how close one comes.
+function nearPt(p, lat, lng){
+  var best = { d:dist(lat, lng, p.lat, p.lng), lat:p.lat, lng:p.lng }, q = p.pts || [];
+  for (var i = 0; i + 1 < q.length; i += 2) { var d = dist(lat, lng, q[i], q[i + 1]); if (d < best.d) best = { d:d, lat:q[i], lng:q[i + 1] }; }
+  return best;
+}
 function gaugeRef(id){ var m = /^g_(eccc|usgs)_([A-Za-z0-9-]+)$/.exec(id || ''); return m ? m[1] + ':' + m[2] : null; }
 function isBikeTrail(p){ return p && (p.cat === 'bike' || (p.cat === 'trail' && /b/.test(p.f || ''))); }
-var CAT_IC = { gauge:'🏞', skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
+var CAT_IC = { gauge:'📏', river:'🏞', skate:'🛹', bike:'🚵', dog:'🐕', climb:'🧗', ski:'⛷️', run:'⛷️', lift:'🚡', trail:'🥾', trailhead:'🥾', surf:'🏄', paddle:'🛶', whitewater:'🛶', launch:'🛶', beach:'🏖️', camp:'⛺', cabin:'🛖', hotspring:'♨️', view:'🏔️', park:'🌲' };
 function icOf(p){ return p && p.cat === 'run' && (p.sk === 'bc' || p.sk === 'tour') ? '🏔️' : p && p.cat === 'trail' && isBikeTrail(p) && !/h/.test(p.f || '') ? '🚵' : (p && CAT_IC[p.cat]) || '📍'; }
 function catLabel(p){
   if (!p || !p.cat) return 'Dropped pin';
   if (p.cat === 'run') return { bc:'Backcountry line', tour:'Touring route', xc:'Cross-country ski trail', shoe:'Snowshoe trail' }[p.sk] || 'Ski run';
   if (p.cat === 'gauge') return 'River gauge';
+  if (p.cat === 'river') return (p.k === 'stream' ? 'Creek' : 'River') + (p.len ? ' · ' + km(p.len) + ' long' : '') + (gradeOf(p) ? ' · class ' + gradeOf(p) : '');
+  if (p.cat === 'whitewater' && p.k) return { run:'Whitewater run', putin:'Put-in', takeout:'Take-out', putout:'Put-in / take-out', rapid:'Rapid', play:'Play spot', outfitter:'Outfitter' }[p.k] + (gradeOf(p) ? ' · class ' + gradeOf(p) : '');
   if (p.cat === 'whitewater') return { put_in:'Put-in', egress:'Take-out', put_in_egress:'Put-in / take-out', rapid:'Rapid', hazard:'River hazard' }[(p.t || {}).whitewater] || 'Whitewater';
   if (p.cat === 'trail') return isBikeTrail(p) ? (/h/.test(p.f || '') ? 'Hike & bike trail' : 'Bike trail') : 'Trail';
   return { skate:'Skatepark', bike:'Bike park / trail', dog:'Dog park', climb:'Crag', ski:'Ski area', run:'Ski run', lift:'Lift', trail:'Trail', trailhead:'Trailhead', surf:'Surf spot', paddle:'Paddling', whitewater:'Whitewater', launch:'Launch', beach:'Beach', camp:'Campsite', cabin:'Cabin / hut', hotspring:'Hot spring', view:'Viewpoint', park:'Park' }[p.cat] || 'Map spot';
@@ -583,7 +592,7 @@ function route(){
 // ---------------- home ----------------
 var HOME = { kind:'all', r:lsGet('cond_radius', 30), limit:60 }, NEAR = [];
 function radTxt(){ return IMP() ? Math.round(HOME.r * 0.621371 / 5) * 5 + ' mi' : HOME.r + ' km'; }
-var KIND_WORD = { all:'spots', rock:'crags', skate:'skateparks', dirt:'trails', snow:'ski areas', bc:'backcountry lines', water:'surf & paddle spots', river:'river gauges & put-ins' };
+var KIND_WORD = { all:'spots', rock:'crags', skate:'skateparks', dirt:'trails', snow:'ski areas', bc:'backcountry lines', water:'surf & paddle spots', river:'rivers, gauges & put-ins' };
 function centre(){
   var c = lsGet('cond_centre', null); if (c && isFinite(c.lat)) return c;
   var v = lsGet('aso_view', null); if (v && isFinite(v.lat)) return { lat:v.lat, lng:v.lng, name:'where your map was' };
@@ -654,14 +663,18 @@ function drawNear(){
   var R = HOME.r * 1000;
   el.innerHTML = '<div class="empty"><span class="spin"></span>' + (HOME.r > 80 ? ' Looking ' + radTxt() + ' around…' : '') + '</div>';
   var gs = HOME.kind === 'river' ? gaugesIn(c.lat, c.lng, Math.min(R, 150000)).catch(function(){ return []; }) : Promise.resolve([]);
-  Promise.all([placesNear(c.lat, c.lng, R), gs]).then(function(two){
+  Promise.all([placesNear(c.lat, c.lng, HOME.kind === 'river' ? R + 50000 : R), gs]).then(function(two){
     var ps = two[0];
     if (HOME.r * 1000 !== R) return;
-    NEAR = ps;
+    if (HOME.kind === 'river') ps = ps.filter(function(p){ return p._d <= R || p.cat === 'river'; }).map(function(p){
+      if (p.cat !== 'river') return p;
+      var n = nearPt(p, c.lat, c.lng); return n.d > R ? null : { id:p.id, name:p.name, cat:'river', k:p.k, len:p.len, t:p.t, lat:n.lat, lng:n.lng, _d:n.d };
+    }).filter(Boolean);
+    NEAR = ps.filter(function(p){ return p._d <= R; });
     if (HOME.kind === 'river') ps = ps.concat(two[1].filter(function(g){ return g.d <= R; }).map(function(g){ return { id:'g_' + g.src + '_' + g.id, name:titleCase(g.name), lat:g.lat, lng:g.lng, cat:'gauge', _d:g.d }; }));
     var list = ps.filter(function(p){
       var k = kindOf(p);
-      if (HOME.kind === 'all' ? (k === 'any' || (k === 'dirt' && !isBikeTrail(p))) : k !== HOME.kind) return false;   // All: hiking trails only under Trails
+      if (HOME.kind === 'all' ? (k === 'any' || p.cat === 'river' || (k === 'dirt' && !isBikeTrail(p))) : k !== HOME.kind) return false;   // All: rivers and creeks only under Rivers   // All: hiking trails only under Trails
       if ((p.cat === 'run' && kindOf(p) !== 'bc') || p.cat === 'lift' || (p.cat === 'whitewater' && !isRiverFeature(p))) return false;   // the ski area itself stands for its runs and lifts
       return !!p.name || p.cat === 'climb' || p.cat === 'whitewater';
     }).sort(function(a, b){ return a._d - b._d; });
@@ -683,9 +696,11 @@ function openSpot(s){
   var app = $('#app');
   app.innerHTML = '<div class="empty"><span class="spin"></span></div>';
   if (gaugeRef(s.id)) s.cat = 'gauge';
+  if (/^rv\d+$/.test(s.id || '')) s.cat = 'river';
   var findP = s.id && s.id !== 'pin' && !gaugeRef(s.id) ? placesNear(s.lat, s.lng, 1500).then(function(){ return PLACES[s.id] || null; }, function(){ return null; }) : Promise.resolve(null);
   findP.then(function(p){
-    var spot = { id:s.id, lat:p ? p.lat : s.lat, lng:p ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), sk:p ? p.sk : null, f:p ? p.f : null, t:p ? p.t : null, p:p };
+    var atPt = p && p.cat === 'river';   // rivers: the point in the link, on the river
+    var spot = { id:s.id, lat:p && !atPt ? p.lat : s.lat, lng:p && !atPt ? p.lng : s.lng, name:(p && p.name) || s.name || '', cat:p ? p.cat : (s.cat || null), sk:p ? p.sk : null, f:p ? p.f : null, t:p ? p.t : null, k:p ? p.k : null, len:p ? p.len : null, p:p };
     if (!spot.name) spot.name = p ? catLabel(p) : 'Dropped pin';
     var cfg = cfgFor(spot), kind = kindOf(p || spot);
     SPOT = { s:spot, cfg:cfg, kind:kind, tab:cfg.tab || (kind === 'any' ? 'wx' : kind), fc:null, terr:null, logs:null, alerts:[] };
