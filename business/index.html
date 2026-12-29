@@ -1364,8 +1364,11 @@ function placeFill(){
 /* ---------------- start ---------------- */
 // ?edit=about|photos|menu|hours|offers|place opens that editor in Your place (Profile and other apps link here, so there's one editor).
 var OPEN_EDIT = null;
-(function(){ try { var e = new URLSearchParams(location.search).get('edit');
-  if (/^(about|photos|menu|hours|offers|place)$/.test(e || '')) { OPEN_EDIT = e; TAB = 'place'; history.replaceState(null, '', location.pathname + '#place'); } } catch (x) {} })();
+// ?tab=<tab> opens that tab too (same as #<tab>). 'map' is another name for the pin editor.
+(function(){ try { var q = new URLSearchParams(location.search), e = q.get('edit'), t = q.get('tab');
+  if (e === 'map') e = 'place';
+  if (/^(about|photos|menu|hours|offers|place)$/.test(e || '')) { OPEN_EDIT = e; t = 'place'; }
+  if (t && TABS.some(function(x){ return x[0] === t; })) { TAB = t; history.replaceState(null, '', location.pathname + '#' + t); } } catch (x) {} })();
 (function(){ try { var q = new URLSearchParams(location.search), rc = q.get('redeem'); if (rc) { COUNTER.code = rc.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8); COUNTER.auto = true; TAB = 'counter'; history.replaceState(null, '', location.pathname + '#counter'); } } catch (e) {} })();
 if (window.ASHeader) ASHeader.mount('#as-header', { app:'business', title:'Business', theme:'auto', onSignIn:signInSheet });
 window.addEventListener('hashchange', function(){ var t = (location.hash || '').replace('#', ''); if (t && t !== TAB && TABS.some(function(x){ return x[0] === t; })) { TAB = t; render(); } });
