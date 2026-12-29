@@ -254,7 +254,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05v · outdoors</div>
+<div class="stamp">V05w · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -2760,6 +2760,8 @@ function routeNote(it){
 var PLANS = {}, _planBox = null, _planLayer = L.layerGroup().addTo(map), _planMarkers = {};
 var PICK = (function(k){ return /^(plan|biz|event|bounty)$/.test(k || '') ? k : null; })(new URLSearchParams(location.search).get('pick'));
 function calUrl(path){ return CAL + path; }
+// "See their page": the business's own page in the calendar (menu, hours, photos), from its event and bounty cards.
+function bizPageLink(id, name){ return '<a class="btn" style="width:100%;margin-top:8px;display:block;text-align:center;box-sizing:border-box" href="' + calUrl('/?b=' + encodeURIComponent(id)) + '">🏪 See ' + esc(name || 'their') + (name ? '’s' : '') + ' page</a>'; }
 function placeQs(p){ return 'pid=' + encodeURIComponent(p.id) + '&pn=' + encodeURIComponent((p.name || CATS[p.cat].label).slice(0, 80)) + '&lat=' + p.lat + '&lng=' + p.lng; }
 function hr(h){ h = ((h % 24) + 24) % 24; return (h % 12 || 12) + (h < 12 ? 'am' : 'pm'); }
 function planWhen(x){
@@ -3140,7 +3142,8 @@ function openBiz(id){
     + (evs.length ? '<div class="fsec">🎟 Coming up</div><div id="bz-evs">' + evs.map(evRowHtml).join('') + '</div>' : '')
     + (bys.length ? '<div class="fsec">🎯 Bounties</div><div id="bz-bys">' + bys.map(bountyRowHtml).join('') + '</div>' : '')
     + '<div style="font-size:12.5px;color:var(--soft);margin-top:8px">' + b.followers + ' follower' + (b.followers === 1 ? '' : 's') + (b.following ? ' · including you' : '') + '</div>'
-    + '<div class="acts"><a class="btn pri" href="' + calUrl('/?b=' + encodeURIComponent(b.id)) + '">' + (b.following ? 'Open in Friend Calendar' : '★ Follow in Friend Calendar') + '</a>' + dirBtn(b.lat, b.lng) + '</div>', b.lat, b.lng);
+    + '<div class="acts"><a class="btn pri" href="' + calUrl('/?b=' + encodeURIComponent(b.id)) + '">🏪 See their page</a>' + dirBtn(b.lat, b.lng) + '</div>'
+    + '<div style="font-size:12px;color:var(--soft);margin-top:6px;text-align:center">Menu, hours, photos, what’s on' + (b.following ? '' : ', and ★ Follow') + '.</div>', b.lat, b.lng);
   sh.querySelectorAll('[data-be]').forEach(function(r){ r.addEventListener('click', function(){ openBizEvent(r.dataset.be); }); });
   sh.querySelectorAll('[data-by]').forEach(function(r){ r.addEventListener('click', function(){ openBounty(r.dataset.by); }); });
 }
@@ -3155,7 +3158,8 @@ function openBizEvent(id){
     + '<div style="font-size:13.5px;margin-top:8px"><b>' + e.going + '</b> going' + (e.mine_going ? ' — including you' : '') + (e.signup ? ' · ' + signTxt(e) + (full ? ' · <b style="color:#fca5a5">full</b>' : '') : '') + '</div>'
     + '<div class="acts">' + (e.signup && !full ? '<a class="btn pri" href="' + calUrl('/?reg=' + encodeURIComponent(e.id)) + '">' + (e.signup === 'form' ? '📝 Register' : '✋ Sign up') + '</a>' : '')
     + '<a class="btn' + (e.signup && !full ? '' : ' pri') + '" href="' + calUrl('/?e=' + encodeURIComponent(e.id)) + '">Open in Friend Calendar</a>'
-    + (bizById(e.business_id) ? '<button class="btn" id="be-biz">' + esc(e.business_name) + '</button>' : '') + dirBtn(e.lat, e.lng) + '</div>', e.lat, e.lng);
+    + (bizById(e.business_id) ? '<button class="btn" id="be-biz">' + esc(e.business_name) + '</button>' : '') + dirBtn(e.lat, e.lng) + '</div>'
+    + (e.business_id ? bizPageLink(e.business_id, e.business_name) : ''), e.lat, e.lng);
   var bb = sh.querySelector('#be-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(e.business_id); });
 }
 // Where your claim is at: sent and waiting for the business to OK it, OK'd (show the code), reward given, or not accepted.
@@ -3195,6 +3199,7 @@ function openBounty(id, msg){
         + '<div id="by-err" style="color:#fca5a5;font-size:13px;margin-top:6px">' + esc(msg || '') + '</div><button class="btn pri" id="by-claim" style="width:100%;margin-top:6px">✅ I did it — get my code</button>'
         + '<div style="font-size:12px;color:var(--soft);margin-top:6px">' + esc(y.business_name) + ' sees your code' + (y.proof === 'photo' ? ', your photo' : '') + ' and what you wrote, not your name.</div>')
     + '<div class="acts">' + (bizById(y.business_id) ? '<button class="btn" id="by-biz">' + esc(y.business_name) + '</button>' : '') + dirBtn(y.lat, y.lng) + '</div>'
+    + (y.business_id ? bizPageLink(y.business_id, y.business_name) : '')
     + (y.mine ? '' : '<div style="text-align:right;margin-top:8px"><a href="#" id="by-rep" style="font-size:12.5px;color:var(--soft)">⚑ Report</a></div>'), y.lat, y.lng);
   var bb = sh.querySelector('#by-biz'); if (bb) bb.addEventListener('click', function(){ openBiz(y.business_id); });
   var br = sh.querySelector('#by-rep'); if (br) br.addEventListener('click', function(e){ e.preventDefault(); ASReport.open('bounty', y.id, { label:y.title, onSignIn:function(){ openSignIn(function(){ openBounty(id); }); } }); });
