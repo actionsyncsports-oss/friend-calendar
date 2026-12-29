@@ -2606,10 +2606,23 @@ document.getElementById('avail-next').addEventListener('click', renderAvailForm)
 
 /* ---------------- SET SOMETHING UP (propose a plan) ---------------- */
 var _planSource = null;   // a business event this plan form was opened from (for the business's "plans made" total)
+var _planBiz = null;      // a followed place this plan form was opened from (a suggestion with no event)
+// Business analytics: a plan at a place you follow that isn't from one of its events (those the server
+// already counts via source_event). From a suggestion, or the spot typed or picked by its name.
+function logPlanAtBiz(plan){
+  if (!window.ASBizLog || plan.sourceEvent) return;
+  var spot = String(plan.spot || '').trim().toLowerCase(); if (!spot) return;
+  var id = null, src = 'calendar';
+  if (_planBiz && String(_planBiz.name || '').trim().toLowerCase() === spot) { id = _planBiz.id; src = 'suggestion'; }
+  else { var f = FOLLOW_OFFERS.concat(FOLLOWING).filter(function(x){ return x && x.id && String(x.name || '').trim().toLowerCase() === spot; })[0]; if (f) id = f.id; }
+  if (!id) return;
+  var dow = new Date(plan.date + 'T12:00:00').getDay();   // 0 = Sunday
+  ASBizLog('plan', 'biz', id, src, plan.start == null ? null : plan.start, dow);
+}
 function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
   openIds = openIds || []; opts = opts || {};
   var mapPlace = opts.mapPlace || null, draft = opts.draft || null;
-  _planSource = null;
+  _planSource = null; _planBiz = null;
   var card = document.getElementById('sheet-card');
   var invitable = activeIds().filter(function(id){ return id !== viewerId; });
   var freeNow = invitable.filter(function(id){ return whoIds.indexOf(id) !== -1; }), notNow = invitable.filter(function(id){ return whoIds.indexOf(id) === -1; });
@@ -2758,7 +2771,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     // row -- it has to exist server-side first, so announcePlan() (which
     // creates that thread) waits for the plan sync instead of firing in
     // parallel with it.
-    syncPlanCreate(plan).then(function(){ announcePlan(plan); renderBadges(); }).catch(function(){});
+    syncPlanCreate(plan).then(function(){ announcePlan(plan); renderBadges(); logPlanAtBiz(plan); }).catch(function(){});
   });
 }
 
@@ -4744,6 +4757,7 @@ function followedSuggestions(t, ids){
 function followedSuggestHtml(t, ids){
   var list = followedSuggestions(t, ids); if (!list.length) return '';
   _fsugCtx = { ids:ids.slice(), list:list };
+  logSuggestShown(list);
   return '<div class="fsug"><b>From places you follow</b>' + list.map(function(x, i){
     var ev = x.evs[0];
     return '<div class="spot"><span class="sn">' + esc(x.f.name) + '</span>' + (x.f.town ? ' <span class="soft">· ' + esc(townTitle(x.f.town)) + '</span>' : '')
@@ -4754,7 +4768,17 @@ function followedSuggestHtml(t, ids){
       + '</div>';
   }).join('') + '</div>';
 }
-var _fsugCtx = null;
+var _fsugCtx = null, _fsugLogged = {};
+// Business analytics: which suggestions were shown, once per day screen (counts only).
+function logSuggestShown(list){
+  if (!window.ASBizLog || !ASBizLog.many) return;
+  var key = openDate + '|' + list.map(function(x){ return x.evs[0] ? 'e' + x.evs[0].id : 'b' + x.f.id; }).join(',');
+  if (_fsugLogged[key]) return; _fsugLogged[key] = 1;
+  var evIds = list.filter(function(x){ return x.evs[0]; }).map(function(x){ return x.evs[0].id; }),
+      bizIds = list.filter(function(x){ return !x.evs[0]; }).map(function(x){ return x.f.id; });
+  if (evIds.length) ASBizLog.many('suggest_shown', 'event', evIds, 'suggestion');
+  if (bizIds.length) ASBizLog.many('suggest_shown', 'biz', bizIds, 'suggestion');
+}
 document.addEventListener('click', function(e){
   var b = e.target.closest && e.target.closest('[data-fsug-plan],[data-fsug-ev]'); if (!b || !_fsugCtx) return;
   var x = _fsugCtx.list[Number(b.dataset.fsugPlan != null ? b.dataset.fsugPlan : b.dataset.fsugEv)]; if (!x) return;
@@ -4762,6 +4786,8 @@ document.addEventListener('click', function(e){
   var key = ev ? (ev.item || x.match[0]) : x.match[0];
   renderPlanForm(openDate, ev && ev.start != null ? ev.start : x.start, ev && ev.end != null ? ev.end : x.end, who, [], x.f.town || areaOf(viewerId));
   _planSource = ev ? ev.id : null;
+  _planBiz = ev ? null : { id:x.f.id, name:x.f.name };
+  if (window.ASBizLog) { if (ev) ASBizLog('suggest_tap', 'event', ev.id, 'suggestion'); else ASBizLog('suggest_tap', 'biz', x.f.id, 'suggestion'); }
   document.getElementById('plan-title').value = ev ? (ev.special ? ev.title + ' at ' + x.f.name : ev.title) : catLabel(key) + ' at ' + x.f.name;
   var spot = document.getElementById('plan-spot'); if (spot) spot.value = x.f.name;
   var sel = document.getElementById('plan-item'); if (key && sel && Array.prototype.some.call(sel.options, function(o){ return o.value === key; })) sel.value = key;
@@ -4959,6 +4985,18 @@ function openBizPage(id){
     draw();
   });
 }
+// Business analytics (SQL 123): a printed QR code adds &src=qr. Count the scan once (ASBizLog is Map's
+// shared helper -- counts only, never who), then drop src so a reload or sign-up doesn't count it again.
+function logQrScan(){
+  var q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+  if (q.get('src') !== 'qr') return;
+  var ev = q.get('e') || q.get('reg'), biz = q.get('b');
+  if (window.ASBizLog) { if (ev) ASBizLog('scan', 'event', ev, 'qr'); else if (biz) ASBizLog('scan', 'biz', biz, 'qr'); }
+  q.delete('src');
+  try { history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) {}
+}
+// What a printed QR code points at: the share link plus &src=qr (bounty links are the map's own).
+function qrLink(link){ return /[?&](e|b|reg)=/.test(link || '') && !/[?&]src=/.test(link) ? link + '&src=qr' : link; }
 function handleBizFromUrl(){
   var id = bizParam(); if (!id) return;
   try { var q = new URLSearchParams(location.search); q.delete('b'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '')); } catch (e) {}
@@ -5024,7 +5062,10 @@ function openMyRewards(back){
         var l = LBL[c.status] || LBL.claimed, show = c.status === 'approved' || c.status === 'redeemed';
         return '<div class="plan-card"><div class="t">🎯 ' + esc(c.title) + '</div><div class="m">🎁 ' + esc(c.reward) + ' · ' + esc(c.business_name) + (c.place_name ? ' · ' + esc(c.place_name) : '') + '</div>'
           + '<div class="m" style="color:' + l[1] + ';font-weight:700">' + l[0] + '</div>'
-          + (show ? '<div style="font:700 26px ui-monospace,monospace;letter-spacing:6px;margin:6px 0' + (c.status === 'redeemed' ? ';opacity:.5' : '') + '">' + esc(c.code) + '</div>' : '')
+          + (c.status === 'approved' ? '<div style="text-align:center;margin:10px 0 6px"><div style="font:700 40px ui-monospace,monospace;letter-spacing:8px">' + esc(c.code) + '</div>'
+              + '<div class="mr-qr" data-code="' + esc(c.code) + '" style="display:inline-block;background:#fff;padding:10px;border-radius:10px;margin-top:6px"></div>'
+              + '<div style="font-weight:700;margin-top:6px">Show this at the counter</div></div>'
+            : show ? '<div style="font:700 26px ui-monospace,monospace;letter-spacing:6px;margin:6px 0;opacity:.5">' + esc(c.code) + '</div>' : '')
           + (show && c.reward_info ? '<div class="m" style="white-space:pre-line;font-weight:700">' + esc(c.reward_info) + '</div>' : '')
           + (c.status === 'claimed' ? '<div class="m">You’ll get an alert with your code once ' + esc(c.business_name) + ' OKs it.</div>' : '')
           + (c.has_photo ? '<div class="m">📷 ' + (c.photo_share ? esc(c.business_name) + ' may use your photo in their marketing.' : 'Your photo is only for checking your claim.') + '</div>' : '')
@@ -5032,6 +5073,11 @@ function openMyRewards(back){
       }).join('') : '<div style="font-size:13px;color:var(--soft)">Nothing yet. Bounties are on the Outdoors map — look for 🎯.</div>')
     + '<button class="btn ghost" id="mr-back" style="width:100%;margin-top:10px">' + (back ? 'Back' : 'Done') + '</button>';
   openSheet();
+  // The QR opens the business dashboard's redeem screen with the code filled in.
+  if (typeof QRCode !== 'undefined') card.querySelectorAll('.mr-qr').forEach(function(el){
+    var u = window.ASHeader && ASHeader.url ? ASHeader.url('business', '?redeem=' + encodeURIComponent(el.dataset.code)) : '/business/?redeem=' + encodeURIComponent(el.dataset.code);
+    try { new QRCode(el, { text:new URL(u, location.href).href, width:180, height:180 }); } catch (e) {}
+  });
   document.getElementById('mr-back').addEventListener('click', function(){ if (back) back(); else closeSheet(); });
   card.querySelectorAll('[data-share]').forEach(function(b){ b.addEventListener('click', function(){
     var c = MYCLAIMS.filter(function(x){ return x.bounty_id === b.dataset.share; })[0], sb = AS.auth.client(); if (!c || !sb) return;
@@ -5173,7 +5219,7 @@ function posterCanvas(ev, b){
   x.fillStyle = '#ffffff'; x.fillRect(qx - 30, qy - 30, box + 60, box + 60);
   var tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-9999px;top:0';
   document.body.appendChild(tmp);
-  try { new QRCode(tmp, { text:sp.link, width:box, height:box, colorDark:'#111111', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M }); var qc = tmp.querySelector('canvas'); if (qc) x.drawImage(qc, qx, qy, box, box); } catch (e) {}
+  try { new QRCode(tmp, { text:qrLink(sp.link), width:box, height:box, colorDark:'#111111', colorLight:'#ffffff', correctLevel:QRCode.CorrectLevel.M }); var qc = tmp.querySelector('canvas'); if (qc) x.drawImage(qc, qx, qy, box, box); } catch (e) {}
   document.body.removeChild(tmp);
   x.fillStyle = '#ffffff'; x.font = '700 40px Karla, Arial, sans-serif';
   x.fillText(sp.cta, W / 2, qy + box + 100);
@@ -10185,6 +10231,7 @@ if (/[?&]demo=1\b/.test(location.search)) {
       renderAuthGate();
       return;
     }
+    logQrScan();
     handleRegFromUrl();
     if (state.user) { boot(); return; }
     document.getElementById('auth-gate').style.display = 'block';
