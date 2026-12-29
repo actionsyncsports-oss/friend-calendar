@@ -253,7 +253,7 @@ button{font-family:inherit}
 <div class="fpan" id="fpan"><div class="fpan-h"><b>Filters</b><span id="fpan-n" style="color:var(--soft);font-size:13px"></span></div><div class="fpan-body" id="fpan-body"></div><div class="fpan-f"><button class="ghost" id="fpan-clear">Clear all</button><button class="go" id="fpan-done">Show results</button></div></div>
 <div class="sheet-bg" id="sheet-bg"></div>
 <div class="sheet" id="sheet"></div>
-<div class="stamp">V05o · outdoors</div>
+<div class="stamp">V05p · outdoors</div>
 
 <script>
 // ActionSync Outdoors: a map of outdoor-rec places around you -- trailheads, every named trail and bike path, ski runs and lifts, dog areas, washrooms,
@@ -302,6 +302,7 @@ var CATS = {
   launch:    { label:'Boat launch',   plural:'Boat launches', color:'#0ea5e9', g:'⚓' },
   paddle:    { label:'Paddling',      plural:'Canoe & kayak', color:'#0284c7', g:'🛶' },
   whitewater:{ label:'Whitewater',    plural:'Whitewater',    color:'#14b8a6', g:'🌊' },
+  river:     { label:'River',         plural:'Rivers & creeks',color:'#38bdf8', g:'〰️' },
   surf:      { label:'Surf spot',     plural:'Surfing',       color:'#fb7185', g:'🏄' },
   view:      { label:'Viewpoint',     plural:'Viewpoints',    color:'#14b8a6', g:'👁' },
   picnic:    { label:'Picnic site',   plural:'Picnic',        color:'#84cc16', g:'🧺' },
@@ -317,7 +318,7 @@ var MAJOR = { ski:1, hotspring:1, cabin:1, camp:1, trailhead:1, dog:1, climb:1, 
 // Paddling / whitewater / surf (p.k = what kind; p.x = a beach or launch that's also a surf spot or put-in).
 var WKIND = { route:'Canoe / kayak route', portage:'Portage', putin:'Put-in', takeout:'Take-out', putout:'Put-in / take-out', rental:'Canoe & kayak rental',
   club:'Paddling club', run:'Whitewater run', rapid:'Rapid', play:'Whitewater play spot', outfitter:'Rafting & whitewater outfitter', surf:'Surf spot', kite:'Kitesurf spot', windsurf:'Windsurf spot' };
-var WLINE = /^(trail|run|lift|paddle|whitewater)$/;
+var WLINE = /^(trail|run|lift|paddle|whitewater|river)$/;
 // Official paddling routes added by the build (paddle_gov.py), with the licence statement each requires.
 var GOVSRC = {
   bckayak: 'Route from Coastal BC Marine and Freshwater Kayaking Routes. Contains information licensed under the Open Government Licence – British Columbia.',
@@ -431,6 +432,7 @@ function paddleKinds(p){
   if (p.k === 'rental' || p.k === 'club') { var b = boats(p) || {}; return { canoe:b.canoe, kayak:b.kayak, sup:b.sup }; }
   return {};
 }
+function riverSub(p){ return (p.k === 'river' ? 'River' : 'Creek') + (wwGrade(p) ? ' · ' + wwGrade(p) : ''); }
 function wkLabel(p){
   if ((p.k === 'rental' || p.k === 'club') && WKIND[p.k]) {
     var b = boats(p), n = b ? ['canoe', 'kayak', 'sup', 'raft'].filter(function(k){ return b[k]; }).map(function(k){ return BOAT_W[k]; }) : [];
@@ -501,6 +503,7 @@ var FILTERS = [
   ['pd_kayak',  '🚣 Kayaking',         function(p){ return !!paddleKinds(p).kayak; }],
   ['pd_sup',    '🏄 Stand-up paddleboarding (SUP)', function(p){ return !!paddleKinds(p).sup; }],
   ['whitewater','Whitewater & rafting',function(p){ return isW(p, 'whitewater'); }],
+  ['river',     '〰️ Rivers & creeks', function(p){ return p.cat === 'river'; }],
   ['surf',      'Surfing',           function(p){ return isW(p, 'surf'); }],
   ['horse',     '🐎 Horseback riding', function(p){ var t = p.t || {}; return t.rs_use === 'Horse / hiking' || t.highway === 'bridleway' || t.route === 'horse' || /^(yes|designated|permissive)$/.test(t.horse || ''); }],
   ['snowmobile','🛷 Snowmobiling',     function(p){ var t = p.t || {}; return t.rs_use === 'Snowmobile' || t.route === 'snowmobile' || /^(yes|designated|permissive)$/.test(t.snowmobile || ''); }],
@@ -747,6 +750,9 @@ function passes(p, sel){
   var types = sel.filter(function(k){ return k !== 'dog' && !NONPLACE[k]; }), dog = sel.indexOf('dog') !== -1;
   if (sel.length && !types.length && !dog) return false;   // only "Conditions" picked: no places
   if (dog && !inDogTab(p)) return false;
+  // Rivers & creeks (OSM waterways, for Conditions' river runs) only show when a water filter asks for them;
+  // otherwise every creek in the circle would bury the list.
+  if (p.cat === 'river' && !types.some(function(k){ return k === 'river' || k === 'paddle' || k === 'whitewater'; })) return false;
   return !types.length || types.some(function(k){ return FBY[k][2](p); });
 }
 function pinHtml(p, sel){ return '<div class="pin' + (sel ? ' sel' : '') + '" style="background:' + colorOf(p) + '">' + glyphOf(p) + '</div>'; }
@@ -809,6 +815,7 @@ function render(){
       if (WKIND[p.k] && /^(paddle|whitewater|surf)$/.test(p.cat)) sub = p.t.route_type || wkLabel(p);
       if (p.x && WKIND[p.k]) sub += ' · ' + wkLabel(p);
       if (p.cat === 'climb') sub = climbSub(p);
+      if (p.cat === 'river') sub = riverSub(p);
       if (p.cat === 'bike') sub = bikeKinds(p).bmx ? 'BMX / pump track' : 'Bike park';
       if (p.cat === 'skate') sub = skateSub(p);
       if (p.cat === 'skate' && p.t.lit === 'yes') tags.push('<span class="tg">💡 Lit</span>');
@@ -834,7 +841,7 @@ function render(){
   // zoomed in (or when you've picked a filter for them). Pins that would sit on top of each other are
   // skipped -- the feed still lists them -- and the rarer, more useful kinds win the spot.
   var keep = {}, grid = {}, close = map.getZoom() >= PIN_ZOOM || FSEL.length > 0;
-  var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','skate','surf','whitewater','paddle','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic','parking'];
+  var PRI = ['hotspring','cabin','ski','camp','trailhead','dog','climb','bike','skate','surf','whitewater','paddle','river','beach','launch','lift','wc','water','trail','run','park','discgolf','view','picnic','parking'];
   // Once trail lines are drawn (zoomed in), the lines stand in for trail / run / lift pins.
   var linesOn = map.getZoom() >= LINES_ZOOM && !w;
   var placed = list.filter(function(x){ return (MAJOR[x.p.cat] || close) && !(linesOn && WLINE.test(x.p.cat) && x.p.id !== SEL && SHAPES[tileOf(x.p)] && typeof SHAPES[tileOf(x.p)] === 'object' && SHAPES[tileOf(x.p)][x.p.id]); }).slice(0, MAX_SHOWN * 2).sort(function(a, b){ return (PRI.indexOf(a.p.cat) - PRI.indexOf(b.p.cat)) || (a.d - b.d); }).filter(function(x){
@@ -878,7 +885,7 @@ var FGROUPS = [
   ['Skate & wheels', ['skate', 'sk_board', 'sk_scooter', 'sk_inline', 'bk_bmx']],
   ['Climbing', ['climb', 'cl_sport', 'cl_trad', 'cl_boulder', 'cl_ice', 'cl_ferrata', 'cl_gym']],
   ['Snow', ['ski', 'ski_alpine', 'ski_xc', 'ski_tour', 'ski_bc', 'shoe']],
-  ['Water', ['paddle', 'pd_canoe', 'pd_kayak', 'pd_sup', 'whitewater', 'surf', 'lake']],
+  ['Water', ['paddle', 'pd_canoe', 'pd_kayak', 'pd_sup', 'whitewater', 'river', 'surf', 'lake']],
   ['Riding & motorized', ['horse', 'snowmobile', 'atv']],
   ['Views & parks', ['hotspring', 'view', 'picnic', 'park']],
   ['Dogs', ['dog']],
@@ -951,6 +958,7 @@ function openPlace(id, fromMap){
     : p.cat === 'ski' ? SKI[skiKind(p) || 'alpine'].area
     : p.cat === 'bike' ? (bikeKinds(p).bmx ? 'BMX / pump track' : 'Bike park')
     : p.cat === 'skate' ? skateSub(p)
+    : p.cat === 'river' ? riverSub(p)
     : p.cat === 'dog' && t.dogkind ? DOGKIND[t.dogkind]
     : t.route_type ? t.route_type
     : /^(paddle|whitewater|surf)$/.test(p.cat) && WKIND[p.k] ? wkLabel(p)
@@ -1051,7 +1059,7 @@ function openPlace(id, fromMap){
   var dogHtml = dr ? '<div class="dogbox ' + dr.cls + '"><b>🐕 ' + esc(dr.long) + '</b>' + (t['dog:conditional'] ? '<div style="margin-top:4px">Conditions: ' + esc(t['dog:conditional']) + '</div>' : '')
       + (p.dog === 'park' && (t.fenced === 'yes' || t.barrier === 'fence') ? '<div style="margin-top:4px">Fenced</div>' : '') + (t.dog_water === 'yes' ? '<div style="margin-top:4px">Water fountain for dogs</div>' : '') + src + '</div>'
     : '<div class="dogbox unk"><b>🐕 Dog rules not listed</b><div style="margin-top:4px;color:var(--soft);font-size:12px">That doesn’t mean dogs are allowed. Check posted signs or ' + (t.operator ? esc(t.operator) : 'the operator') + '.</div></div>';
-  if (/^(lift|wc|water|parking)$/.test(p.cat) && !dr) dogHtml = '';
+  if (/^(lift|wc|water|parking|river)$/.test(p.cat) && !dr) dogHtml = '';
   var rsHtml = '';
   if (t.rs) {
     var rsurl = 'https://www.sitesandtrailsbc.ca/resource/' + encodeURIComponent(t.rs);
@@ -1080,7 +1088,7 @@ function openPlace(id, fromMap){
     + (web ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(web) + '">Website</a>' : '')
     + (book ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(book) + '">Book</a>' : '')
     + (t.fs_url && safeUrl(t.fs_url) ? '<a class="btn" target="_blank" rel="noopener noreferrer" href="' + esc(safeUrl(t.fs_url)) + '">Forest Service page</a>' : '')
-    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater)$/.test(p.cat) && hasKey('shapes', tileOf(p))) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
+    + ((p.type !== 'node' && p.type !== 'rdco' && p.type !== 'rmow') && (/^(trail|run|lift|park|ski|dog|beach|camp|discgolf|bike|paddle|whitewater|river)$/.test(p.cat) && hasKey('shapes', tileOf(p))) ? '<button class="btn" id="pl-shape">Show on map</button>' : '')
     + (!/^(node|way|relation)$/.test(p.type) ? '' : '<a class="btn" target="_blank" rel="noopener" href="https://www.openstreetmap.org/' + p.type + '/' + p.osm + '">Open in OpenStreetMap</a>') + '</div>'
     + '<div class="fsec">📷 Photos & GIFs</div><div id="pl-media">' + placeMediaHtml(p) + '</div>'
     + '<button class="btn" id="pl-addmedia" style="width:100%;margin-top:2px">📷 Add a photo or GIF</button>'
@@ -1095,7 +1103,7 @@ function openPlace(id, fromMap){
         + '<div style="font-size:11.5px;color:var(--soft);margin-top:4px;text-align:center">Adds it to your Activity and Trace (+10, plus the trail’s km).</div>' : '')
     + (ME ? '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" id="pl-bb" style="flex:1">⏰ Back by</button><button class="btn" id="pl-news" style="flex:1">💬 Hometown note</button></div>' : '')
     + (WALK_CATS.test(p.cat) && WALK_PETS && WALK_PETS.length ? '<button class="btn" id="pl-walk" style="width:100%;margin-top:8px">🐕 Log a dog walk here</button>' : '')
-    + (/^(paddle|whitewater|surf|launch)$/.test(p.cat) || p.x ? '<div class="note">🌊 Water levels, tides and swell change daily. Check river flow or the surf forecast, wear a PFD, and scout rapids you don’t know.</div>' : '')
+    + (/^(paddle|whitewater|surf|launch|river)$/.test(p.cat) || p.x ? '<div class="note">🌊 Water levels, tides and swell change daily. Check river flow or the surf forecast, wear a PFD, and scout rapids you don’t know.</div>' : '')
     + (GOVSRC[p.type] ? '<div class="note">' + GOVSRC[p.type] + '</div>' : '')
     + '<div class="note">Details come from ' + (p.type === 'rstbc' ? 'Recreation Sites and Trails BC' : p.type === 'usfs' ? 'the USDA Forest Service' : p.type === 'nps' ? 'the National Park Service' : GOVSRC[p.type] ? 'government open data' : 'OpenStreetMap, edited by volunteers,') + ' and can be out of date. Trail conditions, closures and fire bans change — check ' + (p.rg === 'us' ? 'the ranger district or park' : 'the operator or BC Parks') + ' before you go.</div>'
     + '<button class="btn" id="pl-x" style="width:100%;margin-top:12px">Close</button>';
