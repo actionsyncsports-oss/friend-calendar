@@ -9598,7 +9598,7 @@ document.getElementById('gear-btn').addEventListener('click', function(){ locati
   // Phone notifications live in Alerts (the header's Notifications opens it) -- not listed twice.
   var calMenu = [{ icon:'🎨', label:'Appearance', onClick:function(){ openAppearance(); } }];
   if (!isStandalone() && (isIos() || _installEvt)) calMenu.push({ icon:'📲', label:'Install app', onClick:function(){ document.getElementById('install-btn').click(); } });
-  calMenu.push({ icon:'↩', label:'Sign out', onClick:function(){ if (AS.auth.isSignedIn()) AS.auth.signOut().then(function(){ location.reload(); }); } });
+  // Sign out comes from the shared header menu itself.
   ASHeader.mount(host, { app:'calendar', slot:[tb], theme:'auto', menu:calMenu,
     onSignIn:function(){ var g = document.getElementById('auth-gate'), i = g && g.querySelector('input'); if (g) g.style.display = 'block'; if (i) i.focus(); } });
 })();
