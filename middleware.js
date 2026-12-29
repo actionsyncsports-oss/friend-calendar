@@ -40,6 +40,8 @@ function canonical(url, host) {
   return '<https://' + own + path + (qs ? '?' + qs : '') + '>; rel="canonical"';
 }
 // Let the page through as it is, plus headers (what @vercel/functions' next() does).
+// vercel.json's X-Robots-Tag doesn't reach pages that pass through here, so they get it here too.
+function seo(url, host) { const h = { link: canonical(url, host) }; if (!host.endsWith('actionsync.com')) h['x-robots-tag'] = 'noindex'; return h; }
 function pass(headers) { return new Response(null, { headers: Object.assign({ 'x-middleware-next': '1' }, headers) }); }
 
 export default async function middleware(request) {
@@ -49,7 +51,7 @@ export default async function middleware(request) {
     // e.g. /outdoors/?at=… on calendar.actionsync.com → map.actionsync.com/outdoors/?at=…
     const page = url.pathname.replace(/\//g, ''), own = PAGE_HOST[page];
     if (own && host.endsWith('actionsync.com') && host !== own) return Response.redirect('https://' + own + '/' + page + '/' + url.search, 302);
-    return pass({ link: canonical(url, host) });
+    return pass(seo(url, host));
   }
   if (HOME[host]) {
     const to = HOME[host];
@@ -71,7 +73,7 @@ export default async function middleware(request) {
   // Same for the Outdoors map (ActionSync's outdoor-rec map), which lives in /outdoors/ of this repo.
   if (url.hostname.indexOf('outdoors') !== -1) return Response.redirect(new URL('/outdoors/', url), 302);
   const from = (url.searchParams.get('from') || '').trim().slice(0, 40);
-  if (!from) return pass({ link: canonical(url, host) });
+  if (!from) return pass(seo(url, host));
 
   const res = await fetch(new URL('/index.html', request.url));
   let html = await res.text();
@@ -86,5 +88,5 @@ export default async function middleware(request) {
     .replace(/<meta property="og:description" content=".*?"\/>/, '<meta property="og:description" content="' + desc + '"/>')
     .replace(/<meta name="description" content=".*?"\/>/, '<meta name="description" content="' + desc + '"/>');
 
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', link: canonical(url, host) } });
+  return new Response(html, { headers: Object.assign({ 'content-type': 'text/html; charset=utf-8' }, seo(url, host)) });
 }
