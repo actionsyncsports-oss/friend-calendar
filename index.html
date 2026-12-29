@@ -2615,8 +2615,8 @@ document.getElementById('avail-next').addEventListener('click', renderAvailForm)
 /* ---------------- SET SOMETHING UP (propose a plan) ---------------- */
 var _planSource = null;   // a business event this plan form was opened from (for the business's "plans made" total)
 var _planBiz = null;      // a followed place this plan form was opened from (a suggestion with no event)
-// Where a plan started (SQL 136, for the business's dashboard + billing): 'event_page' | 'qr' | 'suggestion'
-// ('profile' / 'invite' have no button yet). Suggestion plans are never billed, so they must say so.
+// Where a plan started (SQL 136, for the business's dashboard + billing): 'event_page' | 'qr' | 'suggestion' |
+// 'profile' ("Make a plan here" on a business page). No invite-chain flow ('invite') for now. Suggestion plans are never billed, so they must say so.
 var _planVia = null;
 var _qrArrival = {};      // ids (event / business) this visit arrived at from a printed QR code
 // Business analytics: a plan at a place you follow that isn't from one of its events (those the server
@@ -2793,7 +2793,7 @@ function renderPlanForm(date, start, end, whoIds, openIds, place, opts){
     if (!invited.length && visibleTo !== 'public') { err.textContent = 'Invite at least one person.'; return; }
     var rsvps = {}; rsvps[viewerId] = 'going';
     invited.forEach(function(id){ rsvps[id] = 'invited'; });
-    var plan = { id:newId('plan'), sourceEvent:_planSource, sourceBiz:(!_planSource && _planVia === 'suggestion' && _planBiz) ? _planBiz.id : null, sourceVia:(_planSource || _planBiz) ? _planVia : null, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
+    var plan = { id:newId('plan'), sourceEvent:_planSource, sourceBiz:(!_planSource && _planVia && _planBiz) ? _planBiz.id : null, sourceVia:(_planSource || _planBiz) ? _planVia : null, date:date, start:s, end:e, title:title, item: document.getElementById('plan-item').value || null, area: document.getElementById('plan-where').value.trim(),
                  spot: document.getElementById('plan-spot').value.trim(), notes: [meetFirstNote(), document.getElementById('plan-notes').value.trim()].filter(Boolean).join(' — '), creatorId:viewerId, rsvps:rsvps, visibleTo:visibleTo,
                  createdAt:nowIso(), rsvpUpdatedAt:{},
                  placeId:mapPlace ? mapPlace.id : null, placeName:mapPlace ? mapPlace.name : '', lat:mapPlace ? mapPlace.lat : null, lng:mapPlace ? mapPlace.lng : null };
@@ -4946,6 +4946,16 @@ function setFollow(bid, on, card){
     return true;
   });
 }
+// "Make a plan here" on a business's page: its name as the spot, friends free that day picked (SQL 136: 'profile',
+// or 'qr' if this visit came from its printed QR code).
+function planAtBiz(j){
+  var date = openDate && openDate >= TODAY ? openDate : TODAY;
+  var who = activeIds().filter(function(i){ return i !== viewerId && windowsFor(i, date).length; });
+  renderPlanForm(date, 18, 21, who, [], j.town || areaOf(viewerId));
+  _planBiz = { id:j.id, name:j.name }; _planVia = _qrArrival[j.id] ? 'qr' : 'profile';
+  var t = document.getElementById('plan-title'); if (t && !t.value) t.value = 'At ' + j.name;
+  var spot = document.getElementById('plan-spot'); if (spot) spot.value = j.name;
+}
 // via: 'event_page' from the event's own page or a My spots card ('qr' if this visit came from its printed
 // QR code, or its business's).
 function invitePubEvent(ev, bizName, via, bizId){
@@ -5064,6 +5074,7 @@ function openBizPage(id){
     function draw(){
       var fol = isFollowing(j.id) || j.following;
       card.innerHTML = '<div class="bizhead">' + bizLogo(j) + '<div><div class="nm">' + esc(j.name) + ' <span style="color:var(--good)">✓</span></div><div class="sub">' + esc([j.town, j.followers + ' follower' + (j.followers === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div></div>'
+        + (mine ? '' : '<button class="btn ghost" id="bp-plan" style="width:100%;margin:4px 0 0">📅 Make a plan here</button>')
         + (mine ? '' : '<button class="btn' + (fol ? ' ok' : '') + '" id="bp-fol" style="width:100%;margin:4px 0 8px">' + (fol ? 'Following ✓' : 'Follow ' + esc(j.name)) + '</button>'
                + '<div style="font-size:12px;color:var(--soft);margin-bottom:8px">' + (fol ? 'Their events show in My spots (the switch at the top of the main screen).' : 'Follow to see their events in My spots. They never see who follows.') + '</div>')
         + (j.hours ? '<div class="sec">Opening hours</div><div style="font-size:14px">' + openHoursLines(j.hours).map(esc).join('<br/>') + '</div>' : '')
@@ -5073,6 +5084,8 @@ function openBizPage(id){
       document.getElementById('bp-x').addEventListener('click', closeSheet);
       document.getElementById('bp-share').addEventListener('click', function(){ openPoster({ follow:true }, { id:j.id, name:j.name, photo:j.photo, town:j.town }, function(){ openBizPage(id); }); });
       card.querySelectorAll('[data-bpe]').forEach(function(c){ c.addEventListener('click', function(){ openPubEvent(c.dataset.bpe); }); });
+      var pb = document.getElementById('bp-plan');
+      if (pb) pb.addEventListener('click', function(){ planAtBiz(j); });
       var fb = document.getElementById('bp-fol');
       if (fb) fb.addEventListener('click', function(){ var on = !fol; fb.disabled = true; setFollow(j.id, on, { id:j.id, name:j.name, photo:j.photo, business_type:j.type, town:j.town }).then(function(ok){
         fb.disabled = false; if (!ok) return; j.following = on; j.followers += on ? 1 : -1;
