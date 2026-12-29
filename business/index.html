@@ -378,6 +378,14 @@ function renderDash(app){
   if (TAB === 'counter') bindCounter(app);
   if (TAB === 'spots') bindSponsor(app);
   if (TAB === 'place') bindBizProfile(app);
+  if (OPEN_EDIT && TAB === 'place') {
+    var oe = OPEN_EDIT; OPEN_EDIT = null;
+    setTimeout(function(){
+      if (oe === 'photos') { var ps = $$('.sec', app).filter(function(x){ return x.textContent === 'Photos'; })[0]; if (ps) ps.scrollIntoView({ block:'start' }); return; }
+      if (oe === 'about' || oe === 'menu') { if (D.bp !== false) (oe === 'menu' ? menuForm : aboutForm)(); return; }
+      ({ hours:hoursForm, offers:offersForm, place:placeForm })[oe]();
+    }, 0);
+  }
 }
 function leftCounts(){
   var st = D.stats || {}, run = (D.bounties || []).filter(function(y){ return y.active && y.ends >= TODAY; }).length;
@@ -1354,6 +1362,10 @@ function placeFill(){
   }).then(function(){ _placeTried.busy = 0; }, function(){ _placeTried.busy = 0; });
 }
 /* ---------------- start ---------------- */
+// ?edit=about|photos|menu|hours|offers|place opens that editor in Your place (Profile and other apps link here, so there's one editor).
+var OPEN_EDIT = null;
+(function(){ try { var e = new URLSearchParams(location.search).get('edit');
+  if (/^(about|photos|menu|hours|offers|place)$/.test(e || '')) { OPEN_EDIT = e; TAB = 'place'; history.replaceState(null, '', location.pathname + '#place'); } } catch (x) {} })();
 (function(){ try { var q = new URLSearchParams(location.search), rc = q.get('redeem'); if (rc) { COUNTER.code = rc.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8); COUNTER.auto = true; TAB = 'counter'; history.replaceState(null, '', location.pathname + '#counter'); } } catch (e) {} })();
 if (window.ASHeader) ASHeader.mount('#as-header', { app:'business', title:'Business', theme:'auto', onSignIn:signInSheet });
 window.addEventListener('hashchange', function(){ var t = (location.hash || '').replace('#', ''); if (t && t !== TAB && TABS.some(function(x){ return x[0] === t; })) { TAB = t; render(); } });
