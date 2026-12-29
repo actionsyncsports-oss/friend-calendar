@@ -1,7 +1,7 @@
 {
   "id": "/messenger/",
-  "name": "ActionSync Messenger",
-  "short_name": "Messenger",
+  "name": "ActionSync Chat",
+  "short_name": "Chat",
   "description": "Chats for your plans, groups, trips, events and Gear deals. End-to-end encrypted.",
   "start_url": "/messenger/",
   "scope": "/messenger/",
