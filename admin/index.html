@@ -77,6 +77,21 @@
   .ovl{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:9;padding:12px}
   .ovl .sheet{background:var(--card);color:var(--ink);border-radius:18px;padding:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto}
   .ev{border-top:1px solid var(--rule);padding:8px 0;font-size:14px}.ev:first-child{border-top:none}
+  /* Analytics */
+  .tile.an{cursor:default}.tile .dl{display:block;font-style:normal;font-size:12px;color:var(--soft);margin-top:2px}.tile .dl.up{color:var(--good)}.tile .dl.dn{color:var(--busy)}
+  .bars{margin:4px 0 8px}.bar{display:grid;grid-template-columns:minmax(90px,38%) 1fr 3.2em;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+  .bar .bl{color:var(--ink)}.bar .bt{height:10px;background:var(--paper);border-radius:5px;overflow:hidden}.bar .bt i{display:block;height:100%;background:var(--accent);border-radius:5px}.bar .bn{text-align:right;font-weight:700}
+  .two{display:grid;grid-template-columns:1fr;gap:0 18px}@media(min-width:720px){.two{grid-template-columns:1fr 1fr}}
+  .cols{display:flex;align-items:flex-end;gap:2px;height:130px;padding:6px 0;border-bottom:1px solid var(--rule)}
+  .cols>div{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;cursor:pointer;min-width:0}
+  .cols i{display:block;width:100%;max-width:26px;background:var(--accent);border-radius:3px 3px 0 0}.cols>div:hover i{opacity:.75}
+  .cols.wk{height:150px}.cols.wk span{font-size:11px;color:var(--soft);margin-top:4px;white-space:nowrap}
+  .colax{display:flex;justify-content:space-between;font-size:12px;color:var(--soft);margin-top:3px}
+  .heat{display:grid;grid-template-columns:auto repeat(7,1fr);gap:3px;margin:8px 0;font-size:12px}
+  .heat .hh{text-align:center;color:var(--soft);font-weight:700}.heat .hl{color:var(--soft);padding-right:6px;align-self:center}
+  .heat .hc{min-height:30px;border-radius:6px;background:var(--paper);display:grid;place-items:center;font-weight:700}
+  .brow{display:flex;gap:12px;align-items:center;width:100%;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
+  .brow .bnum{font:400 22px var(--serif);min-width:2.6em;text-align:right}.brow .t,.brow .m{display:block}
 </style>
 </head>
 <body>
@@ -137,13 +152,13 @@
   }
   function flagPill(uid){ return FLAGS[uid] ? '<span class="pill flagpill">🚩 Flagged</span>' : ''; }
   // One admin app for every ActionSync app: Friend Calendar, the Outdoors map and the ActionSync app share one database.
-  var TABS = [['ov', 'Overview'], ['flags', 'Reports'], ['apps', 'Business apps'], ['biz', 'Businesses'], ['upd', 'Spot updates'], ['content', 'Map posts'], ['users', 'Users'], ['resp', 'Responders'], ['inc', 'Incidents'], ['tips', 'Tips'], ['set', 'Settings']];
+  var TABS = [['ov', 'Overview'], ['flags', 'Reports'], ['apps', 'Business apps'], ['biz', 'Businesses'], ['an', 'Analytics'], ['upd', 'Spot updates'], ['content', 'Map posts'], ['users', 'Users'], ['resp', 'Responders'], ['inc', 'Incidents'], ['tips', 'Tips'], ['set', 'Settings']];
   function draw(){
     if (view) return drawProfile();
     main.innerHTML = '<nav class="tabs" aria-label="Sections">' + TABS.map(function(t){ return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</button>'; }).join('') + '</nav><div id="list"><div class="empty">Loading…</div></div>';
     var on = main.querySelector('.tabs .on'); if (on && on.scrollIntoView) on.scrollIntoView({ inline:'center', block:'nearest' });
     try { localStorage.setItem('fc-admin-tab', tab); } catch (e) {}
-    ({ ov:loadOv, flags:loadFlagQ, apps:loadApps, biz:loadBiz, upd:loadUpd, content:loadMc, users:loadUsers, resp:loadResp, inc:loadInc, tips:loadTips, set:loadSet }[tab] || loadOv)();
+    ({ ov:loadOv, flags:loadFlagQ, apps:loadApps, biz:loadBiz, an:loadAn, upd:loadUpd, content:loadMc, users:loadUsers, resp:loadResp, inc:loadInc, tips:loadTips, set:loadSet }[tab] || loadOv)();
   }
   // ---------- Shared helpers for the ActionSync sections ----------
   // A bottom sheet instead of prompt()/confirm(): those are clumsy on a phone and some browsers block them.
@@ -201,7 +216,8 @@
       cnt(sb.from('sports_incident_reports').select('id', { count:'exact', head:true }).eq('status', 'submitted')),
       cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).eq('status', 'active').in('kind', ['closed', 'fire', 'hazard']).gte('created_at', since)),
       cnt(sb.from('place_updates').select('id', { count:'exact', head:true }).gte('created_at', new Date(Date.now() - 7 * 86400000).toISOString())),
-      sb.rpc('as_report_inbox_named')
+      sb.rpc('as_report_inbox_named'),
+      sb.rpc('as_admin_biz_stats', { p_days:30, p_tz:anTz() })
     ]).then(function(a){
       var el = document.getElementById('list'); if (!el) return;
       var o = (a[0].data && a[0].data.ok !== false) ? a[0].data : {}, flags = a[1].data || [], urgent = flags.filter(function(f){ return f.severity === 'dangerous'; }).length;
@@ -217,6 +233,7 @@
         + '</div><h2>ActionSync</h2><div class="tiles">'
         + tile(o.users, 'Accounts' + (o.users_this_week ? ' · +' + o.users_this_week + ' this week' : ''), 'users')
         + tile(o.businesses, 'Business profiles', 'biz')
+        + tile(a[8] && !a[8].error && a[8].data ? ((a[8].data.totals || {}).plan || 0) + ((a[8].data.totals || {}).going || 0) : null, 'Plans & going at businesses (30 days)', 'an')
         + tile(o.field_logs, 'Conditions reports', 'content')
         + tile(a[6], 'Spot updates this week', 'upd')
         + tile(o.sessions, 'Adventures recorded', 'ov')
@@ -677,6 +694,148 @@
     });
   }
 
+  // ---------- Business analytics (SQL 123: as_admin_biz_stats, written by the Business chat) ----------
+  // Admin keeps no counters of its own: everything here is read from that one call. Counts only, never people.
+  // A second call with twice the window gives "the window before" for the ↑/↓ arrows.
+  // Labels match the business dashboard's Stats tab.
+  var AN = { days:30, data:null, prev:null, err:null, trend:'looks', sort:'total' };
+  var AN_K = [['open', 'opens of business pages and events'], ['scan', 'of those from QR codes'], ['map_click', 'taps on business pins, events and bounties on the map'],
+    ['suggest_shown', 'times a business came up as a suggestion'], ['suggest_tap', 'suggestions tapped'], ['plan', 'plans made with friends'], ['going', 'people going'],
+    ['signup', 'sign-ups'], ['follow', 'follows'], ['unfollow', 'unfollows'], ['claim', 'bounty claims'], ['approve', 'claims OK’d'], ['redeem', 'bounty rewards given'],
+    ['listing_view', 'Gear & Makers listing views'], ['sponsor_view', 'sponsored-area views']];
+  var AN_SHORT = { open:'opens', scan:'from QR', map_click:'map taps', suggest_shown:'in suggestions', suggest_tap:'suggestions tapped', plan:'plans', going:'going', signup:'sign-ups',
+    follow:'follows', unfollow:'unfollows', claim:'claims', approve:'OK’d', redeem:'rewards given', listing_view:'listing views', sponsor_view:'sponsored views' };
+  var AN_SRC = { qr:'QR codes', link:'shared links', map:'the map', suggestion:'suggestions', following:'following', calendar:'the calendar', app:'the app', counter:'at the counter',
+    gear:'Gear', makers:'Makers', spots:'Spots', search:'search' };
+  var AN_TREND = [['looks', 'Looks', ['open', 'map_click']], ['plans', 'Plans & going', ['plan', 'going']], ['sugg', 'Suggestions', ['suggest_shown']], ['follows', 'Follows', ['follow']],
+    ['bounty', 'Claims & rewards', ['claim', 'redeem']], ['all', 'Everything', null]];
+  var AN_SORT = [['total', 'Total'], ['open', 'Opens'], ['scan', 'QR'], ['map_click', 'Map'], ['suggest_shown', 'Suggestions'], ['plan', 'Plans'], ['going', 'Going'], ['follow', 'Follows'], ['claim', 'Claims'], ['redeem', 'Rewards']];
+  var BLOCKS = ['Early (5–9am)', 'Morning (9am–noon)', 'Midday (noon–2pm)', 'Afternoon (2–5pm)', 'Evening (5–9pm)', 'Night (9pm–5am)'];
+  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
+  function anTz(){ try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } }
+  function kLabel(k){ for (var i = 0; i < AN_K.length; i++) if (AN_K[i][0] === k) return AN_K[i][1]; return k; }
+  function sumC(c, ks){ c = c || {}; return (ks || Object.keys(c)).reduce(function(a, k){ return a + (c[k] || 0); }, 0); }
+  function anLine(c){ c = c || {}; var ks = Object.keys(c).filter(function(k){ return c[k]; }); ks.sort(function(a, b){ return AN_K.findIndex(function(x){ return x[0] === a; }) - AN_K.findIndex(function(x){ return x[0] === b; }); });
+    return ks.map(function(k){ return c[k] + ' ' + (AN_SHORT[k] || k); }).join(' · ') || 'Nothing yet'; }
+  // Horizontal bars: items = [[label, n]], n null = 1 or 2 ("<3").
+  function anBars(items){
+    var max = items.reduce(function(a, x){ return Math.max(a, x[1] || 0); }, 0);
+    return '<div class="bars">' + items.map(function(x){
+      var w = x[1] == null ? 2 : max ? Math.max(x[1] ? 3 : 0, Math.round(x[1] / max * 100)) : 0;
+      return '<div class="bar"><span class="bl">' + esc(x[0]) + '</span><span class="bt"><i style="width:' + w + '%"></i></span><span class="bn">' + (x[1] == null ? '&lt;3' : x[1]) + '</span></div>';
+    }).join('') + '</div>';
+  }
+  function blockBars(o){ o = o || {}; return anBars(BLOCKS.map(function(l, i){ return [l, o[i] === undefined ? 0 : o[i]]; })); }
+  function dayBars(o){ o = o || {}; return anBars(DOW_ORDER.map(function(d){ return [DOW_LONG[d], o[d] === undefined ? 0 : o[d]]; })); }
+  function topKey(o){ var best = null, bn = 0; Object.keys(o || {}).forEach(function(k){ if (o[k] != null && o[k] > bn) { bn = o[k]; best = Number(k); } }); return best; }
+  function heatGrid(cells){
+    if (!cells || !cells.length) return '';
+    var g = {}, mx = 0; cells.forEach(function(c){ g[c.dow + ':' + c.block] = c.n; if (c.n) mx = Math.max(mx, c.n); });
+    return '<div class="heat"><div></div>' + DOW_ORDER.map(function(d){ return '<div class="hh">' + DOW[d] + '</div>'; }).join('')
+      + BLOCKS.map(function(l, b){ return '<div class="hl">' + esc(l.replace(/ \(.*/, '')) + '</div>' + DOW_ORDER.map(function(d){
+        var k = d + ':' + b, n = g[k];
+        if (!(k in g)) return '<div class="hc"></div>';
+        if (n == null) return '<div class="hc" style="background:var(--accent-bg)">&lt;3</div>';
+        var pc = Math.round(20 + n / mx * 70);
+        return '<div class="hc" style="background:color-mix(in srgb, var(--accent) ' + pc + '%, transparent)' + (pc > 55 ? ';color:#fff' : '') + '">' + n + '</div>';
+      }).join(''); }).join('') + '</div>';
+  }
+  function loadAn(){
+    var el = document.getElementById('list'); if (!el) return;
+    AN.data = null; AN.err = null; drawAn();
+    var tz = anTz(), two = AN.days * 2 <= 365;
+    Promise.all([
+      sb.rpc('as_admin_biz_stats', { p_days:AN.days, p_tz:tz }),
+      two ? sb.rpc('as_admin_biz_stats', { p_days:AN.days * 2, p_tz:tz }) : Promise.resolve(null)
+    ]).then(function(a){
+      if (a[0].error || !a[0].data) { AN.err = a[0].error ? a[0].error.message : 'Nothing came back.'; AN.data = null; }
+      else { AN.data = a[0].data; AN.prev = null;
+        if (a[1] && !a[1].error && a[1].data) { var t2 = a[1].data.totals || {}, t1 = AN.data.totals || {}, p = {}; Object.keys(t2).forEach(function(k){ p[k] = Math.max(0, (t2[k] || 0) - (t1[k] || 0)); }); AN.prev = p; } }
+      drawAn();
+    }, function(e){ AN.err = (e && e.message) || 'No connection'; drawAn(); });
+  }
+  function drawAn(){
+    var el = document.getElementById('list'); if (!el || tab !== 'an') return;
+    var chips = '<div class="chips">' + [[7, 'Last 7 days'], [30, '30 days'], [90, '90 days'], [365, 'Year']].map(function(x){
+      return '<button data-and="' + x[0] + '" class="' + (AN.days === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    if (AN.err) { el.innerHTML = '<h2>Business analytics</h2>' + chips + '<div class="err">' + esc(/as_admin_biz_stats/.test(AN.err) ? 'Analytics needs database section 123. Run it in Supabase, then Refresh.' : AN.err) + '</div>'; return; }
+    if (!AN.data) { el.innerHTML = '<h2>Business analytics</h2>' + chips + '<div class="empty">Loading…</div>'; return; }
+    var d = AN.data, t = d.totals || {}, P = AN.prev, pw = d.plan_when || {}, mw = d.made_when || {};
+    function tot(k){ return t[k] || 0; }
+    function delta(k){
+      if (!P) return ''; var a = tot(k), b = P[k] || 0; if (!a && !b) return '';
+      if (a === b) return '<em class="dl">same as the ' + AN.days + ' days before</em>';
+      return '<em class="dl ' + (a > b ? 'up' : 'dn') + '">' + (a > b ? '↑ ' : '↓ ') + Math.abs(a - b) + ' vs the ' + AN.days + ' days before</em>';
+    }
+    var known = AN_K.map(function(k){ return k[0]; });
+    var shown = AN_K.filter(function(k){ return k[0] in t || k[0] in (d.all_time || {}) || ['open', 'scan', 'map_click', 'suggest_shown', 'plan', 'going', 'follow', 'redeem'].indexOf(k[0]) !== -1; });
+    var extra = Object.keys(t).filter(function(k){ return known.indexOf(k) === -1; }).map(function(k){ return [k, k]; });
+    var counter = (d.sources || []).filter(function(s){ return s.kind === 'redeem' && s.source === 'counter'; }).reduce(function(a, s){ return a + (s.n || 0); }, 0);
+    var html = '<h2>Business analytics</h2>' + chips
+      + '<p class="hint">Every business on ActionSync together. Counts only, never who. One person tapping ten times counts once a day. Times are in your time zone (' + esc(d.tz || anTz()) + '). By day or time of day, “&lt;3” means 1 or 2.</p>'
+      + '<div class="tiles">' + shown.concat(extra).map(function(k){
+        return '<div class="tile an"><b>' + tot(k[0]) + '</b><span>' + esc(k[1]) + (k[0] === 'redeem' && counter ? ' (' + counter + ' at the counter)' : '') + '</span>' + delta(k[0]) + '</div>'; }).join('')
+      + '<div class="tile an"><b>' + (d.followers || 0) + '</b><span>follows of businesses right now</span></div></div>';
+    // How people found businesses
+    html += '<h2>How people found businesses</h2>' + anBars([['QR codes', tot('scan')], ['Shared links and the app', Math.max(0, tot('open') - tot('scan'))], ['The map', tot('map_click')], ['Suggestions tapped', tot('suggest_tap')]]);
+    var seen = tot('suggest_shown') + tot('map_click'), acted = tot('going') + tot('plan');
+    html += '<h2>From seeing a business to showing up</h2>' + anBars([['Came up (map, suggestions)', seen], ['Opened a page or event', tot('open')], ['Going or made a plan', acted], ['Signed up', tot('signup')]])
+      + (seen && acted ? '<p class="hint">About ' + Math.max(1, Math.round(acted / Math.max(seen, tot('open'), 1) * 100)) + ' in 100 who came across a business made it into a plan.</p>' : '');
+    // Trend over the window, by day (UTC days)
+    var tk = AN_TREND.filter(function(x){ return x[0] === AN.trend; })[0] || AN_TREND[0], days = [], dm = {};
+    (d.daily || []).forEach(function(r){ dm[r.day] = r.counts || {}; });
+    var nd = Math.min(AN.days, 365), today = new Date(); today.setUTCHours(12, 0, 0, 0);
+    for (var i = nd - 1; i >= 0; i--) { var dd = new Date(today.getTime() - i * 86400000), key = dd.toISOString().slice(0, 10); days.push([key, sumC(dm[key], tk[2])]); }
+    var mx = days.reduce(function(a, x){ return Math.max(a, x[1]); }, 0), sum = days.reduce(function(a, x){ return a + x[1]; }, 0);
+    html += '<h2>Day by day</h2><div class="chips">' + AN_TREND.map(function(x){ return '<button data-ant="' + x[0] + '" class="' + (AN.trend === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>'
+      + '<div class="cols" role="img" aria-label="' + esc(tk[1] + ': ' + sum + ' over ' + nd + ' days') + '">' + days.map(function(x){
+        var lab = new Date(x[0] + 'T12:00:00Z').toLocaleDateString('en', { month:'short', day:'numeric', timeZone:'UTC' });
+        return '<div title="' + esc(lab + ': ' + x[1]) + '"><i style="height:' + (mx ? Math.max(x[1] ? 4 : 1, Math.round(x[1] / mx * 100)) : 1) + '%"></i></div>'; }).join('') + '</div>'
+      + '<div class="colax"><span>' + esc(new Date(days[0][0] + 'T12:00:00Z').toLocaleDateString('en', { month:'short', day:'numeric', timeZone:'UTC' })) + '</span><span>' + sum + ' in all · busiest day ' + mx + '</span><span>today</span></div>'
+      + '<p class="hint">Days run midnight to midnight UTC. Tap or hover a day for its count.</p><div id="an-day"></div>';
+    // Last 12 weeks
+    var wk = d.weekly || [];
+    if (wk.length) {
+      var wmx = wk.reduce(function(a, w){ return Math.max(a, sumC(w.counts, tk[2])); }, 0);
+      html += '<h2>Last 12 weeks</h2><div class="cols wk">' + wk.map(function(w, j){
+        var n = sumC(w.counts, tk[2]); return '<div data-anw="' + j + '" title="' + esc(w.week) + '"><i style="height:' + (wmx ? Math.max(n ? 4 : 1, Math.round(n / wmx * 100)) : 1) + '%"></i><span>' + esc(new Date(w.week + 'T12:00:00').toLocaleDateString('en', { month:'short', day:'numeric' })) + '</span></div>'; }).join('')
+        + '</div><p class="hint">' + esc(tk[1]) + ' each week. Tap a week for everything that week.</p><div id="an-wk"></div>';
+    }
+    // When plans are made, and when people plan to come
+    var mb = topKey(mw.plans), md = topKey(mw.plan_days);
+    html += '<h2>When people make plans</h2>'
+      + (mb != null || md != null ? '<p class="hint">Most plans get made ' + esc([md != null ? 'on ' + DOW_LONG[md] + 's' : '', mb != null ? 'in the ' + BLOCKS[mb].replace(/ \(.*/, '').toLowerCase() : ''].filter(Boolean).join(', ')) + '. The moment someone makes the plan or says they’re going.</p>' : '<p class="hint">Not enough plans yet to show a pattern.</p>')
+      + '<div class="two"><div>' + dayBars(mw.plan_days) + '</div><div>' + blockBars(mw.plans) + '</div></div>';
+    var bb = topKey(pw.blocks), bd = topKey(pw.days);
+    html += '<h2>When people plan to show up</h2>'
+      + (bb != null || bd != null ? '<p class="hint">Busiest: ' + esc([bd != null ? DOW_LONG[bd] + 's' : '', bb != null ? 'the ' + BLOCKS[bb].replace(/ \(.*/, '').toLowerCase() : ''].filter(Boolean).join(', ')) + '. From the times on plans and “going”.</p>' : '<p class="hint">Not enough plans yet to show a pattern.</p>')
+      + '<div class="two"><div>' + dayBars(pw.days) + '</div><div>' + blockBars(pw.blocks) + '</div></div>' + heatGrid(pw.cells);
+    html += '<h2>When people look businesses up</h2><p class="hint">Opens, QR scans and map taps.</p><div class="two"><div>' + dayBars(mw.look_days) + '</div><div>' + blockBars(mw.looks) + '</div></div>';
+    // Each business
+    var bz = (d.businesses || []).slice(), sk = AN.sort;
+    bz.sort(function(a, b){ return sk === 'total' ? (b.total || 0) - (a.total || 0) : ((b.counts || {})[sk] || 0) - ((a.counts || {})[sk] || 0) || (b.total || 0) - (a.total || 0); });
+    html += '<h2>Each business (' + bz.length + ')</h2><div class="chips">' + AN_SORT.map(function(x){ return '<button data-ans="' + x[0] + '" class="' + (sk === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>'
+      + (bz.length ? bz.map(function(b){
+        var n = sk === 'total' ? (b.total || 0) : ((b.counts || {})[sk] || 0);
+        return '<button class="card brow" data-prof="' + esc(b.id) + '"><span class="bnum">' + n + '</span><span><span class="t">' + esc(b.name || 'Business') + '</span><span class="m">' + esc([bizType(b.type), anLine(b.counts)].filter(Boolean).join(' · ')) + '</span></span></button>'; }).join('')
+        + '<div class="acts"><button class="btn g sm" id="an-csv">Download as a spreadsheet</button></div>'
+        : '<div class="empty">Nothing in this window yet.</div>')
+      + '<p class="hint">The top 200 businesses. Each event, special and bounty is on that business’s own dashboard; the platform view doesn’t split them out yet.</p>';
+    el.innerHTML = html;
+    el.querySelectorAll('.cols:not(.wk)>div').forEach(function(c, j){ c.addEventListener('click', function(){ var x = days[j], o = document.getElementById('an-day'); if (o) o.innerHTML = '<div class="info">' + esc(new Date(x[0] + 'T12:00:00Z').toLocaleDateString('en', { weekday:'long', month:'short', day:'numeric', timeZone:'UTC' })) + ': ' + esc(anLine(dm[x[0]])) + '</div>'; }); });
+    el.querySelectorAll('[data-anw]').forEach(function(c){ c.addEventListener('click', function(){ var w = wk[Number(c.dataset.anw)], o = document.getElementById('an-wk'); if (!w || !o) return;
+      var c2 = w.counts || {}; o.innerHTML = '<div class="info">Week of ' + esc(when(w.week + 'T12:00:00')) + ': ' + esc(Object.keys(c2).map(function(k){ return (c2[k] == null ? '<3' : c2[k]) + ' ' + (AN_SHORT[k] || k); }).join(' · ') || 'Nothing that week') + '</div>'; }); });
+    var csv = document.getElementById('an-csv');
+    if (csv) csv.addEventListener('click', function(){
+      var ks = AN_K.map(function(k){ return k[0]; }), cell = function(v){ v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var rows = [['Business', 'Type', 'Total'].concat(ks.map(function(k){ return AN_SHORT[k] || k; }))];
+      bz.forEach(function(b){ rows.push([b.name, bizType(b.type), b.total || 0].concat(ks.map(function(k){ return (b.counts || {})[k] || 0; }))); });
+      var blob = new Blob([rows.map(function(r){ return r.map(cell).join(','); }).join('\n')], { type:'text/csv' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'actionsync-business-stats-' + AN.days + '-days-' + new Date().toISOString().slice(0, 10) + '.csv';
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    });
+  }
+
   // ---------- Full profile check ----------
   function bizType(t){ var l = t ? (TYPE_LABEL[t] || t) : ''; return l ? l.charAt(0).toUpperCase() + l.slice(1) : ''; }
   var TYPE_LABEL = { bar:'bar or pub', restaurant:'restaurant', cafe:'café', venue:'venue', gym:'gym or studio', shop:'shop', guide:'guide or outfitter', club:'club or league',
@@ -706,7 +865,7 @@
     return '';
   }
   function drawProfile(){
-    main.innerHTML = '<button class="back" id="bk">‹ Back to ' + (tab === 'apps' ? 'applications' : 'businesses') + '</button><div id="pv"><div class="empty">Loading the profile…</div></div>';
+    main.innerHTML = '<button class="back" id="bk">‹ Back to ' + (tab === 'apps' ? 'applications' : tab === 'an' ? 'analytics' : 'businesses') + '</button><div id="pv"><div class="empty">Loading the profile…</div></div>';
     document.getElementById('bk').addEventListener('click', function(){ view = null; draw(); });
     (view.P && !view.reload ? Promise.resolve({ data:view.P }) : sb.rpc('as_admin_business_profile', { p_user:view.user })).then(function(r){
       view.reload = false; if (r.data) view.P = r.data;
@@ -811,6 +970,9 @@
     else if ((x = e.target.closest('[data-ra]'))) reviewResp(x.dataset.ra, x.dataset.d);
     else if ((x = e.target.closest('[data-ir]'))) reviewInc(x.dataset.ir, x.dataset.d);
     else if ((x = e.target.closest('[data-sw]'))) toggle(x.dataset.sw, x.dataset.on === '1');
+    else if ((x = e.target.closest('[data-and]'))) { AN.days = Number(x.dataset.and); loadAn(); }
+    else if ((x = e.target.closest('[data-ant]'))) { AN.trend = x.dataset.ant; drawAn(); }
+    else if ((x = e.target.closest('[data-ans]'))) { AN.sort = x.dataset.ans; var y = window.scrollY; drawAn(); window.scrollTo(0, y); }
     var pf = e.target.closest('[data-prof]'); if (pf) { view = { user:pf.dataset.prof, picked:null }; window.scrollTo(0, 0); draw(); }
   });
   document.getElementById('refresh').addEventListener('click', function(){ if (me) draw(); });
