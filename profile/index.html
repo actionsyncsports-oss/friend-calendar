@@ -290,7 +290,7 @@ function draw(){
   var on = tabs.querySelector('.on'); if (on) tabs.scrollLeft = Math.max(0, on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
   var h = ({ me:isBiz() ? bizMeHtml : meHtml, likes:isBiz() ? bizOffersHtml : likesHtml, avoid:avoidHtml, activity:activityHtml, trace:traceHtml, photos:photosHtml, pets:function(){ return petsHtml() + kidsHtml(); },
     certs:certsHtml, gear:gearHtml, friends:friendsHtml, settings:settingsHtml })[TAB]();
-  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P27</div>';
+  document.getElementById('main').innerHTML = h + '<div class="stamp">Profile P28</div>';
   bind();
 }
 function go(tab){
@@ -362,6 +362,7 @@ function bizMeHtml(){
       + '<div class="err" id="ph-err"></div>'
       + '<div class="field" style="margin-top:6px"><label>Business name</label><input type="text" id="pf-name" maxlength="60" value="' + esc(NAME_DRAFT !== null ? NAME_DRAFT : nm) + '" placeholder="Your business name"/></div>'
       + '<button class="btn" id="pf-save"' + (NAME_DRAFT !== null && NAME_DRAFT.trim() && NAME_DRAFT.trim() !== nm ? '' : ' disabled') + '>Save name</button></div>';
+  h += '<div class="acts" style="margin-top:0"><a class="btn small" href="' + esc(CAL + '/?b=' + encodeURIComponent(ME.id)) + '">👀 See your public page</a></div>';
   if (!bizVerified()) h += '<div class="card" style="padding:12px 14px;background:var(--warn-bg)">⏳ <b>Waiting on review.</b><div class="note" style="margin:4px 0 0">Once an admin checks your place is real (usually a few days), you can fill in what you offer, hours, photos, menu and contact from the <a href="' + esc(URLS.business) + '">Business dashboard</a>.</div></div>';
   h += '<div class="sec">What we offer</div>' + (off.length ? '<div class="chips">' + off.slice(0, 12).map(function(k){ return '<span class="chip on">' + esc(bizCatLabel(k)) + '</span>'; }).join('') + (off.length > 12 ? '<button class="chip" data-go="likes">+' + (off.length - 12) + ' more</button>' : '') + '</div>' : '<div class="note">Nothing picked yet.</div>')
     + bizEdit('offers');
@@ -1311,7 +1312,7 @@ function drawBackByView(){
     + '<li>Try to reach ' + first + ': call, text or message.</li><li>Check with anyone who might be with them.</li>'
     + '<li>If you can’t reach them and you’re worried, call <b>911</b> (or your local emergency number). Say they’re overdue from <b>' + esc(b.where_text) + '</b>, due back at <b>' + esc(bbWhen(b.back_by)) + '</b>, and read them the note above.</li></ol>'
     + '<div class="note">You’ll get another alert as soon as ' + first + ' checks in.</div><div class="acts"><a class="btn small ghost" href="' + calOpen('friends') + '">Open Friend Calendar</a></div></div>';
-  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P27</div>';
+  h += BB_NOTE + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div><div class="stamp">Profile P28</div>';
   main.innerHTML = h;
   main.onclick = function(e){ var t = e.target.closest('[data-bb-back],[data-bb-add],[data-bb-cancel]'); if (t) bbClick(t); };
 }
@@ -1330,12 +1331,15 @@ function loadFriend(id){
     FR_PREVIEW ? c.from('map_media').select('id,privacy').eq('user_id', ME.id).then(function(r){ return r; }, function(){ return {}; }) : Promise.resolve({}),
     loadUpdates(id),
     // Suspended by an admin (SQL 137): show a plain "paused" page instead. Before 137 the column isn't there; ignore it.
-    id === ME.id ? Promise.resolve({}) : c.from('profiles').select('suspended_until').eq('id', id).maybeSingle().then(function(r){ return r; }, function(){ return {}; })
+    id === ME.id ? Promise.resolve({}) : c.from('profiles').select('suspended_until').eq('id', id).maybeSingle().then(function(r){ return r; }, function(){ return {}; }),
+    // A business's profile links to its public page (Calendar's ?b=).
+    c.from('profiles').select('kind').eq('id', id).maybeSingle().then(function(r){ return r; }, function(){ return {}; })
   ]).then(function(rs){
     var r = rs[0], su = rs[4] && rs[4].data && rs[4].data.suspended_until;
     if (su && (su === 'infinity' || Date.parse(su) > Date.now())) { FR = { found:false, reason:'paused' }; drawFriend(); return; }
     if (r.error) { FR = { found:false, reason:/fc_friend_profile|schema cache|does not exist/i.test(r.error.message) ? 'sql' : 'error', msg:r.error.message }; drawFriend(); return; }
     FR = r.data || { found:false };
+    if (FR.found) FR.biz = !!(rs[5] && rs[5].data && rs[5].data.kind === 'business');
     if (FR.found) {
       FR.listings = Array.isArray(rs[1].data) ? rs[1].data : [];
       FR.updates = (rs[3] || []).filter(function(u){ return !FR_PREVIEW || u.privacy !== 'private'; });
@@ -1437,6 +1441,7 @@ function drawFriend(){
     + '<div class="sub">' + [f.username ? '@' + f.username : '', f.location || ''].filter(Boolean).map(esc).join(' · ') + '</div>'
     + '<div class="sub">' + (f.rel === 'crew' ? '👥 Friends' : '') + '</div></div></div>'
     + (st ? '<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><b>' + (+st.trace || 0).toLocaleString() + '</b><span>Trace</span></div><div><b>' + (st.trips || 0) + '</b><span>Trips</span></div><div><b>' + kmNum(st.km) + '</b><span>' + kmUnit() + '</span></div></div>' : '')
+    + (f.biz && f.id ? '<div class="acts"><a class="btn small ghost" href="' + esc(CAL + '/?b=' + encodeURIComponent(f.id)) + '">🏪 See their page: events, hours, menu</a></div>' : '')
     + (f.rel === 'crew' && !FR_PREVIEW ? '<div class="acts"><a class="btn small" href="' + calOpen('friends') + '">Plan something together</a>'
       + (LIVE.messenger ? '<a class="btn small ghost" href="' + URLS.messenger + '?dm=' + encodeURIComponent(f.id) + '&from=profile">💬 Message</a>' : '') + '</div>' : '')
     + '</div>';
@@ -1469,7 +1474,7 @@ function drawFriend(){
     + '<div class="acts"><a class="btn ghost" href="' + location.pathname + '">‹ Your profile</a></div>'
     // Report someone else's profile (never your own, never the "what friends see" preview): the shared ASReport sheet.
     + (f.id && ME && f.id !== ME.id && !FR_PREVIEW && window.ASReport ? '<div class="note" style="text-align:center"><a href="#" id="fr-report" style="color:var(--soft)">⚑ Report this profile</a></div>' : '')
-    + '<div class="stamp">Profile P27</div>';
+    + '<div class="stamp">Profile P28</div>';
   var y = window.scrollY; main.innerHTML = h; window.scrollTo(0, y);
   main.querySelectorAll('[data-fph]').forEach(function(b){ b.addEventListener('click', function(){ openViewer(f.photos, +b.dataset.fph); }); });
   main.querySelectorAll('[data-flt]').forEach(function(b){ b.addEventListener('click', function(){ FR_LTAB = b.dataset.flt; drawFriend(); }); });
