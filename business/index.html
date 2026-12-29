@@ -362,7 +362,8 @@ function renderDash(app){
   var st = D.stats || {}, loc = bizLoc(), tp = bizType();
   var html = '<div class="bizhead">' + logoHtml() + '<div style="min-width:0"><div class="nm">' + esc(bizName()) + ' <span class="ok">✓ Verified</span></div><div class="sub">'
     + esc([(BIZ_ICON[tp] ? BIZ_ICON[tp] + ' ' : '') + typeLabel(tp), bizTown()].filter(Boolean).join(' · ')) + '</div>'
-    + '<a class="btn small ghost" style="margin-top:6px" href="' + esc(bizLink(ME.id)) + '">👁 See your page</a></div></div>'
+    + (TAB === 'home' || TAB === 'place' ? '<a class="btn small" style="margin-top:6px" href="' + esc(bizLink(ME.id)) + '">👀 View your public page</a>'
+      : '<a class="btn small ghost" style="margin-top:6px" href="' + esc(bizLink(ME.id)) + '">👀 Your public page</a>') + '</div></div>'
     + '<div class="tabs">' + TABS.map(function(t){ return '<button class="chip' + (TAB === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   if (D.statsErr) html += '<div class="box"><div class="t">Couldn’t load your totals</div><div class="m">' + esc(dbErr(D.statsErr.message)) + '</div></div>';
   if (TAB === 'events') html += eventsHtml();
@@ -464,7 +465,8 @@ function gearHtml(){
 }
 function placeHtml(loc){
   var oh = openHoursLines(FCP && FCP.open_hours), off = offerKeys();
-  return '<div class="sec">On the map</div><div class="box"><div class="t">' + (loc ? '📍 On the Local map' : 'Not on the map yet') + '</div><div class="m">'
+  return '<div class="hint" style="margin-top:14px">Everything here shows on your public page, the way customers see it. <a href="' + esc(bizLink(ME.id)) + '">👀 View your public page</a></div>'
+    + '<div class="sec">On the map</div><div class="box"><div class="t">' + (loc ? '📍 On the Local map' : 'Not on the map yet') + '</div><div class="m">'
     + (loc ? esc(loc.address || 'Pinned') + ' · <a href="' + esc(mapAt(loc.lat, loc.lng)) + '">See it</a>' : 'Pin your place so people who follow you, or like what you offer, find you on the map.') + '</div>'
     + '<div class="acts"><button class="btn small" data-go="place">' + (loc ? 'Change it' : '📍 Put your place on the map') + '</button></div></div>'
     + '<div class="sec">Opening hours</div><div class="box"><div class="m" style="color:var(--ink)">' + (oh.length ? esc(oh.join(' · ')) : 'Not set yet') + '</div><div class="m">Friends only get pointed your way while you’re open, unless you’ve posted an event or special then.</div><div class="acts"><button class="btn small" data-go="hours">Set hours</button></div></div>'
