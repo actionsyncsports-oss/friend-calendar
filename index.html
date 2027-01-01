@@ -10426,8 +10426,11 @@ function boot(){
 // renderDaySheet() needs openDate set and the sheet actually open --
 // calling it blind from a background tick would render into a closed
 // sheet's detached DOM for no reason.
+// Only when the sheet is actually showing the day (its .day-body): a plan form, business page or anything else
+// opened with openDate set must not be replaced -- that closed "Plan it" links a second after they opened, when a
+// town's time zone or the pet walks finished loading.
 function renderDaySheetIfOpen(){
-  if (openDate && document.getElementById('sheet-bg').classList.contains('on')) renderDaySheet();
+  if (openDate && document.getElementById('sheet-bg').classList.contains('on') && document.querySelector('#sheet-card > .day-body')) renderDaySheet();
 }
 
 // ---- DEMO MODE (?demo=1) ------------------------------------------
