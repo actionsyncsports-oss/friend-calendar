@@ -3300,12 +3300,15 @@ function openPlanBackBy(p){
   };
 }
 // "Plan something here" from the map: pick a day (each shows who's free), then the usual plan form with the spot set.
-function openPlanAt(place, day){
+// x: the rest of a plan link from another app (see readPlanLink): sport, title, note, times, from, back.
+function openPlanAt(place, day, x){
+  x = x || {};
   var ids = activeIds(), card = document.getElementById('sheet-card'), rows = '';
   function pickDay(d){
-    var an = dayAnalysis(d, ids); openDate = d;
-    if (an.best.size >= 2) return renderPlanForm(d, an.best.start, an.best.end, an.best.who, an.best.openWho, an.best.area, { mapPlace:place });
-    renderPlanForm(d, 18, 21, ids.filter(function(id){ return id !== viewerId && windowsFor(id, d).length; }), [], '', { mapPlace:place });
+    var an = dayAnalysis(d, ids), st = x.start != null ? x.start : null, en = x.end != null ? x.end : null; openDate = d;
+    if (an.best.size >= 2) renderPlanForm(d, st != null ? st : an.best.start, en != null ? en : an.best.end, an.best.who, an.best.openWho, an.best.area, { mapPlace:place });
+    else renderPlanForm(d, st != null ? st : 18, en != null ? en : 21, ids.filter(function(id){ return id !== viewerId && windowsFor(id, d).length; }), [], x.town || '', { mapPlace:place });
+    applyPlanLink(x);
   }
   if (day) { pickDay(day); openSheet(); return; }   // a link that already knows the day (Conditions' "Plan it →")
   for (var i = 0; i < 14; i++) {
@@ -3314,7 +3317,7 @@ function openPlanAt(place, day){
       + '<span class="w">' + (free.length ? avatarStack(free) + ' ' + free.length + ' free' + (an.best.size >= 2 ? ' · best ' + shortRange(an.best.start, an.best.end) : '') : '<span style="color:var(--soft)">nobody free yet</span>') + '</span></button>';
   }
   card.innerHTML = '<h4>Plan something here</h4>'
-    + '<div class="mapspot" style="margin-bottom:10px">📍 <b>' + esc(place.name) + '</b></div>'
+    + '<div class="mapspot" style="margin-bottom:10px">📍 <b>' + esc(place ? place.name : (x.spotName || 'Somewhere')) + '</b></div>'
     + '<div style="font-size:13px;color:var(--soft);margin-bottom:8px">Pick a day. Friends who are free show on each one — the friend chips at the top choose who counts.</div>'
     + dayWhoHtml() + '<div class="pa-list">' + rows + '</div>'
     + '<button class="btn ghost" id="pa-x" style="width:100%;margin-top:8px">Cancel</button>';
@@ -3325,14 +3328,48 @@ function openPlanAt(place, day){
     if (b.dataset.dwAll) { activeGroupId = null; selectedIds = PEOPLE.map(function(p){ return p.id; }); }
     else if (b.dataset.dwGroup) { var g = GROUPS.filter(function(x){ return x.id === b.dataset.dwGroup; })[0]; if (!g) return; activeGroupId = g.id; selectedIds = g.memberIds.slice(); }
     else if (b.dataset.dwPerson) { var k = selectedIds.indexOf(b.dataset.dwPerson); if (k === -1) selectedIds.push(b.dataset.dwPerson); else selectedIds.splice(k, 1); }
-    renderAll(); openPlanAt(place);
+    renderAll(); openPlanAt(place, null, x);
   });
   document.getElementById('pa-x').addEventListener('click', closeSheet);
   card.querySelectorAll('[data-pa]').forEach(function(b){ b.addEventListener('click', function(){ pickDay(b.dataset.pa); }); });
 }
+// ---- One plan link for every app (boardroom/plan-link.md) ----
+// /?open=planat&d=&pn=&lat=&lng=&pid=&spot=&sport=&title=&note=&start=&end=&from=&b=&e=&back=   (also ?new=1&…)
+var PLAN_FROM = { conditions:'Conditions', map:'the map', spots:'Spots', biz:'the business page', gear:'Gear', profile:'your profile' };
+function readPlanLink(q){
+  var g = function(k, n){ return String(q.get(k) || '').trim().slice(0, n || 80); }, hr = function(k){ var v = q.get(k); if (v == null || v === '') return null; v = Math.round(+v); return isFinite(v) && v >= 0 && v <= 24 ? v : null; };
+  var back = g('back', 300); if (!/^https:\/\/([a-z0-9-]+\.)*actionsync\.com(\/|$)/i.test(back)) back = '';
+  var x = { sport:g('sport', 40), title:g('title'), note:g('note', 300), start:hr('start'), end:hr('end'), from:g('from', 20).toLowerCase(), back:back, spotName:g('pn') };
+  if (x.start != null && x.end != null && x.end <= x.start) x.end = null;
+  return x;
+}
+function applyPlanLink(x){
+  if (!x) return;
+  var sel = document.getElementById('plan-item');
+  if (x.sport && sel) {
+    var has = Array.prototype.some.call(sel.options, function(o){ return o.value === x.sport; });
+    // A catalog activity the form doesn't list yet (skiing from Conditions, say): add it, then pick it.
+    var ci = null; try { ci = catItem(x.sport); } catch (e) {}
+    if (!has && ci && ci[1]) { var o = document.createElement('option'); o.value = x.sport; o.textContent = ci[1]; sel.insertBefore(o, sel.firstChild); has = true; }
+    if (has) { sel.value = x.sport; sel.dispatchEvent(new Event('change')); }
+  }
+  var t = document.getElementById('plan-title'); if (t && x.title) t.value = x.title;
+  var n = document.getElementById('plan-notes'); if (n && x.note) n.value = x.note;
+  var sp = document.getElementById('plan-spot'); if (sp && x.spotName && !sp.value) sp.value = x.spotName;
+  var h = document.querySelector('#sheet-card h4');
+  if (h && x.back) h.insertAdjacentHTML('afterend', '<a href="' + esc(x.back) + '" style="display:block;font-size:13px;color:var(--accent);font-weight:700;text-decoration:none;margin:-4px 0 8px">↩ Back to ' + esc(PLAN_FROM[x.from] || 'where you were') + '</a>');
+}
+// Signed out: keep the link through sign-in / sign-up (an hour at most), then open it.
+function savePendingOpen(){
+  try { var q = new URLSearchParams(location.search); if (q.get('open') || q.get('new') === '1') localStorage.setItem('fc_pending_open', JSON.stringify({ q:location.search, at:Date.now() })); } catch (e) {}
+}
+function takePendingOpen(){
+  try { var p = JSON.parse(localStorage.getItem('fc_pending_open') || 'null'); localStorage.removeItem('fc_pending_open'); return p && Date.now() - p.at < 3600000 ? new URLSearchParams(p.q) : null; } catch (e) { return null; }
+}
 function placeFromQuery(q){
   var id = q && q.get('pid'), lat = q && parseFloat(q.get('lat')), lng = q && parseFloat(q.get('lng'));
-  if (!id || !/^([a-z]{1,3}\d{1,14}|pin)$/.test(id) || !isFinite(lat) || !isFinite(lng)) return null;
+  if (!id && isFinite(lat) && isFinite(lng)) id = 'pin';   // just a point (a trail, a forecast spot)
+  if (!id || !/^([a-z]{1,3}\d{1,14}|pin)$/.test(id) || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return { id:id, name:String(q.get('pn') || 'Map spot').slice(0, 80), lat:Math.round(lat * 1e5) / 1e5, lng:Math.round(lng * 1e5) / 1e5 };
 }
 function dayPlansHtml(date){
@@ -5827,11 +5864,31 @@ function openTarget(target, q){
   if (target === 'planat') {
     // From the map, Conditions ("Plan it →", &d=YYYY-MM-DD opens that day) or Spot setup (&spot=<spot id>: the plan
     // keeps place_id 'sp:<id>' so its card links back to /spots/?s=<id>; 39 chars, fits Back by's 40).
-    var pl0 = placeFromQuery(q); if (!pl0) return;
+    // Also: sport, title, note, start/end, from, back, b (a business) and e (an event) -- see readPlanLink.
+    var x1 = readPlanLink(q), d1 = String(q.get('d') || q.get('date') || '');
+    d1 = /^\d{4}-\d{2}-\d{2}$/.test(d1) && d1 >= TODAY && d1 <= addDaysStr(TODAY, 180) ? d1 : null;
+    var ev1 = String(q.get('e') || ''), biz1 = String(q.get('b') || '');
+    if (ev1) {   // an event: the same form as its page's "Invite friends"
+      var sbe = AS.auth.client(); if (!sbe) return;
+      sbe.rpc('fc_public_event', { p_id:ev1 }).then(function(r){
+        var j = r.data; if (r.error || !j || j.locked) { showToast('That event isn’t available anymore.'); return; }
+        var bz = j.business || {}; invitePubEvent(rowToPub(j), bz.name, 'event_page', bz.id); openSheet(); applyPlanLink(x1);
+      });
+      return;
+    }
+    if (biz1) {   // a business: "Make a plan here"
+      var sbb = AS.auth.client(); if (!sbb) return;
+      sbb.rpc('fc_public_business', { p_id:biz1 }).then(function(r){
+        if (r.error || !r.data) { showToast('That business isn’t on ActionSync right now.'); return; }
+        if (d1) openDate = d1; planAtBiz(r.data); openSheet(); applyPlanLink(x1);
+      });
+      return;
+    }
+    var pl0 = placeFromQuery(q);
     var sid = String(q.get('spot') || '').toLowerCase();
-    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sid)) pl0.id = 'sp:' + sid;
-    var d1 = String(q.get('d') || '');
-    openPlanAt(pl0, /^\d{4}-\d{2}-\d{2}$/.test(d1) && d1 >= TODAY && d1 <= addDaysStr(TODAY, 180) ? d1 : null);
+    if (pl0 && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sid)) pl0.id = 'sp:' + sid;
+    if (!pl0 && !x1.spotName) return;
+    openPlanAt(pl0, d1, x1);
     return;
   }
   if (target === 'planresume') {   // back from picking a spot on the map
@@ -5857,8 +5914,9 @@ function openTarget(target, q){
 }
 function handleOpenFromUrl(){
   try {
-    var q = new URLSearchParams(location.search), t = q.get('open');
-    if (!t) return;
+    var q = new URLSearchParams(location.search), t = q.get('open') || (q.get('new') === '1' ? 'planat' : '');
+    if (!t) { var pq = takePendingOpen(); if (!pq) return; q = pq; t = q.get('open') || (q.get('new') === '1' ? 'planat' : ''); if (!t) return; }
+    try { localStorage.removeItem('fc_pending_open'); } catch (e) {}
     history.replaceState(history.state, '', location.pathname);
     openTarget(t, q);
   } catch (e) {}
@@ -10541,6 +10599,7 @@ if (/[?&]demo=1\b/.test(location.search)) {
     handleRegFromUrl();
     if (state.user) { boot(); return; }
     document.getElementById('auth-gate').style.display = 'block';
+    savePendingOpen();
     if (eventParam()) { _authMode = 'signup'; renderEventTeaser(eventParam()); }
     else if (bizParam()) { _authMode = 'signup'; renderBizTeaser(bizParam()); }
     renderAuthGate();
