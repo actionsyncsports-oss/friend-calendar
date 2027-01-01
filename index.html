@@ -6764,11 +6764,43 @@ function seenAlerts(){
   return _seenAlerts;
 }
 function markAlertsSeen(keys){
-  var s = seenAlerts(), now = Date.now();
-  keys.forEach(function(k){ s[k] = now; });
+  var s = seenAlerts(), now = Date.now(), changed = false;
+  keys.forEach(function(k){ if (!s[k]) changed = true; s[k] = now; });
+  if (!changed) return;
   var ks = Object.keys(s);
   if (ks.length > 500) ks.sort(function(a, b){ return s[a] - s[b]; }).slice(0, ks.length - 500).forEach(function(k){ delete s[k]; });
   try { localStorage.setItem('fc_seen_alerts_' + viewerId, JSON.stringify(s)); } catch (e) {}
+  saveSeenKeysSoon();
+}
+// What you've seen is kept on the server too (SQL 139: friend_calendar_alert_state.seen_keys), so the bell's dot
+// stays off on every device and after a reload. Merged with this device's copy; newest wins.
+var _seenSaveT = null, _seenKeysOk = true;
+function saveSeenKeysSoon(){
+  if (!_seenKeysOk || !viewerId) return;
+  clearTimeout(_seenSaveT);
+  _seenSaveT = setTimeout(function(){
+    var sb = window.AS && AS.auth && AS.auth.client(); if (!sb) return;
+    sb.from('friend_calendar_alert_state').upsert({ user_id:viewerId, seen_keys:seenAlerts() }, { onConflict:'user_id' }).then(function(r){
+      if (r.error && /seen_keys/.test(r.error.message || '')) _seenKeysOk = false;   // 139 not run yet: this device only
+    }, function(){});
+  }, 800);
+}
+function mergeSeenKeys(srv){
+  if (!srv || typeof srv !== 'object') return;
+  var s = seenAlerts(), more = false;
+  Object.keys(srv).forEach(function(k){ var v = +srv[k] || 0; if (v > (s[k] || 0)) { s[k] = v; more = true; } });
+  if (more) try { localStorage.setItem('fc_seen_alerts_' + viewerId, JSON.stringify(s)); } catch (e) {}
+}
+// Opening Alerts counts as seeing everything in it: the dot comes back only for something new.
+// ('b|' keys are just for the dot; the list-hiding keys -- dismiss, fu|, cu| -- are untouched.)
+function badgeKeys(){
+  var keys = [];
+  liveAlerts(viewerId).forEach(function(n){ keys.push('b|' + n.key); });
+  nudgesFor(viewerId).forEach(function(n){ keys.push('b|nudge|' + n.key); });
+  remindersDue().forEach(function(r){ keys.push('b|rem|' + r.id + '|' + r.due_at); });
+  catchupsDue().forEach(function(c){ keys.push('b|cu|' + c.friend_id + '|' + (c._last || '')); });
+  followUps().forEach(function(p){ keys.push('b|fu|' + p.id); });
+  return keys;
 }
 function alertIsRead(n){ return !!seenAlerts()[n.key] || (n.kind !== 'message' && !!n.ts && n.ts <= alertsCursor); }
 function liveAlerts(personId){
@@ -6825,8 +6857,9 @@ function syncAlertSeen(){
     .then(function(r){ if (r.error) console.warn('[friend-calendar] alert state save failed:', r.error.message); });
 }
 function unreadAlerts(personId){
-  return liveAlerts(personId).filter(function(n){ return !alertIsRead(n); }).length
-    + nudgesFor(personId).filter(function(n){ return !seenAlerts()['nudge|' + n.key]; }).length
+  var seen = seenAlerts();
+  return liveAlerts(personId).filter(function(n){ return !alertIsRead(n) && !seen['b|' + n.key]; }).length
+    + nudgesFor(personId).filter(function(n){ return !seen['nudge|' + n.key] && !seen['b|nudge|' + n.key]; }).length
     + (personId === viewerId ? remAlertCount() + REPORT_UPD.filter(repIsNew).length : 0);
 }
 var ICON_CHAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>', ICON_BELL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 1 1 12 0v6l1.5 2h-15z"/><path d="M10 21h4"/></svg>';
@@ -7130,7 +7163,9 @@ function followUps(){
 }
 function remAlertCount(){
   var seen = seenAlerts();
-  return remindersDue().length + catchupsDue().filter(function(c){ return !seen['cu|' + c.friend_id + '|' + nowLocal().date]; }).length + followUps().length;
+  return remindersDue().filter(function(r){ return !seen['b|rem|' + r.id + '|' + r.due_at]; }).length
+    + catchupsDue().filter(function(c){ return !seen['cu|' + c.friend_id + '|' + nowLocal().date] && !seen['b|cu|' + c.friend_id + '|' + (c._last || '')]; }).length
+    + followUps().filter(function(p){ return !seen['b|fu|' + p.id]; }).length;
 }
 function ago(days){ return days >= 14 ? Math.floor(days / 7) + ' weeks' : days + ' day' + (days === 1 ? '' : 's'); }
 
@@ -7422,9 +7457,10 @@ function reportUpdHtml(){
   }).join('');
 }
 function renderNotifs(){
+  markAlertsSeen(badgeKeys()); renderBadges();
   var sb0 = window.AS && AS.auth && AS.auth.client();
   if (sb0 && REPORT_UPD.some(repIsNew)) { var at = Date.now(); loadReportUpdates(sb0, true).then(function(){ _repSeenAt = at; renderBadges(); }); }
-  refreshAlertsData().then(function(){ if (document.getElementById('n-close')) renderNotifsList(); });
+  refreshAlertsData().then(function(){ if (document.getElementById('n-close')) { markAlertsSeen(badgeKeys()); renderBadges(); renderNotifsList(); } });
   renderNotifsList();
 }
 function refreshAlertsData(){
@@ -10334,7 +10370,7 @@ function syncEventInterest(eventId, on){
 }
 function loadAlertState(sb, myId){
   return sb.from('friend_calendar_alert_state').select('*').eq('user_id', myId).maybeSingle()
-    .then(function(r){ if (r.data) alertsCursor = r.data.seen_until; });
+    .then(function(r){ if (r.data) { alertsCursor = r.data.seen_until || alertsCursor; mergeSeenKeys(r.data.seen_keys); } });
 }
 // Local-first (every caller mutates the block object before calling
 // this), synced right after -- same pattern as syncMyProfile(). Not
