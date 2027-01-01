@@ -3685,104 +3685,14 @@ function bindRhythm(card){
   });
 }
 
-// ---- photo / by-hand entry ----
-// Photo reading costs money per photo (needs ANTHROPIC_API_KEY on the server --
-// see api/read-schedule.js). Off until that's deliberately switched on; the
-// by-hand entry below is free and always available.
-var PHOTO_READING = false;
-var _workReview = null;   // { rows:[{date,start,end}], unsure, fromPhoto }
-// Phone photos are huge; handwriting stays legible at ~1800px, and a small
-// JPEG uploads fast on a bad connection.
-function shrinkImage(file, maxSide){
-  return new Promise(function(resolve, reject){
-    var url = URL.createObjectURL(file), img = new Image();
-    img.onload = function(){
-      var k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
-    };
-    img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error('decode')); };
-    img.src = url;
-  });
-}
-// Your name stays on the phone: the photo goes off without it, every row comes back labelled with the
-// name written on the schedule, and mineFrom() picks out yours here.
-function readSchedulePhoto(file){
-  return shrinkImage(file, 1800).then(function(b64){
-    var sb = AS.auth.client();
-    return sb.auth.getSession().then(function(s){
-      var tok = s && s.data && s.data.session && s.data.session.access_token;
-      if (!tok) throw new Error('signin');
-      return fetch('/api/read-schedule', { method:'POST', headers:{ 'content-type':'application/json', 'authorization':'Bearer ' + tok },
-        body:JSON.stringify({ image:b64, mediaType:'image/jpeg', today:TODAY }) });
-    });
-  }).then(function(r){
-    return r.json().catch(function(){ return {}; }).then(function(j){ if (!r.ok) { var e = new Error(j.error || ('http ' + r.status)); e.code = j.error; e.status = r.status; throw e; } return j; });
-  });
-}
-// The labels on the schedule, and which one is you: exact, then first name / nickname-ish matches.
-function schedPeople(shifts){ var seen = {}, out = []; shifts.forEach(function(s){ var w = String(s.who || '').trim(); if (!seen[w.toLowerCase()]) { seen[w.toLowerCase()] = 1; out.push(w); } }); return out; }
-function schedMatch(people, name){
-  var norm = function(x){ return String(x || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(); };
-  var n = norm(name), first = n.split(/\s+/)[0] || '';
-  if (people.length <= 1) return people.length ? people[0] : '';
-  if (!first) return null;
-  var score = function(p){ var q = norm(p), qf = q.split(/\s+/)[0] || '';
-    return q === n ? 5 : qf === first ? 4 : (first.length >= 3 && qf.indexOf(first) === 0) || (qf.length >= 3 && first.indexOf(qf) === 0) ? 3 : q.indexOf(first) !== -1 ? 2 : 0; };
-  var best = people.map(function(p){ return [p, score(p)]; }).sort(function(a, b){ return b[1] - a[1]; });
-  return best[0][1] > 0 && (best.length < 2 || best[0][1] > best[1][1]) ? best[0][0] : null;
-}
-function mineFrom(all, who){ return reviewRowsFrom(all.filter(function(s){ return String(s.who || '').trim().toLowerCase() === String(who || '').toLowerCase(); })); }
-function reviewRowsFrom(shifts){
-  var rows = [];
-  shifts.forEach(function(s){
-    var a = String(s.start).split(':'), b = String(s.end).split(':');
-    var st = Math.max(Math.floor(+a[0] + (+a[1] || 0) / 60), HMIN), en = Math.min(Math.ceil(+b[0] + (+b[1] || 0) / 60), HMAX);
-    if (en > st) rows.push({ date:s.date, start:st, end:en });
-  });
-  rows.sort(function(x, y){ return x.date < y.date ? -1 : x.date > y.date ? 1 : x.start - y.start; });
-  return rows;
-}
+// ---- by-hand entry ----
+// (The schedule-photo reader was removed 2027-01-01: no AI runs in the product. The tab's internal key is still
+// 'photo' and saved rows still use the 'work_ph_' id prefix, so times added before keep working.)
+var _workReview = null;   // { rows:[{date,start,end}] }
 function bindWorkPhoto(card){
-  var hand = document.getElementById('ph-hand');
-  if (hand) hand.addEventListener('click', function(){ _workReview = { rows:[{ date:TODAY, start:9, end:17 }], unsure:'', fromPhoto:false }; renderWork('photo'); });
-  var file = document.getElementById('ph-file');
-  if (file) file.addEventListener('change', function(){
-    var f = file.files && file.files[0], msg = document.getElementById('ph-msg');
-    if (!f) return;
-    if (!/^image\//.test(f.type)) { msg.textContent = 'That doesn’t look like a photo.'; return; }
-    msg.style.color = 'var(--soft)'; msg.textContent = 'Reading your schedule… this can take 10–20 seconds.';
-    file.disabled = true;
-    var myName = document.getElementById('ph-name').value.trim();
-    readSchedulePhoto(f).then(function(j){
-      var all = j.shifts || [], people = schedPeople(all), who = schedMatch(people, myName);
-      var rows = who == null ? [] : mineFrom(all, who);
-      var note = who == null && people.length > 1 ? 'Pick your name below — I couldn’t tell which row is yours.' : '';
-      _workReview = { rows:rows.length ? rows : [{ date:TODAY, start:9, end:17 }], all:all, people:people, who:who,
-        unsure:[note, rows.length || note ? (j.unsure || '') : (j.unsure || 'I couldn’t find any shifts for you in that photo — add them below, or try a clearer, straighter photo.')].filter(Boolean).join(' '), fromPhoto:!!rows.length };
-      renderWork('photo');
-    }).catch(function(e){
-      file.disabled = false; file.value = '';
-      msg.style.color = 'var(--busy)';
-      msg.textContent = e.code === 'not_configured' ? 'Photo reading isn’t switched on yet — use “type my shifts in by hand” for now.'
-        : e.code === 'limit' ? 'That’s a lot of photos for one day — try again tomorrow, or type them in by hand.'
-        : (e.code === 'signin' || e.status === 401) ? 'Please sign out and back in, then try again.'
-        : e.message === 'decode' ? 'I couldn’t open that photo. Try taking it again.'
-        : 'Couldn’t read that one. Try a clearer photo, or type your shifts in by hand.';
-    });
-  });
   var rows = document.getElementById('rv-rows');
   if (!rows || !_workReview) return;
   var rv = _workReview;
-  var whoSel = document.getElementById('rv-who');
-  if (whoSel) whoSel.addEventListener('change', function(){
-    var r = mineFrom(rv.all || [], this.value);
-    rv.who = this.value; rv.rows = r.length ? r : [{ date:TODAY, start:9, end:17 }]; rv.fromPhoto = !!r.length;
-    rv.unsure = rv.unsure.replace('Pick your name below — I couldn’t tell which row is yours. ', '').replace('Pick your name below — I couldn’t tell which row is yours.', '');
-    renderWork('photo');
-  });
   function hrOpts(sel){ var o = ''; for (var x = HMIN; x <= HMAX; x++) o += '<option value="' + x + '"' + (x === sel ? ' selected' : '') + '>' + hourLabel(x) + '</option>'; return o; }
   function draw(){
     rows.innerHTML = rv.rows.map(function(r, i){
@@ -3834,7 +3744,7 @@ function renderWork(tab){
   var card = document.getElementById('sheet-card');
   var nBusy = busyBlocks('work_').length;
   var tabs = '<div class="chips-row"><button class="chip' + (tab === 'weekly' ? ' on' : '') + '" data-wtab="weekly">Weekly hours</button>'
-    + '<button class="chip' + (tab === 'photo' ? ' on' : '') + '" data-wtab="photo">' + (PHOTO_READING ? 'Photo / by hand' : 'By hand') + '</button>'
+    + '<button class="chip' + (tab === 'photo' ? ' on' : '') + '" data-wtab="photo">' + 'By hand' + '</button>'
     + '<button class="chip' + (tab === 'import' ? ' on' : '') + '" data-wtab="import">Import a file</button>'
     + '<button class="chip' + (tab === 'rhythm' ? ' on' : '') + '" data-wtab="rhythm">Day rhythm</button></div>';
   var h ='<h4>Work &amp; busy times</h4>'
@@ -3877,20 +3787,10 @@ function renderWork(tab){
       + '<div style="font-size:12px;color:var(--soft);margin-top:6px">Repeats every week and follows your work hours. Free time you added by hand stays as it is.</div>'
       + (applied ? '<button class="btn ghost danger" id="rh-off" style="width:100%;margin-top:6px">Turn off auto availability</button>' : '');
   } else if (tab === 'photo') {
-    if (!_workReview && !PHOTO_READING) _workReview = { rows:[{ date:TODAY, start:9, end:17 }], unsure:'', fromPhoto:false };
-    if (!_workReview) {
-      h += '<div style="font-size:13px;color:var(--soft);margin:6px 0 10px">Take a photo of your schedule — handwritten is fine — and it’ll pull out <b>your</b> shifts, split shifts included. You check them before anything is saved.</div>'
-        + '<div class="field"><label>Your name as it’s written on the schedule</label><input type="text" id="ph-name" maxlength="40" value="' + esc((personById(viewerId) || {}).name || '') + '"/><div style="font-size:12px;color:var(--soft);margin-top:4px">Stays on your phone — it’s only used here to find your row.</div></div>'
-        + '<input type="file" id="ph-file" accept="image/*" style="width:100%;margin-bottom:8px"/>'
-        + '<div id="ph-msg" style="font-size:13px;color:var(--soft);min-height:18px"></div>'
-        + '<div style="font-size:12px;color:var(--soft);margin:6px 0 10px">The photo is sent off to be read and isn’t kept.</div>'
-        + '<button class="btn ghost" id="ph-hand" style="width:100%">Or type my shifts in by hand</button>';
-    } else {
+    if (!_workReview) _workReview = { rows:[{ date:TODAY, start:9, end:17 }] };
+    {
       var rv = _workReview;
-      h += '<div style="font-size:13px;color:var(--soft);margin:6px 0 8px">' + (rv.fromPhoto ? 'Here’s what it read. <b>Check every line</b> — handwriting is easy to misread. Fix, remove or add rows, then save.' : 'Add each stretch you work. A split shift is two rows on the same day.') + '</div>'
-        + (rv.unsure ? '<div style="font-size:12px;background:var(--larch-bg);border-radius:8px;padding:8px 10px;margin-bottom:8px">' + esc(rv.unsure) + '</div>' : '')
-        + (rv.people && rv.people.length > 1 ? '<div class="field"><label>Whose shifts are yours?</label><select id="rv-who">' + (rv.who == null ? '<option value="" selected disabled>Pick your name</option>' : '')
-            + rv.people.map(function(p){ return '<option value="' + esc(p) + '"' + (p === rv.who ? ' selected' : '') + '>' + esc(p || '(no name)') + '</option>'; }).join('') + '</select></div>' : '')
+      h += '<div style="font-size:13px;color:var(--soft);margin:6px 0 8px">Add each stretch you work. A split shift is two rows on the same day.</div>'
         + '<div id="rv-rows"></div>'
         + '<button class="btn small ghost" id="rv-add">+ Add a row</button>'
         + '<label class="check" style="margin-top:8px"><input type="checkbox" id="rv-replace" checked/> Replace times I added this way for these dates</label>'
@@ -3902,7 +3802,7 @@ function renderWork(tab){
     h += '<div style="font-size:13px;color:var(--soft);margin:6px 0 10px">Upload your schedule as a calendar file (<b>.ics</b> — what Google Calendar, Apple Calendar, Outlook and most scheduling apps export) or a simple <b>.csv</b> with a date and start/end time on each line. Everything in it is closed out of your free time.</div>'
       + '<input type="file" id="wk-file" accept=".ics,.csv,.txt,text/calendar,text/csv,text/plain" style="width:100%;margin-bottom:8px"/>'
       + '<div id="wk-msg" style="font-size:13px;color:var(--soft)"></div>'
-      + '<div style="font-size:12px;color:var(--soft);margin-top:10px">Have a paper or handwritten schedule? Use the <b>' + (PHOTO_READING ? 'Photo / by hand' : 'By hand') + '</b> tab to type it in.</div>';
+      + '<div style="font-size:12px;color:var(--soft);margin-top:10px">Have a paper or handwritten schedule? Use the <b>' + 'By hand' + '</b> tab to type it in.</div>';
   } else {
     var it = _workImport, days = {}; it.items.forEach(function(x){ days[x.date] = 1; });
     var dates = Object.keys(days).sort();
