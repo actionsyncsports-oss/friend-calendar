@@ -328,6 +328,10 @@
   .fol .fc .acts button.on{background:#4f7a5b;border-color:#4f7a5b;color:#fff}
   .fol .unf{background:none;border:none;color:#b9c6c1;font:13px var(--sans);text-decoration:underline;cursor:pointer;padding:6px 0}
   .bizhead{display:flex;align-items:center;gap:10px;margin-bottom:8px}.bizhead .lg{width:44px;height:44px;border-radius:12px;background:#a25a24;color:#fff;display:grid;place-items:center;font:400 18px var(--serif);overflow:hidden;flex:none}.bizhead .lg img{width:100%;height:100%;object-fit:cover}
+  #load-bar{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 64px);transform:translateX(-50%);z-index:1000;background:var(--card);border:1.5px solid var(--accent);color:var(--ink);border-radius:999px;padding:8px 16px;font:700 15px var(--sans);box-shadow:0 6px 18px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px;transition:opacity .35s}
+  #load-bar i{width:16px;height:16px;border-radius:50%;border:3px solid var(--accent-bg);border-top-color:var(--accent);animation:lbspin .8s linear infinite}
+  #load-bar.done{opacity:0}
+  @keyframes lbspin{to{transform:rotate(360deg)}}
   .bpmenu{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));column-gap:1.25em;align-items:start}
   .bpmenu .bpsec{break-inside:avoid;min-width:0}
   .bizlink{color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:2px;cursor:pointer}
@@ -10040,33 +10044,32 @@ function loadPeopleAndGroups(){
     // Availability blocks were purely in-memory before this -- gone on
     // every refresh. friend_calendar_blocks, same self+crew read as
     // profiles, merged onto the PEOPLE entries' .blocks arrays.
-    .then(function(){ return loadAvailability(sb, user.id); })
-    .catch(function(e){ console.warn('[friend-calendar] blocks load failed:', e && e.message); })
-    .then(function(){ return loadGroups(sb, user.id); })
-    .catch(function(e){ console.warn('[friend-calendar] groups load failed:', e && e.message); })
-    .then(function(){ return loadGroupConsent(sb, user.id); })
-    // Plans, before threads -- a plan's own chat thread references it
-    // by plan_id, so loading plans (and thus knowing which still exist)
-    // before threads keeps that consistent from the first paint.
-    .then(function(){ return loadPlans(sb, user.id); })
-    .catch(function(e){ console.warn('[friend-calendar] plans load failed:', e && e.message); })
-    .then(function(){ return loadPlanBackby(sb); })
-    .then(function(){ return loadPetWalks(sb); })
-    .then(function(){ return loadEvents(sb, user.id); })
-    .catch(function(e){ console.warn('[friend-calendar] events load failed:', e && e.message); })
-    .then(function(){ return loadAlertState(sb, user.id); })
-    .then(function(){ return loadReminders(sb); })
-    .then(function(){ return loadReportUpdates(sb); })
-    .catch(function(e){ console.warn('[friend-calendar] alert state load failed:', e && e.message); })
-    // Threads/messages, after groups so a group that doesn't have its
-    // own chat yet (nobody's opened Messages since it was made) gets
-    // one created here rather than leaving it permanently missing.
-    .then(function(){ return loadThreads(sb, user.id); })
-    .then(function(){ GROUPS.forEach(ensureGroupThread); })
-    .catch(function(e){ console.warn('[friend-calendar] threads load failed:', e && e.message); })
-    .then(function(){ return loadActionSyncCalendar(sb); })
-    .catch(function(e){ console.warn('[friend-calendar] ActionSync calendar load failed:', e && e.message); })
-    .then(function(){ return loadExpeditions(); })
+    // Everything below only needs the people above, so it loads side by side (it was ~15 lookups one after another,
+    // each waiting on the last -- seconds on a phone). Each part fails on its own without stopping the rest.
+    .then(function(){
+      var warn = function(what){ return function(e){ console.warn('[friend-calendar] ' + what + ' load failed:', e && e.message); }; };
+      var blocks = Promise.resolve().then(function(){ return loadAvailability(sb, user.id); }).catch(warn('blocks'));
+      var groups = Promise.resolve().then(function(){ return loadGroups(sb, user.id); }).catch(warn('groups'))
+        .then(function(){ return loadGroupConsent(sb, user.id); }).catch(warn('group consent'));
+      // Plans, before threads -- a plan's own chat thread references it by plan_id.
+      var plans = Promise.resolve().then(function(){ return loadPlans(sb, user.id); }).catch(warn('plans'));
+      var rest = [
+        Promise.resolve().then(function(){ return loadPlanBackby(sb); }).catch(warn('back by')),
+        Promise.resolve().then(function(){ return loadPetWalks(sb); }).catch(warn('pet walks')),
+        Promise.resolve().then(function(){ return loadEvents(sb, user.id); }).catch(warn('events')),
+        Promise.resolve().then(function(){ return loadAlertState(sb, user.id); }).catch(warn('alert state')),
+        Promise.resolve().then(function(){ return loadReminders(sb); }).catch(warn('reminders')),
+        Promise.resolve().then(function(){ return loadReportUpdates(sb); }).catch(warn('report updates')),
+        Promise.resolve().then(function(){ return loadActionSyncCalendar(sb); }).catch(warn('ActionSync calendar')),
+        Promise.resolve().then(function(){ return loadExpeditions(); }).catch(warn('expeditions'))
+      ];
+      // Threads/messages, after groups (a group without its own chat yet gets one) and plans.
+      // The calendar itself shows as soon as free time, groups and plans are in; chats, alerts and the rest follow.
+      Promise.all([blocks, groups, plans]).then(function(){ if (_booting) { loadBarNote('Almost there…'); renderAll(); } });
+      var threads = Promise.all([groups, plans]).then(function(){ return loadThreads(sb, user.id); })
+        .then(function(){ GROUPS.forEach(ensureGroupThread); }).catch(warn('threads'));
+      return Promise.all([blocks, groups, plans, threads].concat(rest));
+    })
     .then(function(){ renderAll(); });
 }
 function blockFromRow(row){
@@ -10474,9 +10477,20 @@ function syncMyCoreProfile(){
   }, 600);
 }
 
+// "Updating…" bar: shown the moment a signed-in visit starts, so nobody stares at an empty calendar wondering if
+// anything's happening; gone once everything's loaded.
+function loadBar(on){
+  var b = document.getElementById('load-bar');
+  if (on && !b) { document.body.insertAdjacentHTML('afterbegin', '<div id="load-bar" role="status" aria-live="polite"><i></i><span>Updating your calendar…</span></div>'); setTimeout(function(){ loadBar(false); }, 30000); }
+  else if (!on && b) { b.classList.add('done'); setTimeout(function(){ b.remove(); }, 400); }
+}
+var _booting = false;
+function loadBarNote(t){ var b = document.querySelector('#load-bar span'); if (b) b.textContent = t; }
 function boot(){
   document.getElementById('auth-gate').style.display = 'none';
+  loadBar(true); _booting = true;
   loadPeopleAndGroups().then(function(){
+    _booting = false; loadBar(false);
     // First time the app's been opened on this account: nobody set a
     // zone, so silently save what the browser already knows rather
     // than making that a setup step -- "My profile" still has it, for
